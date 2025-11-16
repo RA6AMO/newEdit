@@ -17,6 +17,8 @@ public:
     TableDataModel(QObject *parent = nullptr);
     ~TableDataModel();
 
+    void clear();
+
 
     bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole);
 

@@ -1,24 +1,17 @@
 #include "LTreeWidget.h"
-#include <qcontainerfwd.h>
 #include <QMessageBox>
 
 struct TreeStruct
 {
     QString name;
-    QString parent_id;
-    QString id;
+    int parent_id;
+    int id;
 };
-LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent), dbInit(nullptr)
-{
-    setupContextMenu();
-    // Не инициализируем дерево, так как нет имени таблицы и менеджера БД
-}
 
-LTreeWidget::LTreeWidget(QString tableName,QWidget *parent, DatabaseManager *dbInit) : QTreeWidget(parent), dbInit(dbInit)
+LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)
 {
-    m_tableName = tableName;
     setupContextMenu();
-    iniTree(tableName);
+    iniTree();
 
     setHeaderHidden(true);
     // Подключаем сигналы
@@ -49,82 +42,80 @@ void LTreeWidget::setupContextMenu()
     connect(addRootAction, &QAction::triggered, this, &LTreeWidget::addNodeToRoot);
 }
 
-void LTreeWidget::iniTree(QString tableName)
+void LTreeWidget::iniTree()
 {
-    QList<QSqlRecord> records = dbInit->getReader()->selectAll(tableName);
-    std::vector<TreeStruct> treeNodes;
-    for(const auto &record : records) {
-        TreeStruct tmp;
-        tmp.name = record.value("name").toString();
-        tmp.parent_id = record.value("parent_id").toString();
-        tmp.id = record.value("id").toString();
-        treeNodes.push_back(tmp);
+    clear();
+    itemMap.clear();
+
+    std::vector<TreeStruct> treeNodes = {
+        {"Проекты", 0, 1},
+        {"Исследование", 1, 2},
+        {"Отчёты", 1, 3},
+        {"Личное", 0, 4},
+        {"Покупки", 4, 5}
+    };
+
+    int maxId = 0;
+
+    // Сначала создаем все элементы
+    for (const auto &node : treeNodes) {
+        auto item = std::make_shared<QTreeWidgetItem>();
+        item->setText(0, node.name);
+        item->setData(0, Qt::UserRole, node.parent_id); // Сохраняем ID родителя в данных элемента
+        itemMap[node.id] = item;
+        if (node.id > maxId) {
+            maxId = node.id;
+        }
     }
 
-    std::sort(treeNodes.begin(), treeNodes.end(), [](const TreeStruct &a, const TreeStruct &b) {
-        return a.parent_id < b.parent_id;
-    });
-        // Сначала создаем все элементы
-        for(const auto &node : treeNodes) {
-            std::shared_ptr<QTreeWidgetItem> item = std::make_shared<QTreeWidgetItem>();
-            item->setText(0, node.name);
-            item->setData(0, Qt::UserRole, node.parent_id); // Сохраняем ID в данных элемента
-            itemMap[node.id] = item;
+    // Затем строим иерархию
+    for (const auto &node : treeNodes) {
+        if (node.parent_id == 0) {
+            addTopLevelItem(itemMap[node.id].get());
+        } else if (itemMap.find(node.parent_id) != itemMap.end()) {
+            itemMap[node.parent_id]->addChild(itemMap[node.id].get());
         }
+    }
 
-        // Затем строим иерархию
-        for(const auto &node : treeNodes) {
-            if(node.parent_id.isEmpty() || node.parent_id == "0" || node.parent_id == "NULL"){
-                // Корневой элемент
-                addTopLevelItem(itemMap[node.id].get());
-            }
-            else
-            {
-                // Дочерний элемент
-                if(itemMap.contains(node.parent_id)) {
-                    itemMap[node.parent_id]->addChild(itemMap[node.id].get());
-                }
-            }
-        }
-
-        // Включаем стрелочки для разворачивания/сворачивания
-        setRootIsDecorated(true);
+    setRootIsDecorated(true);
+    m_nextNodeId = maxId + 1;
 }
 
 void LTreeWidget::onItemClicked(QTreeWidgetItem *item, int column)
 {
-    if (!item) return;
+    if (!item || column < 0) return;
 
     // Находим ID узла по элементу
-    QString nodeId;
+    int nodeId = 0;
     for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-        if (it.value().get() == item) {
-            nodeId = it.key();
+        if (it->second.get() == item) {
+            nodeId = it->first;
             break;
         }
     }
 
-    if (!nodeId.isEmpty()) {
+    if (nodeId > 0) {
         currentSelectedNodeId = nodeId;
-        emit itemClicked(nodeId, item->text(0));
+        std::vector<int> leaves = getAllLeaves(item);
+        emit itemClicked(nodeId, item->text(column), leaves);
     }
 }
 
 void LTreeWidget::onItemDoubleClicked(QTreeWidgetItem *item, int column)
 {
-    if (!item) return;
+    if (!item || column < 0) return;
 
     // Находим ID узла по элементу
-    QString nodeId;
+    int nodeId = 0;
     for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-        if (it.value().get() == item) {
-            nodeId = it.key();
+        if (it->second.get() == item) {
+            nodeId = it->first;
             break;
         }
     }
 
-    if (!nodeId.isEmpty()) {
-        emit itemDoubleClicked(nodeId, item->text(0));
+    if (nodeId > 0) {
+        emit itemDoubleClicked(nodeId, item->text(column));
     }
 }
 
@@ -134,10 +125,10 @@ void LTreeWidget::showContextMenu(const QPoint &pos)
 
     if (item) {
         // Клик по элементу - показываем меню для элемента
-        currentSelectedNodeId.clear();
+        currentSelectedNodeId = 0;
         for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-            if (it.value().get() == item) {
-                currentSelectedNodeId = it.key();
+            if (it->second.get() == item) {
+                currentSelectedNodeId = it->first;
                 break;
             }
         }
@@ -149,7 +140,7 @@ void LTreeWidget::showContextMenu(const QPoint &pos)
         addRootAction->setVisible(false);
     } else {
         // Клик по пустому месту - показываем только добавление корневого элемента
-        currentSelectedNodeId.clear();
+        currentSelectedNodeId = 0;
         addChildAction->setVisible(false);
         deleteAction->setVisible(false);
         renameAction->setVisible(false);
@@ -164,21 +155,21 @@ void LTreeWidget::showContextMenu(const QPoint &pos)
 
 void LTreeWidget::onAddChild()
 {
-    if (!currentSelectedNodeId.isEmpty()) {
+    if (currentSelectedNodeId > 0) {
         addNodeToParent(currentSelectedNodeId);
     }
 }
 
 void LTreeWidget::onDeleteNode()
 {
-    if (!currentSelectedNodeId.isEmpty()) {
+    if (currentSelectedNodeId > 0) {
         deleteNode(currentSelectedNodeId);
     }
 }
 
 void LTreeWidget::onRenameNode()
 {
-    if (!currentSelectedNodeId.isEmpty()) {
+    if (currentSelectedNodeId > 0) {
         renameNode(currentSelectedNodeId);
     }
 }
@@ -195,54 +186,49 @@ void LTreeWidget::addNodeToRoot()
     &ok
     ).trimmed();
 
-    if (!ok || name.isEmpty()) {
+    if (!ok) {
         return;
     }
-
-    QVariantMap values;
-    values["name"] = name;
-    values["parent_id"] = 0;
-
-    qint64 id = dbInit->getModifier()->insertRecordAndReturnId(m_tableName, values, "id");
-    if (id < 0) {
-        QMessageBox::warning(this, tr("Ошибка"), dbInit->getModifier()->getLastError());
+    name = name.trimmed();
+    if (name.isEmpty()) {
         return;
     }
 
     auto item = std::make_shared<QTreeWidgetItem>();
     item->setText(0, name);
-    item->setData(0, Qt::UserRole, QString::number(0));
-    itemMap[QString::number(id)] = item;
+    item->setData(0, Qt::UserRole, 0);
+    const int newId = generateNodeId();
+    itemMap[newId] = item;
     addTopLevelItem(item.get());
 }
 
-void LTreeWidget::addNodeToParent(const QString &parentId)
+void LTreeWidget::addNodeToParent(int parentId)
 {
-    if (!itemMap.contains(parentId)) return;
+    if (itemMap.find(parentId) == itemMap.end()) return;
 
-    QString name = QInputDialog::getText(this, tr("Новый узел"), tr("Имя:"));
-    if (name.isEmpty()) return;
+    bool ok = false;
+    QString name = QInputDialog::getText(
+        this,
+        tr("Новый узел"),
+        tr("Имя:"),
+        QLineEdit::Normal,
+        QString(),
+        &ok
+    ).trimmed();
 
-    QVariantMap values;
-    values["name"] = name;
-    values["parent_id"] = parentId;
-
-    qint64 id = dbInit->getModifier()->insertRecordAndReturnId(m_tableName, values, "id");
-    if (id < 0) {
-        QMessageBox::warning(this, tr("Ошибка"), dbInit->getModifier()->getLastError());
-        return;
-    }
+    if (!ok || name.isEmpty()) return;
 
     auto item = std::make_shared<QTreeWidgetItem>();
     item->setText(0, name);
     item->setData(0, Qt::UserRole, parentId);
-    itemMap[QString::number(id)] = item;
+    const int newId = generateNodeId();
+    itemMap[newId] = item;
     itemMap[parentId]->addChild(item.get());
 }
 
-void LTreeWidget::deleteNode(const QString &nodeId)
+void LTreeWidget::deleteNode(int nodeId)
 {
-    if (!itemMap.contains(nodeId)) return;
+    if (itemMap.find(nodeId) == itemMap.end()) return;
 
     QString nodeName = itemMap[nodeId]->text(0);
     if (QMessageBox::question(this, tr("Удалить"), tr("Удалить '%1'?").arg(nodeName),
@@ -251,37 +237,13 @@ void LTreeWidget::deleteNode(const QString &nodeId)
     }
 
     // Получаем родителя удаляемого узла
-    QString parentId = itemMap[nodeId]->data(0, Qt::UserRole).toString();
-
-    // В транзакции: перепривязываем детей к родителю удаляемого узла, затем удаляем узел
-    bool ok = dbInit->getModifier()->executeInTransaction([&]{
-        // Перепривязываем всех детей к родителю удаляемого узла
-
-        int affected = dbInit->getModifier()->updateColumn(m_tableName, "parent_id", parentId,QString("parent_id = %1").arg(nodeId));
-        qDebug() << "affected" << affected;
-        if (affected < 0) {
-            return false;
-        }
-
-        // Удаляем сам узел
-        affected = dbInit->getModifier()->deleteRecordById(m_tableName, nodeId, "id");
-        if (affected < 0) {
-            qDebug() << "affected" << affected;
-            return false;
-        }
-        return true;
-    });
-
-    if (!ok) {
-        QMessageBox::warning(this, tr("Ошибка"), dbInit->getModifier()->getLastError());
-        return;
-    }
+    const int parentId = itemMap[nodeId]->data(0, Qt::UserRole).toInt();
 
     // Обновляем UI: перепривязываем детей в дереве
     QList<QTreeWidgetItem*> childrenToMove;
     for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-        if (it.value()->data(0, Qt::UserRole).toString() == nodeId) {
-            childrenToMove.append(it.value().get());
+        if (it->second->data(0, Qt::UserRole).toInt() == nodeId) {
+            childrenToMove.append(it->second.get());
         }
     }
 
@@ -294,9 +256,9 @@ void LTreeWidget::deleteNode(const QString &nodeId)
         }
 
         // Перепривязываем к новому родителю
-        if (parentId == "0") {
+        if (parentId == 0) {
             addTopLevelItem(child);
-        } else if (itemMap.contains(parentId)) {
+        } else if (itemMap.find(parentId) != itemMap.end()) {
             itemMap[parentId]->addChild(child);
         }
 
@@ -305,19 +267,22 @@ void LTreeWidget::deleteNode(const QString &nodeId)
     }
 
     // Удаляем сам узел из UI
-    if (parentId == "0") {
+    if (parentId == 0) {
         takeTopLevelItem(indexOfTopLevelItem(itemMap[nodeId].get()));
-    } else if (itemMap.contains(parentId)) {
+    } else if (itemMap.find(parentId) != itemMap.end()) {
         itemMap[parentId]->removeChild(itemMap[nodeId].get());
     }
 
     // Удаляем из карты
-    itemMap.remove(nodeId);
+    itemMap.erase(nodeId);
+    if (currentSelectedNodeId == nodeId) {
+        currentSelectedNodeId = 0;
+    }
 }
 
-void LTreeWidget::renameNode(const QString &nodeId)
+void LTreeWidget::renameNode(int nodeId)
 {
-    if (!itemMap.contains(nodeId)) return;
+    if (itemMap.find(nodeId) == itemMap.end()) return;
 
     QString current = itemMap[nodeId]->text(0);
     bool ok;
@@ -325,10 +290,39 @@ void LTreeWidget::renameNode(const QString &nodeId)
                                          QLineEdit::Normal, current, &ok);
     if (!ok || name.isEmpty() || name == current) return;
 
-    if (!dbInit->getModifier()->updateRecordById(m_tableName, nodeId, {{"name", name}}, "id")) {
-        QMessageBox::warning(this, tr("Ошибка"), dbInit->getModifier()->getLastError());
-        return;
+    itemMap[nodeId]->setText(0, name);
+}
+
+int LTreeWidget::generateNodeId()
+{
+    return m_nextNodeId++;
+}
+
+std::vector<int> LTreeWidget::getAllLeaves(QTreeWidgetItem *item)
+{
+    std::vector<int> leaves;
+
+    if (!item) {
+        return leaves;
     }
 
-    itemMap[nodeId]->setText(0, name);
+    // Если у элемента нет дочерних элементов, это лист
+    if (item->childCount() == 0) {
+        // Находим ID этого элемента
+        for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
+            if (it->second.get() == item) {
+                leaves.push_back(it->first);
+                break;
+            }
+        }
+    } else {
+        // Рекурсивно обходим всех детей
+        for (int i = 0; i < item->childCount(); ++i) {
+            QTreeWidgetItem *child = item->child(i);
+            std::vector<int> childLeaves = getAllLeaves(child);
+            leaves.insert(leaves.end(), childLeaves.begin(), childLeaves.end());
+        }
+    }
+
+    return leaves;
 }

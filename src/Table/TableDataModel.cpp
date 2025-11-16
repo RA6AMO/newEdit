@@ -19,6 +19,18 @@ TableDataModel::~TableDataModel()
 }
 
 
+void TableDataModel::clear()
+{
+    beginResetModel();
+
+    m_data.clear();
+    m_columnHeaders.clear();
+    m_rowCount = 0;
+    m_columnCount = 0;
+
+    endResetModel();
+}
+
 
 
 bool TableDataModel::removeRows(int row, int count, const QModelIndex &parent)

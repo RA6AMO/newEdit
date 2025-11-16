@@ -16,8 +16,8 @@ public:
     ~MainWindow();
 
 private slots:
-    void onTreeItemClicked(const QString &nodeId, const QString &nodeName);
-    void onTreeItemDoubleClicked(const QString &nodeId, const QString &nodeName);
+    void onTreeItemClicked(int nodeId, const QString &nodeName, const std::vector<int> &leaves);
+    void onTreeItemDoubleClicked(int nodeId, const QString &nodeName);
 
 private:
     DatabaseManager *dbMan;
