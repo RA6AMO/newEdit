@@ -9,8 +9,7 @@
 #include <algorithm>
 #include <QMap>
 #include <memory>
-#include "HeaderTable.h"
-
+#include "TableDataModel.h"
 
 class MainTable : public QTableView
 {

@@ -2,6 +2,7 @@
 #include <QAbstractTableModel>
 #include <QObject>
 #include <QVariant>
+#include <QVariantMap>
 #include <QList>
 #include <QMap>
 #include <QVector>
@@ -9,6 +10,16 @@
 #include <QHash>
 #include <QSet>
 #include <QStack>
+#include "HeaderTable.h"
+
+struct ColumnDescriptor
+{
+    QString id;
+    QString title;
+    TableColumnType type = TableColumnType::String;
+    QVariant defaultValue;
+    QVariantMap attributes;
+};
 
 class TableDataModel : public QAbstractTableModel
 {
@@ -33,7 +44,10 @@ public:
 
 public slots:
     // Слоты для обработки сигналов из CustomHeaderView
-    bool onHeaderAddRequested(int logicalIndex, bool addToRight);
+    bool onHeaderAddRequested(int logicalIndex,
+                              bool addToRight,
+                              TableColumnType columnType = TableColumnType::String,
+                              const QString &columnName = QString());
     bool onHeaderDeleteRequested(int logicalIndex);
     bool onHeaderRenameRequested(int logicalIndex, const QString &newName);
     bool onRowAddRequested(int logicalIndex);
@@ -50,7 +64,7 @@ private:
 
 
     QVector<QVector<QVariant>> m_data;
-    QVector<QString> m_columnHeaders;
+    QVector<ColumnDescriptor> m_columns;
 
     int m_rowCount = 0;
     int m_columnCount = 0;

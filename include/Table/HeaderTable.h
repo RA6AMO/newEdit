@@ -4,6 +4,26 @@
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QInputDialog>
+#include <QDebug>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QVector>
+#include <QVBoxLayout>
+
+enum class TableColumnType
+{
+    Integer,
+    String,
+    Double,
+    Date,
+    Image,
+    ImageWithLink,
+    ButtonDelegate,
+    CustomDelegate
+};
 
 class CustomHeaderView : public QHeaderView
 {
@@ -19,7 +39,7 @@ protected:
 signals:
     void headerColumnClicked(int logicalIndex);
     // Сигналы для контекстного меню
-    void headerAddRequested(int logicalIndex, bool addToRight);  // индекс и направление (false=слева, true=справа)
+    void headerAddRequested(int logicalIndex, bool addToRight, TableColumnType type, const QString &name);  // индекс, направление и параметры столбца
     void headerDeleteRequested(int logicalIndex);  // индекс столбца
     void headerRenameRequested(int logicalIndex, const QString &newName);  // индекс и новое имя
 

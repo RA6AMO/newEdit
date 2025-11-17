@@ -3,6 +3,7 @@
 #include <QtGlobal>
 #include <QObject>
 #include <QVariant>
+#include <QString>
 #include <QList>
 #include <QMap>
 #include <QVector>
@@ -11,7 +12,6 @@
 #include <QSet>
 #include <QStack>
 #include <QModelIndex>
-#include "TableDataModel.h"
 #include "MainTable.h"
 
 class TableInteract : public QObject
@@ -27,11 +27,17 @@ public:
 
 private slots:
     void determineCellType(const QModelIndex &index);
+    void handleHeaderAddRequested(int logicalIndex, bool addToRight, TableColumnType columnType, const QString &columnName);
+    void handleHeaderDeleteRequested(int logicalIndex);
+    void handleHeaderRenameRequested(int logicalIndex, const QString &newName);
+    void handleRowAddRequested(int logicalIndex);
+    void handleRowDeleteRequested(int logicalIndex);
 
 private:
     TableDataModel *tableModel;
     MainTable *tableView;
 
+    void setupConnections();
 
 
 

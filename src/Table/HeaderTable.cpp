@@ -1,6 +1,28 @@
 // src/Table/HeaderTable.cpp
 #include "HeaderTable.h"
-#include <QDebug>
+
+
+namespace {
+struct ColumnTypeOption
+{
+    QString label;
+    TableColumnType type;
+};
+
+QVector<ColumnTypeOption> availableColumnTypeOptions()
+{
+    return {
+        {QStringLiteral("Целое число"), TableColumnType::Integer},
+        {QStringLiteral("Строка"), TableColumnType::String},
+        {QStringLiteral("Число с плавающей точкой"), TableColumnType::Double},
+        {QStringLiteral("Дата"), TableColumnType::Date},
+        {QStringLiteral("Изображение"), TableColumnType::Image},
+        {QStringLiteral("Изображение с ссылкой"), TableColumnType::ImageWithLink},
+        {QStringLiteral("Кнопка-делегат"), TableColumnType::ButtonDelegate},
+        {QStringLiteral("Пользовательский делегат"), TableColumnType::CustomDelegate}
+    };
+}
+} // namespace
 
 CustomHeaderView::CustomHeaderView(Qt::Orientation orientation, QWidget *parent)
     : QHeaderView(orientation, parent), m_contextMenuIndex(-1), m_addToRight(false)
@@ -71,9 +93,50 @@ void CustomHeaderView::contextMenuEvent(QContextMenuEvent *event)
 
 void CustomHeaderView::onAdd()
 {
-    if (m_contextMenuIndex >= 0) {
-        emit headerAddRequested(m_contextMenuIndex, m_addToRight);
+    if (m_contextMenuIndex < 0) {
+        return;
     }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(QStringLiteral("Добавить столбец"));
+
+    QVBoxLayout *mainLayout = new QVBoxLayout(&dialog);
+    QFormLayout *formLayout = new QFormLayout();
+
+    QLineEdit *nameEdit = new QLineEdit(&dialog);
+    nameEdit->setPlaceholderText(QStringLiteral("Название столбца"));
+    formLayout->addRow(QStringLiteral("Название:"), nameEdit);
+
+    QComboBox *typeCombo = new QComboBox(&dialog);
+    const auto options = availableColumnTypeOptions();
+    for (const auto &option : options) {
+        typeCombo->addItem(option.label, QVariant::fromValue(static_cast<int>(option.type)));
+    }
+    formLayout->addRow(QStringLiteral("Тип данных:"), typeCombo);
+
+    mainLayout->addLayout(formLayout);
+
+    QDialogButtonBox *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    mainLayout->addWidget(buttonBox);
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    QString columnName = nameEdit->text().trimmed();
+    if (columnName.isEmpty()) {
+        columnName = QStringLiteral("Новый столбец");
+    }
+
+    QVariant selectedData = typeCombo->currentData();
+    TableColumnType selectedType = selectedData.isValid()
+                                       ? static_cast<TableColumnType>(selectedData.toInt())
+                                       : TableColumnType::String;
+
+    emit headerAddRequested(m_contextMenuIndex, m_addToRight, selectedType, columnName);
 }
 
 void CustomHeaderView::onDelete()

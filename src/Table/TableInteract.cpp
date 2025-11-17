@@ -8,29 +8,7 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
 
     tableView->setModel(tableModel);
 
-    // Подключаем сигналы от CustomHeaderView к слотам TableDataModel
-    CustomHeaderView *header = tableView->getCustomHeader();
-    if (header) {
-        connect(header, &CustomHeaderView::headerAddRequested,
-                tableModel, &TableDataModel::onHeaderAddRequested);
-        connect(header, &CustomHeaderView::headerDeleteRequested,
-                tableModel, &TableDataModel::onHeaderDeleteRequested);
-        connect(header, &CustomHeaderView::headerRenameRequested,
-                tableModel, &TableDataModel::onHeaderRenameRequested);
-    }
-
-    RowHeaderView *rowHeader = tableView->getRowHeader();
-    if (rowHeader) {
-        connect(rowHeader, &RowHeaderView::rowAddRequested,
-                tableModel, &TableDataModel::onRowAddRequested);
-        connect(rowHeader, &RowHeaderView::rowDeleteRequested,
-                tableModel, &TableDataModel::onRowDeleteRequested);
-    }
-
-    if (tableView) {
-        connect(tableView, &MainTable::editCellRequested,
-                this, &TableInteract::determineCellType);
-    }
+    setupConnections();
 
     ForTestCommand();
 
@@ -47,9 +25,18 @@ void TableInteract::ForTestCommand()
 
     // Добавляем 2 столбца используя onHeaderAddRequested
     int currentColCount = tableModel->columnCount(QModelIndex());
-    success &= tableModel->onHeaderAddRequested(currentColCount > 0 ? currentColCount - 1 : 0, true);
-    success &= tableModel->onHeaderAddRequested(0, true);
-    success &= tableModel->onHeaderAddRequested(0, true);
+    success &= tableModel->onHeaderAddRequested(currentColCount > 0 ? currentColCount - 1 : 0,
+                                               true,
+                                               TableColumnType::String,
+                                               QStringLiteral("AutoColumnTail"));
+    success &= tableModel->onHeaderAddRequested(0,
+                                               true,
+                                               TableColumnType::String,
+                                               QStringLiteral("AutoColumnHeadA"));
+    success &= tableModel->onHeaderAddRequested(0,
+                                               true,
+                                               TableColumnType::String,
+                                               QStringLiteral("AutoColumnHeadB"));
     currentColCount = tableModel->columnCount(QModelIndex());
 
     success &= tableModel->insertRows(tableModel->rowCount(QModelIndex()), 1, QModelIndex());
@@ -88,4 +75,85 @@ void TableInteract::determineCellType(const QModelIndex &index)
     qDebug() << "Тип данных ячейки"
              << QStringLiteral("[%1, %2]").arg(index.row()).arg(index.column())
              << ":" << (cellValue.isNull() ? "Null" : typeName);
+}
+
+void TableInteract::setupConnections()
+{
+    if (!tableView) {
+        return;
+    }
+
+    if (CustomHeaderView *header = tableView->getCustomHeader()) {
+        connect(header, &CustomHeaderView::headerAddRequested,
+                this, &TableInteract::handleHeaderAddRequested);
+        connect(header, &CustomHeaderView::headerDeleteRequested,
+                this, &TableInteract::handleHeaderDeleteRequested);
+        connect(header, &CustomHeaderView::headerRenameRequested,
+                this, &TableInteract::handleHeaderRenameRequested);
+    }
+
+    if (RowHeaderView *rowHeader = tableView->getRowHeader()) {
+        connect(rowHeader, &RowHeaderView::rowAddRequested,
+                this, &TableInteract::handleRowAddRequested);
+        connect(rowHeader, &RowHeaderView::rowDeleteRequested,
+                this, &TableInteract::handleRowDeleteRequested);
+    }
+
+    connect(tableView, &MainTable::editCellRequested,
+            this, &TableInteract::determineCellType);
+}
+
+void TableInteract::handleHeaderAddRequested(int logicalIndex, bool addToRight,
+                                             TableColumnType columnType,
+                                             const QString &columnName)
+{
+    if (!tableModel) {
+        return;
+    }
+    if (!tableModel->onHeaderAddRequested(logicalIndex, addToRight, columnType, columnName)) {
+        qWarning() << "Не удалось добавить столбец" << logicalIndex
+                   << "addToRight:" << addToRight
+                   << "type:" << static_cast<int>(columnType)
+                   << "name:" << columnName;
+    }
+}
+
+void TableInteract::handleHeaderDeleteRequested(int logicalIndex)
+{
+    if (!tableModel) {
+        return;
+    }
+    if (!tableModel->onHeaderDeleteRequested(logicalIndex)) {
+        qWarning() << "Не удалось удалить столбец" << logicalIndex;
+    }
+}
+
+void TableInteract::handleHeaderRenameRequested(int logicalIndex, const QString &newName)
+{
+    if (!tableModel) {
+        return;
+    }
+    if (!tableModel->onHeaderRenameRequested(logicalIndex, newName)) {
+        qWarning() << "Не удалось переименовать столбец" << logicalIndex << "->" << newName;
+    }
+}
+
+void TableInteract::handleRowAddRequested(int logicalIndex)
+{
+    if (!tableModel) {
+        return;
+    }
+    if (!tableModel->onRowAddRequested(logicalIndex)) {
+        qWarning() << "Не удалось добавить строку" << logicalIndex;
+    }
+}
+
+void TableInteract::handleRowDeleteRequested(int logicalIndex)
+{
+    if (!tableModel) {
+        return;
+    }
+    if (!tableModel->onRowDeleteRequested(logicalIndex)) {
+        qWarning() << "Не удалось удалить строку" << logicalIndex;
+    }
 }

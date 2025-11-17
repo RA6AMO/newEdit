@@ -3,7 +3,7 @@
 TableDataModel::TableDataModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
-    m_columnHeaders.clear();
+    m_columns.clear();
     m_columnCount = 0;
     m_rowCount = 0;
     //загрузка данных из db
@@ -24,7 +24,7 @@ void TableDataModel::clear()
     beginResetModel();
 
     m_data.clear();
-    m_columnHeaders.clear();
+    m_columns.clear();
     m_rowCount = 0;
     m_columnCount = 0;
 
@@ -57,11 +57,15 @@ bool TableDataModel::insertColumns(int column, int count, const QModelIndex &par
     Q_UNUSED(parent);
     if (column < 0 || column > m_columnCount || count <= 0) return false;
 
-    if(m_columnHeaders.size() > 0){
-        bool hadPlaceholder = (m_columnCount == 1 && m_columnHeaders[0] == "Столбец");
-        if (hadPlaceholder) {
-            onHeaderRenameRequested(0,"имя ячейки");
-            return true;
+    bool hadPlaceholder = (m_columnCount == 1 &&
+                           m_columns.size() == 1 &&
+                           m_columns[0].title == "Столбец");
+    if (hadPlaceholder) {
+        if (!removeColumns(0, 1, QModelIndex())) {
+            return false;
+        }
+        if (column > m_columnCount) {
+            column = m_columnCount;
         }
     }
 
@@ -77,7 +81,7 @@ bool TableDataModel::insertColumns(int column, int count, const QModelIndex &par
     // Вставляем пустые заголовки для новых столбцов
 
     for (int j = 0; j < count; ++j) {
-        m_columnHeaders.insert(column + j, QString());
+        m_columns.insert(column + j, ColumnDescriptor());
     }
 
     m_columnCount += count;
@@ -125,8 +129,8 @@ bool TableDataModel::removeColumns(int column, int count, const QModelIndex &par
 
     // Удаляем заголовки
     for (int j = 0; j < count; ++j) {
-        if (column < m_columnHeaders.size()) {
-            m_columnHeaders.removeAt(column);
+        if (column < m_columns.size()) {
+            m_columns.removeAt(column);
         }
     }
 
@@ -194,8 +198,8 @@ QVariant TableDataModel::headerData(int section, Qt::Orientation orientation, in
             return QVariant();
 
         // Если есть сохраненный заголовок, возвращаем его
-        if (section < m_columnHeaders.size() && !m_columnHeaders[section].isEmpty())
-            return m_columnHeaders[section];
+        if (section < m_columns.size() && !m_columns[section].title.isEmpty())
+            return m_columns[section].title;
 
         // Иначе возвращаем заголовок по умолчанию
         return QString("Столбец %1").arg(section + 1);
@@ -222,18 +226,18 @@ bool TableDataModel::setHeaderData(int section, Qt::Orientation orientation, con
 
         // Проверка на уникальность имени
         // Проверяем все заголовки, кроме текущего столбца
-        for (int i = 0; i < m_columnHeaders.size(); ++i) {
-            if (i != section && m_columnHeaders[i] == newName && !newName.isEmpty()) {
+        for (int i = 0; i < m_columns.size(); ++i) {
+            if (i != section && m_columns[i].title == newName && !newName.isEmpty()) {
                 return false; // Имя уже используется в другом столбце
             }
         }
 
         // Расширяем вектор заголовков при необходимости
-        while (m_columnHeaders.size() <= section) {
-            m_columnHeaders.append(QString());
+        while (m_columns.size() <= section) {
+            m_columns.append(ColumnDescriptor());
         }
 
-        m_columnHeaders[section] = newName;
+        m_columns[section].title = newName;
 
         // Уведомляем представление об изменении заголовка
         emit headerDataChanged(orientation, section, section);
@@ -244,7 +248,10 @@ bool TableDataModel::setHeaderData(int section, Qt::Orientation orientation, con
     return false;
 }
 
-bool TableDataModel::onHeaderAddRequested(int logicalIndex, bool addToRight)
+bool TableDataModel::onHeaderAddRequested(int logicalIndex,
+                                          bool addToRight,
+                                          TableColumnType columnType,
+                                          const QString &columnName)
 {
     if (logicalIndex < 0 || logicalIndex > m_columnCount) {
         return false;
@@ -258,16 +265,30 @@ bool TableDataModel::onHeaderAddRequested(int logicalIndex, bool addToRight)
         return false; // Проверяем успешность вставки
     }
 
+    int actualInsertPosition = insertPosition;
+    if (actualInsertPosition < 0) {
+        actualInsertPosition = 0;
+    } else if (actualInsertPosition >= m_columnCount) {
+        actualInsertPosition = m_columnCount - 1;
+    }
+
+    ColumnDescriptor descriptor = m_columns.value(actualInsertPosition);
+    descriptor.type = columnType;
+    // ///////// id/defaultValue/attributes: тут дозаполнить при необходимости /////////
+    m_columns[actualInsertPosition] = descriptor;
+
     // Определяем базовое имя для нового заголовка
-    QString baseName;
-    if (m_columnHeaders.size() > 0 && m_columnCount == 1 && m_columnHeaders[0] == QString()) {
-        baseName = "Столбец";
-    } else {
-        baseName = QString("Новое имя %1").arg(insertPosition);
+    QString baseName = columnName;
+    if (baseName.isEmpty()) {
+        if (m_columns.size() > 0 && m_columnCount == 1 && m_columns[0].title == QString()) {
+            baseName = "Столбец";
+        } else {
+            baseName = QString("Новое имя %1").arg(actualInsertPosition);
+        }
     }
 
     if (baseName.isEmpty()) {
-        baseName = QString("Столбец %1").arg(insertPosition + 1);
+        baseName = QString("Столбец %1").arg(actualInsertPosition + 1);
     }
 
     // Устанавливаем уникальное имя заголовка
@@ -276,13 +297,14 @@ bool TableDataModel::onHeaderAddRequested(int logicalIndex, bool addToRight)
         QString candidate = (suffix == 0)
                                 ? baseName
                                 : QString("%1 (%2)").arg(baseName).arg(suffix);
-        if (setHeaderData(insertPosition, Qt::Horizontal, candidate)) {
+        if (setHeaderData(actualInsertPosition, Qt::Horizontal, candidate)) {
             return true;
         }
     }
 
     return false;
 }
+
 
 bool TableDataModel::onHeaderDeleteRequested(int logicalIndex)
 {
