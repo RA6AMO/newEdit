@@ -184,7 +184,7 @@ QVariant TableDataModel::data(const QModelIndex &index, int role) const
     if (index.row() >= m_rowCount || index.column() >= m_columnCount)
         return QVariant();
 
-    return m_data[index.row()][index.column()];  // Возвращаем данные из m_data
+    return m_data[index.row()][index.column()];  // Возвращаем данныея из m_data
 }
 
 QVariant TableDataModel::headerData(int section, Qt::Orientation orientation, int role) const
@@ -274,7 +274,7 @@ bool TableDataModel::onHeaderAddRequested(int logicalIndex,
 
     ColumnDescriptor descriptor = m_columns.value(actualInsertPosition);
     descriptor.type = columnType;
-    // ///////// id/defaultValue/attributes: тут дозаполнить при необходимости /////////
+    /////////// id/defaultValue/attributes: тут дозаполнить при необходимости /////////
     m_columns[actualInsertPosition] = descriptor;
 
     // Определяем базовое имя для нового заголовка
