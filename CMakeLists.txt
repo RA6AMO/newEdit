@@ -28,6 +28,7 @@ file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/src/TreeWidgets/*.cpp"
   "${CMAKE_SOURCE_DIR}/src/DB/*.cpp"
   "${CMAKE_SOURCE_DIR}/src/Table/*.cpp"
+  "${CMAKE_SOURCE_DIR}/src/Lan/*.cpp"
 )
 
 # Добавляем заголовочные файлы для правильной работы MOC с Q_OBJECT
@@ -36,6 +37,7 @@ file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/include/TreeWidgets/*.h"
   "${CMAKE_SOURCE_DIR}/include/DB/*.h"
   "${CMAKE_SOURCE_DIR}/include/Table/*.h"
+  "${CMAKE_SOURCE_DIR}/include/Lan/*.h"
 )
 
 add_executable(app ${PROJECT_SOURCES} ${PROJECT_HEADERS})
@@ -46,6 +48,7 @@ target_include_directories(app PRIVATE
     "${CMAKE_SOURCE_DIR}/include/TreeWidgets"
     "${CMAKE_SOURCE_DIR}/include/DB"
     "${CMAKE_SOURCE_DIR}/include/Table"
+    "${CMAKE_SOURCE_DIR}/include/Lan"
     ${THIRD_PARTY_INCLUDE_DIR}
 
 )

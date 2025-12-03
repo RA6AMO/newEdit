@@ -5,7 +5,7 @@ apiConnection::apiConnection(QString serverAddress, QString serverPort){
     this->serverPort = serverPort;
 
     int count = 0;
-    while(!serverStatus() && count < 10){
+    while(ServerStatus == SERVER_STATUS_DISCONNECTED || count < 10){
         Sleep(1000);
         count++;
     }
@@ -19,7 +19,7 @@ apiConnection::apiConnection(QString serverAddress, QString serverPort){
     networkManager = std::make_unique<QNetworkAccessManager>();
 }
 
-bool apiConnection::serverStatus(){
+void apiConnection::serverStatusCheck(){
 
     QNetworkRequest request(QUrl(serverBaseUrl + "/status"));
     QNetworkReply *reply = networkManager->get(request);
@@ -27,18 +27,13 @@ bool apiConnection::serverStatus(){
     connect(reply, &QNetworkReply::finished, this, statusDetermination);
 
     if(reply->error() != QNetworkReply::NoError){
-        return false;
+        ServerStatus = SERVER_STATUS_DISCONNECTED;
+        return;
     }
-    return true;
+    ServerStatus = SERVER_STATUS_CONNECTED;
 }
 
-apiConnection::~apiConnection(){
-    if(networkManager){
-        networkManager->deleteLater();
-    }
-}
-
-bool apiConnection::statusDetermination(){
+void apiConnection::statusDetermination(){
 
     QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
     if (!reply)
@@ -56,11 +51,15 @@ bool apiConnection::statusDetermination(){
         // здесь ты сам решаешь, что считать "всё хорошо":
         // например, httpStatus == 200 и в body какой‑то JSON/текст
         // ...
+        ServerStatus = SERVER_STATUS_CONNECTED;
     } else {
-        // Ошибка сети (сервер недоступен, таймаут, DNS и т.п.)
-        qDebug() << "Ошибка сети:" << reply->error()
-                 << reply->errorString();
+        ServerStatus = SERVER_STATUS_DISCONNECTED;
     }
     reply->deleteLater();
+}
 
+apiConnection::~apiConnection(){
+    if(networkManager){
+        networkManager->deleteLater();
+    }
 }

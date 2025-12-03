@@ -1,16 +1,37 @@
-class apiConnection
+#pragma once
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QUrl>
+#include <QDebug>
+#include <QMessageBox>
+#include <QThread>
+#include <QTimer>
+#include <QJsonObject>
+#include <QJsonDocument>
+
+
+#define SERVER_STATUS_CONNECTED 1
+#define SERVER_STATUS_DISCONNECTED 0
+
+class apiConnection: public QObject   // или QDialog, не важно
 {
+    Q_OBJECT
+signals:
+    void loginSuccess();
+    void loginFailed();
+
 
 public:
     apiConnection(QString serverAddress, QString serverPort);
     ~apiConnection();
 
-    bool connectToServer(Qstring login, Qstring password);
+    bool connectToServer(QString login, QString password);
 
-    bool serverStatus();
+    void serverStatusCheck();
     bool disconnectFromServer();
-    bool isConnected() const;
-    bool isDisconnected() const;
+    bool isConnected() const {return ServerStatus == SERVER_STATUS_CONNECTED;}
+    bool isDisconnected() const {return ServerStatus == SERVER_STATUS_DISCONNECTED;}
 
 private:
     QString serverToken;
@@ -20,5 +41,6 @@ private:
 
     std::unique_ptr<QNetworkAccessManager> networkManager;
 
-    bool statusDetermination();
+    void statusDetermination();
+    int ServerStatus{SERVER_STATUS_DISCONNECTED};
 };

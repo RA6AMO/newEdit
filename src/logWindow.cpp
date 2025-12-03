@@ -1,8 +1,8 @@
 #include "logWindow.h"
 #include <QSqlRecord>
 
-LogWindow::LogWindow(DatabaseManager *dbInit, QWidget *parent)
-    : QDialog(parent), dbMan(dbInit)
+LogWindow::LogWindow(std::weak_ptr<apiConnection> apiConnection, QWidget *parent)
+    : QDialog(parent), apiConnection(apiConnection)
 {
     setupUi(this);
     //this->Manager = dbManager;
@@ -21,7 +21,7 @@ void LogWindow::on_login_btn_clicked()
     QString login = lineEdit_3->text();
     QString password = lineEdit_4->text();
     //////////////////////////////////////////////////////////////
-    emit loginSuccess(); //временное решение
+    //emit loginSuccess(); //временное решение
     //////////////////////////////////////////////////////////////
     // Проверка валидности логина и пароля
     if (!isValidInput(login) || !isValidInput(password))
@@ -34,26 +34,7 @@ void LogWindow::on_login_btn_clicked()
     label->setStyleSheet("");
     label->setText("Введите логин и пароль");
 
-    QList<QSqlRecord> users = dbMan->getReader()->findByColumn("users", "login", login);
-    if (users.isEmpty())
-    {
-        showErrorMessage("Пользователь не найден");
-        return;
-    }
-    else{
-        QList<QSqlRecord> users_password = dbMan->getReader()->findByColumn("users", "password", password);
-        if (users_password.isEmpty())
-        {
-            showErrorMessage("Неверный пароль");
-            return;
-        }
-        else{
-            showErrorMessage("Вход выполнен успешно");
-            emit loginSuccess();
-            this->hide();
-            return;
-        }
-    }
+    apiConnection.lock()->connectToServer(login, password);
 
 }
 

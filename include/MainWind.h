@@ -7,6 +7,7 @@
 #include <QVariantMap>
 #include "DataModifier.h"
 #include "TableInteract.h"
+#include "connectToServer.h"
 
 class MainWindow : public QMainWindow, private Ui::MainWindow
 {
@@ -14,6 +15,8 @@ class MainWindow : public QMainWindow, private Ui::MainWindow
 public:
     MainWindow(DatabaseManager *dbInit, QMainWindow *parent = nullptr);
     ~MainWindow();
+
+    std::weak_ptr<apiConnection> getApiConnection() const ;
 
 private slots:
     void onTreeItemClicked(int nodeId, const QString &nodeName, const std::vector<int> &leaves);
@@ -23,6 +26,7 @@ private:
     DatabaseManager *dbMan;
     std::unique_ptr<LTreeWidget> Ltree;
     std::unique_ptr<TableInteract> tableInteract;
+    std::shared_ptr<apiConnection> apiConnection;
 
     bool tableCreater();
     bool tableFiller(const QString& tableName);

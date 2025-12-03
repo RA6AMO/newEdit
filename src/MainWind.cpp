@@ -1,8 +1,8 @@
 #include "MainWind.h"
 
 
-MainWindow::MainWindow(DatabaseManager *dbInit, QMainWindow *parent)
-    : QMainWindow(parent), dbMan(dbInit)
+MainWindow::MainWindow(std::shared_ptr<apiConnection> apiConnection, QMainWindow *parent)
+    : QMainWindow(parent), apiConnection(apiConnection)
 {
     setupUi(this);
 
@@ -17,6 +17,12 @@ MainWindow::MainWindow(DatabaseManager *dbInit, QMainWindow *parent)
 MainWindow::~MainWindow()
 {
 
+}
+
+std::weak_ptr<apiConnection> MainWindow::getApiConnection() const
+{
+    std::weak_ptr<apiConnection> weakApiConnection = apiConnection;
+    return weakApiConnection;
 }
 
 

@@ -4,6 +4,9 @@
 #include "DBManager.h"
 #include "MainWind.h"
 
+#define SERVER_ADDRESS "192.168.56.101"
+#define SERVER_PORT "8080"
+
 
 int main( int argc, char *argv[]) {
 /*
@@ -23,9 +26,14 @@ int main( int argc, char *argv[]) {
     dbInit.getModifier()->insertRecord("users", userData);
 */
 
-    MainWindow mainWindow(&dbInit);
-    LogWindow logWindow(&dbInit);
-    QObject::connect(&logWindow, &LogWindow::loginSuccess, [&mainWindow](){
+    std::shared_ptr<apiConnection> apiConnection = std::make_shared<apiConnection>(SERVER_ADDRESS, SERVER_PORT);
+    MainWindow mainWindow(std::move(apiConnection));
+    LogWindow logWindow(mainWindow.getApiConnection());
+
+
+
+
+    QObject::connect(apiConnection, &apiConnection::loginSuccess, [&mainWindow](){
         mainWindow.show();
     });
 

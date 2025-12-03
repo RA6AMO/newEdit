@@ -2,7 +2,7 @@
 #include <QWidget>
 #include <QMainWindow>
 #include "ui_login.h"
-#include "DBManager.h"
+#include "connectToServer.h"
 //#include "DBConnection.h"
 
 
@@ -10,7 +10,7 @@ class LogWindow : public QDialog, private Ui::Login
 {
     Q_OBJECT
 public:
-    LogWindow(DatabaseManager *dbInit, QWidget *parent = nullptr);
+    LogWindow(std::weak_ptr<apiConnection> apiConnection, QWidget *parent = nullptr);
     ~LogWindow();
 
 signals:
@@ -21,7 +21,7 @@ private slots:
     void on_Clear_fields_btn_clicked();
 
 private:
-    DatabaseManager *dbMan;
+    std::weak_ptr<apiConnection> apiConnection;
     //DBConnection *Connection;
 
     // Функции валидации
