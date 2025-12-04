@@ -6,6 +6,7 @@
 #include <QDebug>
 #include <QMessageBox>
 #include <QThread>
+#include <QString>
 #include <QTimer>
 #include <QJsonObject>
 #include <QJsonDocument>
@@ -29,7 +30,7 @@ public:
     bool connectToServer(QString login, QString password);
 
     void serverStatusCheck();
-    bool disconnectFromServer();
+    //bool disconnectFromServer();
     bool isConnected() const {return ServerStatus == SERVER_STATUS_CONNECTED;}
     bool isDisconnected() const {return ServerStatus == SERVER_STATUS_DISCONNECTED;}
 
@@ -42,5 +43,6 @@ private:
     std::unique_ptr<QNetworkAccessManager> networkManager;
 
     void statusDetermination();
+    void loginResponseHandler();
     int ServerStatus{SERVER_STATUS_DISCONNECTED};
 };

@@ -6,12 +6,12 @@ apiConnection::apiConnection(QString serverAddress, QString serverPort){
 
     int count = 0;
     while(ServerStatus == SERVER_STATUS_DISCONNECTED || count < 10){
-        Sleep(1000);
+        QThread::msleep(1000);
         count++;
     }
     if(count == 10){
-        MessageBox(NULL, "Server is not running", "Error", MB_OK | MB_ICONERROR);
-        Sleep(10000);
+        QMessageBox::critical(NULL, "Server is not running", "Error");
+        QThread::msleep(1000);
         std::terminate();
     }
     serverBaseUrl = "http://" + serverAddress + ":" + serverPort;
@@ -24,7 +24,7 @@ void apiConnection::serverStatusCheck(){
     QNetworkRequest request(QUrl(serverBaseUrl + "/status"));
     QNetworkReply *reply = networkManager->get(request);
 
-    connect(reply, &QNetworkReply::finished, this, statusDetermination);
+    connect(reply, &QNetworkReply::finished, this, &apiConnection::statusDetermination);
 
     if(reply->error() != QNetworkReply::NoError){
         ServerStatus = SERVER_STATUS_DISCONNECTED;
@@ -62,4 +62,64 @@ apiConnection::~apiConnection(){
     if(networkManager){
         networkManager->deleteLater();
     }
+}
+
+bool apiConnection::connectToServer(QString login, QString password){
+    // Формируем JSON с логином и паролем
+    QJsonObject jsonObject;
+    jsonObject["login"] = login;
+    jsonObject["password"] = password;
+
+    QJsonDocument jsonDoc(jsonObject);
+    QByteArray jsonData = jsonDoc.toJson();
+
+    // Создаем POST запрос на эндпоинт /login
+    QNetworkRequest request(QUrl(serverBaseUrl + "/login"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+
+    QNetworkReply *reply = networkManager->post(request, jsonData);
+
+    // Подключаем обработчик ответа
+    connect(reply, &QNetworkReply::finished, this, &apiConnection::loginResponseHandler);
+
+    return true; // Запрос отправлен, результат будет обработан асинхронно
+}
+
+void apiConnection::loginResponseHandler(){
+    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
+    if (!reply)
+        return;
+
+    if (reply->error() == QNetworkReply::NoError) {
+        // Проверяем HTTP статус
+        int httpStatus = reply->attribute(
+            QNetworkRequest::HttpStatusCodeAttribute
+        ).toInt();
+
+        if (httpStatus == 200) {
+            // Читаем тело ответа
+            QByteArray body = reply->readAll();
+
+            // Парсим JSON ответ
+            QJsonDocument jsonDoc = QJsonDocument::fromJson(body);
+            QJsonObject jsonObj = jsonDoc.object();
+
+            // Извлекаем токен
+            if (jsonObj.contains("token")) {
+                serverToken = jsonObj["token"].toString();
+
+            // Если токен получен, испускаем сигнал успеха
+            if (!serverToken.isEmpty()) {
+                emit loginSuccess();
+            } else {
+                emit loginFailed();
+            }
+        } else {
+            emit loginFailed();
+        }
+    } else {
+        emit loginFailed();
+    }
+
+    reply->deleteLater();
 }

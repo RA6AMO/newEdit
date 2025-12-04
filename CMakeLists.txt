@@ -54,7 +54,7 @@ target_include_directories(app PRIVATE
 )
 
 # Qt6 модули (Widgets достаточно для классических оконных приложений)
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGLWidgets Sql)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGLWidgets Sql Network)
 
 # Линкуем явно нужные библиотеки
 # Директории с библиотеками
@@ -82,6 +82,7 @@ target_link_libraries(app PRIVATE
   Qt6::Widgets
   Qt6::OpenGLWidgets
   Qt6::Sql
+  Qt6::Network
 )
 
 if(MSVC)

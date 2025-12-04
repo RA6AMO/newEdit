@@ -1,16 +1,19 @@
 #pragma once
 #include <QWidget>
 #include <QMainWindow>
+#include "Lan/connectToServer.h"
 #include "ui_login.h"
 #include "connectToServer.h"
+#include <memory>
 //#include "DBConnection.h"
 
+class apiConnection;
 
 class LogWindow : public QDialog, private Ui::Login
 {
     Q_OBJECT
 public:
-    LogWindow(std::weak_ptr<apiConnection> apiConnection, QWidget *parent = nullptr);
+    LogWindow(std::weak_ptr<apiConnection> apiConnectionPTR, QWidget *parent = nullptr);
     ~LogWindow();
 
 signals:
@@ -21,7 +24,7 @@ private slots:
     void on_Clear_fields_btn_clicked();
 
 private:
-    std::weak_ptr<apiConnection> apiConnection;
+    std::weak_ptr<apiConnection> apiConnectionPTR;
     //DBConnection *Connection;
 
     // Функции валидации

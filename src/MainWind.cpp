@@ -1,8 +1,8 @@
 #include "MainWind.h"
 
 
-MainWindow::MainWindow(std::shared_ptr<apiConnection> apiConnection, QMainWindow *parent)
-    : QMainWindow(parent), apiConnection(apiConnection)
+MainWindow::MainWindow(std::shared_ptr<apiConnection> apiConnectionPTR, QMainWindow *parent)
+    : QMainWindow(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
 
@@ -21,7 +21,7 @@ MainWindow::~MainWindow()
 
 std::weak_ptr<apiConnection> MainWindow::getApiConnection() const
 {
-    std::weak_ptr<apiConnection> weakApiConnection = apiConnection;
+    std::weak_ptr<apiConnection> weakApiConnection = apiConnectionPTR;
     return weakApiConnection;
 }
 
