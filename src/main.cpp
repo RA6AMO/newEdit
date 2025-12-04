@@ -34,8 +34,9 @@ int main( int argc, char *argv[]) {
 
 
 
-    QObject::connect(mainWindow.getApiConnection().lock().get(), &apiConnection::loginSuccess, [&mainWindow](){
+    QObject::connect(mainWindow.getApiConnection().lock().get(), &apiConnection::loginSuccess, [&mainWindow, &logWindow](){
         mainWindow.show();
+        logWindow.close();
     });
 
     logWindow.setWindowTitle("Logging Window");

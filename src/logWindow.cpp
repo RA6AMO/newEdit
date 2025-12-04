@@ -7,8 +7,8 @@ LogWindow::LogWindow(std::weak_ptr<apiConnection> apiConnectionPTR, QWidget *par
     setupUi(this);
     //this->Manager = dbManager;
 
-    connect(login_btn, &QPushButton::clicked, this, &LogWindow::on_login_btn_clicked);
-    connect(Clear_fields_btn, &QPushButton::clicked, this, &LogWindow::on_Clear_fields_btn_clicked);
+    //connect(login_btn, &QPushButton::clicked, this, &LogWindow::on_login_btn_clicked);
+    //connect(Clear_fields_btn, &QPushButton::clicked, this, &LogWindow::on_Clear_fields_btn_clicked);
 }
 
 LogWindow::~LogWindow()

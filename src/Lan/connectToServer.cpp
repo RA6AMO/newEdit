@@ -3,20 +3,11 @@
 apiConnection::apiConnection(QString serverAddress, QString serverPort){
     this->serverAddress = serverAddress;
     this->serverPort = serverPort;
-
-    int count = 0;
-    while(ServerStatus == SERVER_STATUS_DISCONNECTED || count < 10){
-        QThread::msleep(1000);
-        count++;
-    }
-    if(count == 10){
-        QMessageBox::critical(NULL, "Server is not running", "Error");
-        QThread::msleep(1000);
-        std::terminate();
-    }
     serverBaseUrl = "http://" + serverAddress + ":" + serverPort;
 
     networkManager = std::make_unique<QNetworkAccessManager>();
+
+    serverStatusCheck();
 }
 
 void apiConnection::serverStatusCheck(){
@@ -24,13 +15,28 @@ void apiConnection::serverStatusCheck(){
     QNetworkRequest request(QUrl(serverBaseUrl + "/status"));
     QNetworkReply *reply = networkManager->get(request);
 
-    connect(reply, &QNetworkReply::finished, this, &apiConnection::statusDetermination);
+    // Таймер для таймаута ответа сервера
+    QTimer *timeoutTimer = new QTimer(reply);
+    timeoutTimer->setSingleShot(true);
+    timeoutTimer->setInterval(5000); // 5 секунд на ответ
 
-    if(reply->error() != QNetworkReply::NoError){
-        ServerStatus = SERVER_STATUS_DISCONNECTED;
-        return;
-    }
-    ServerStatus = SERVER_STATUS_CONNECTED;
+    // Когда ответ пришёл — останавливаем таймер и разбираем результат
+    connect(reply, &QNetworkReply::finished,
+            timeoutTimer, &QTimer::stop);
+    connect(reply, &QNetworkReply::finished,
+            this, &apiConnection::statusDetermination);
+
+    // Обработка таймаута: если по истечении времени запрос всё ещё идёт — обрываем
+    connect(timeoutTimer, &QTimer::timeout, this, [this, reply]() {
+        if (reply->isRunning()) {
+            reply->abort();
+            ServerStatus = SERVER_STATUS_DISCONNECTED;
+            QMessageBox::critical(nullptr, "Server is not running", "Error");
+            std::terminate();
+        }
+    });
+
+    timeoutTimer->start();
 }
 
 void apiConnection::statusDetermination(){
@@ -47,6 +53,7 @@ void apiConnection::statusDetermination(){
 
         // 2) Тело ответа
         QByteArray body = reply->readAll();
+
 
         // здесь ты сам решаешь, что считать "всё хорошо":
         // например, httpStatus == 200 и в body какой‑то JSON/текст
@@ -111,15 +118,19 @@ void apiConnection::loginResponseHandler(){
             // Если токен получен, испускаем сигнал успеха
             if (!serverToken.isEmpty()) {
                 emit loginSuccess();
-            } else {
+            }
+            else {
                 emit loginFailed();
             }
-        } else {
+        }
+        else {
             emit loginFailed();
         }
-    } else {
+    }
+    else {
         emit loginFailed();
     }
 
     reply->deleteLater();
+    }
 }
