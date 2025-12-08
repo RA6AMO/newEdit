@@ -5,6 +5,7 @@
 #include "ui_login.h"
 #include "connectToServer.h"
 #include <memory>
+#include "RegistDialog.h"
 //#include "DBConnection.h"
 
 class apiConnection;
@@ -22,12 +23,12 @@ signals:
 private slots:
     void on_login_btn_clicked();
     void on_Clear_fields_btn_clicked();
+    void on_NewUserDialogBTN_clicked();
 
 private:
     std::weak_ptr<apiConnection> apiConnectionPTR;
-    //DBConnection *Connection;
 
-    // Функции валидации
+
     bool isValidInput(const QString &input);
     void showErrorMessage(const QString &message);
 };

@@ -75,3 +75,11 @@ void LogWindow::showErrorMessage(const QString &message)
     label->setStyleSheet("QLabel { color : red; }");
     label->setText(message);
 }
+
+void LogWindow::on_NewUserDialogBTN_clicked()
+{
+    RegistDialog dialog(apiConnectionPTR, this);
+    dialog.show();
+    dialog.exec();
+
+}

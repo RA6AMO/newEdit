@@ -21,6 +21,8 @@ class apiConnection: public QObject   // или QDialog, не важно
 signals:
     void loginSuccess();
     void loginFailed();
+    void registrationSuccess();
+    void registrationFailed();
 
 
 public:
@@ -28,6 +30,8 @@ public:
     ~apiConnection();
 
     bool connectToServer(QString login, QString password);
+
+    void registerUser(QString login, QString password);
 
     void serverStatusCheck();
     //bool disconnectFromServer();
@@ -44,5 +48,6 @@ private:
 
     void statusDetermination();
     void loginResponseHandler();
+    void registerResponseHandler();
     int ServerStatus{SERVER_STATUS_DISCONNECTED};
 };

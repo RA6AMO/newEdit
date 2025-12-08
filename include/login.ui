@@ -18,7 +18,7 @@
     <rect>
      <x>80</x>
      <y>60</y>
-     <width>240</width>
+     <width>261</width>
      <height>90</height>
     </rect>
    </property>
@@ -98,19 +98,6 @@
        </widget>
       </item>
       <item>
-       <spacer name="horizontalSpacer">
-        <property name="orientation">
-         <enum>Qt::Orientation::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-      <item>
        <widget class="QPushButton" name="Clear_fields_btn">
         <property name="text">
          <string>Отчистить поля</string>
@@ -132,6 +119,19 @@
    </property>
    <property name="text">
     <string>Введите логин и пароль</string>
+   </property>
+  </widget>
+  <widget class="QPushButton" name="NewUserDialogBTN">
+   <property name="geometry">
+    <rect>
+     <x>310</x>
+     <y>190</y>
+     <width>81</width>
+     <height>24</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>Регистрация</string>
    </property>
   </widget>
  </widget>

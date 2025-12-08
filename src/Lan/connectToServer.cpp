@@ -134,3 +134,66 @@ void apiConnection::loginResponseHandler(){
     reply->deleteLater();
     }
 }
+
+void apiConnection::registerResponseHandler(){
+    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
+    if (!reply)
+        return;
+
+    if (reply->error() == QNetworkReply::NoError) {
+        // Проверяем HTTP статус
+        int httpStatus = reply->attribute(
+            QNetworkRequest::HttpStatusCodeAttribute
+        ).toInt();
+
+        if (httpStatus == 200) {
+            // Читаем тело ответа
+            QByteArray body = reply->readAll();
+
+            // Парсим JSON ответ
+            QJsonDocument jsonDoc = QJsonDocument::fromJson(body);
+            QJsonObject jsonObj = jsonDoc.object();
+
+            // Извлекаем токен (если сервер возвращает токен при регистрации)
+            if (jsonObj.contains("token")) {
+                serverToken = jsonObj["token"].toString();
+            }
+
+            // Если токен получен, испускаем сигнал успеха
+            if (!serverToken.isEmpty()) {
+                emit registrationSuccess();
+            }
+            else {
+                emit registrationFailed();
+            }
+        }
+        else {
+            emit registrationFailed();
+        }
+    }
+    else {
+        emit registrationFailed();
+    }
+
+    reply->deleteLater();
+}
+
+
+void apiConnection::registerUser(QString login, QString password){
+    // Формируем JSON с логином и паролем
+    QJsonObject jsonObject;
+    jsonObject["login"] = login;
+    jsonObject["password"] = password;
+
+    QJsonDocument jsonDoc(jsonObject);
+    QByteArray jsonData = jsonDoc.toJson();
+
+    // Создаем POST запрос на эндпоинт /register
+    QNetworkRequest request(QUrl(serverBaseUrl + "/register"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+
+    QNetworkReply *reply = networkManager->post(request, jsonData);
+
+    // Подключаем обработчик ответа
+    connect(reply, &QNetworkReply::finished, this, &apiConnection::registerResponseHandler);
+}
