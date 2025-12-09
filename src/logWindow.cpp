@@ -24,7 +24,7 @@ void LogWindow::on_login_btn_clicked()
     //emit loginSuccess(); //временное решение
     //////////////////////////////////////////////////////////////
     // Проверка валидности логина и пароля
-    if (!isValidInput(login) || !isValidInput(password))
+    if (!isValidInput(login, LOG) || !isValidInput(password, PAS))
     {
         showErrorMessage("Неверный логин или пароль");
         return;
@@ -49,7 +49,7 @@ void LogWindow::on_Clear_fields_btn_clicked()
 }
 
 // Функция валидации: проверяет, что строка содержит только английские буквы и цифры
-bool LogWindow::isValidInput(const QString &input)
+bool LogWindow::isValidInput(const QString &input, int type)
 {
     if (input.isEmpty())
     {
@@ -61,6 +61,21 @@ bool LogWindow::isValidInput(const QString &input)
         if (!((ch >= 'a' && ch <= 'z') ||
               (ch >= 'A' && ch <= 'Z') ||
               (ch >= '0' && ch <= '9')))
+        {
+            return false;
+        }
+    }
+
+    if(type == LOG)
+    {
+        if(input.length() < 3 || input.length() > 32)
+        {
+            return false;
+        }
+    }
+    else if(type == PAS)
+    {
+        if(input.length() < 8 || input.length() > 32)
         {
             return false;
         }

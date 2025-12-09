@@ -8,6 +8,9 @@
 #include "RegistDialog.h"
 //#include "DBConnection.h"
 
+#define LOG 0
+#define PAS 1
+
 class apiConnection;
 
 class LogWindow : public QDialog, private Ui::Login
@@ -29,6 +32,6 @@ private:
     std::weak_ptr<apiConnection> apiConnectionPTR;
 
 
-    bool isValidInput(const QString &input);
+    bool isValidInput(const QString &input, int type);
     void showErrorMessage(const QString &message);
 };

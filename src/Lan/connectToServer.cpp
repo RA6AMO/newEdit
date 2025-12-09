@@ -135,6 +135,25 @@ void apiConnection::loginResponseHandler(){
     }
 }
 
+void apiConnection::registerUser(QString login, QString password){
+    // Формируем JSON с логином и паролем
+    QJsonObject jsonObject;
+    jsonObject["login"] = login;
+    jsonObject["password"] = password;
+
+    QJsonDocument jsonDoc(jsonObject);
+    QByteArray jsonData = jsonDoc.toJson();
+
+    // Создаем POST запрос на эндпоинт /register
+    QNetworkRequest request(QUrl(serverBaseUrl + "/register"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+
+    QNetworkReply *reply = networkManager->post(request, jsonData);
+
+    // Подключаем обработчик ответа
+    connect(reply, &QNetworkReply::finished, this, &apiConnection::registerResponseHandler);
+}
+
 void apiConnection::registerResponseHandler(){
     QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
     if (!reply)
@@ -176,24 +195,4 @@ void apiConnection::registerResponseHandler(){
     }
 
     reply->deleteLater();
-}
-
-
-void apiConnection::registerUser(QString login, QString password){
-    // Формируем JSON с логином и паролем
-    QJsonObject jsonObject;
-    jsonObject["login"] = login;
-    jsonObject["password"] = password;
-
-    QJsonDocument jsonDoc(jsonObject);
-    QByteArray jsonData = jsonDoc.toJson();
-
-    // Создаем POST запрос на эндпоинт /register
-    QNetworkRequest request(QUrl(serverBaseUrl + "/register"));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-
-    QNetworkReply *reply = networkManager->post(request, jsonData);
-
-    // Подключаем обработчик ответа
-    connect(reply, &QNetworkReply::finished, this, &apiConnection::registerResponseHandler);
 }
