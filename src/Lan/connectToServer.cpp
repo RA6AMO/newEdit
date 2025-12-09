@@ -173,13 +173,14 @@ void apiConnection::registerResponseHandler(){
             QJsonDocument jsonDoc = QJsonDocument::fromJson(body);
             QJsonObject jsonObj = jsonDoc.object();
 
+            int userId;
             // Извлекаем токен (если сервер возвращает токен при регистрации)
-            if (jsonObj.contains("token")) {
-                serverToken = jsonObj["token"].toString();
+            if (jsonObj.contains("user_id")) {
+                userId = jsonObj["user_id"].toInt();
             }
 
             // Если токен получен, испускаем сигнал успеха
-            if (!serverToken.isEmpty()) {
+            if (userId != 0) {
                 emit registrationSuccess();
             }
             else {
