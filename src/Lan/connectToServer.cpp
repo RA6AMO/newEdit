@@ -117,6 +117,8 @@ void apiConnection::loginResponseHandler(){
 
             // Если токен получен, испускаем сигнал успеха
             if (!serverToken.isEmpty()) {
+
+
                 emit loginSuccess();
             }
             else {
