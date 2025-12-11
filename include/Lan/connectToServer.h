@@ -10,6 +10,7 @@
 #include <QTimer>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QSettings>
 
 
 #define SERVER_STATUS_CONNECTED 1
@@ -31,6 +32,8 @@ public:
 
     bool connectToServer(QString login, QString password);
 
+    void autoConnect();
+
     void registerUser(QString login, QString password);
 
     void serverStatusCheck();
@@ -46,6 +49,7 @@ private:
 
     std::unique_ptr<QNetworkAccessManager> networkManager;
 
+    void autoConnectResponseHandler();
     void statusDetermination();
     void loginResponseHandler();
     void registerResponseHandler();

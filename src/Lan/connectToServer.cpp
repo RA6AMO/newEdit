@@ -118,7 +118,9 @@ void apiConnection::loginResponseHandler(){
             // Если токен получен, испускаем сигнал успеха
             if (!serverToken.isEmpty()) {
 
-
+                QSettings settings("App", "Client");
+                settings.setValue("auth/token", serverToken);
+                settings.sync();
                 emit loginSuccess();
             }
             else {
@@ -136,6 +138,7 @@ void apiConnection::loginResponseHandler(){
     reply->deleteLater();
     }
 }
+
 
 void apiConnection::registerUser(QString login, QString password){
     // Формируем JSON с логином и паролем
@@ -195,6 +198,60 @@ void apiConnection::registerResponseHandler(){
     }
     else {
         emit registrationFailed();
+    }
+
+    reply->deleteLater();
+}
+
+void apiConnection::autoConnect(){
+    QSettings settings("App", "Client");
+    QVariant tokenVariant = settings.value("auth/token");
+
+    if (!tokenVariant.isValid()) {
+        return;
+    }
+
+    QString serverToken = tokenVariant.toString();
+    if (serverToken.isEmpty()) {
+        return;
+    }
+
+    QJsonObject jsonObject;
+    jsonObject["token"] = serverToken;
+
+    QJsonDocument jsonDoc(jsonObject);
+    QByteArray jsonData = jsonDoc.toJson();
+
+    QNetworkRequest request(QUrl(serverBaseUrl + "/autoConnect"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+
+    QNetworkReply *reply = networkManager->post(request, jsonData);
+
+    connect(reply, &QNetworkReply::finished, this, &apiConnection::autoConnectResponseHandler);
+}
+
+void apiConnection::autoConnectResponseHandler(){
+    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
+    if (!reply)
+        return;
+
+    if (reply->error() == QNetworkReply::NoError) {
+        // Проверяем HTTP статус
+        int httpStatus = reply->attribute(
+            QNetworkRequest::HttpStatusCodeAttribute
+        ).toInt();
+
+        // Если статус не 401, стираем токен из памяти
+        if (httpStatus == 401) {
+            QSettings settings("App", "Client");
+            settings.remove("auth/token");
+            settings.sync();
+        }
+
+        // Если статус 200, вызываем loginSuccess
+        if (httpStatus == 200) {
+            emit loginSuccess();
+        }
     }
 
     reply->deleteLater();

@@ -5,6 +5,7 @@ LogWindow::LogWindow(std::weak_ptr<apiConnection> apiConnectionPTR, QWidget *par
     : QDialog(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
+    apiConnectionPTR.lock()->autoConnect();
     //this->Manager = dbManager;
 
     //connect(login_btn, &QPushButton::clicked, this, &LogWindow::on_login_btn_clicked);
