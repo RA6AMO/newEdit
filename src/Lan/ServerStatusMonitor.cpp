@@ -9,7 +9,7 @@ ServerStatusMonitor::ServerStatusMonitor(const QString& serverBaseUrl, QObject* 
     , currentReply(nullptr)
     , isChecking(false)
 {
-    networkManager = std::make_unique<QNetworkAccessManager>();
+    networkManager = new QNetworkAccessManager(this);
 
     checkTimer = new QTimer(this);
     checkTimer->setInterval(10000); // 10 секунд
