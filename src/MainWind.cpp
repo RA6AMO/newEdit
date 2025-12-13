@@ -6,11 +6,14 @@ MainWindow::MainWindow(std::shared_ptr<apiConnection> apiConnectionPTR, QMainWin
 {
     setupUi(this);
 
-    Ltree = std::make_unique<LTreeWidget>(treeWidget);
-    connect(Ltree.get(), &LTreeWidget::itemClicked, this, &MainWindow::onTreeItemClicked);
-    connect(Ltree.get(), &LTreeWidget::itemDoubleClicked, this, &MainWindow::onTreeItemDoubleClicked);
+    // `treeWidget` уже создан из .ui и по факту является `LTreeWidget` (см. MainWindow.ui).
+    // НЕ создаём второй LTreeWidget (иначе он будет ребёнком treeWidget и может привести к double-delete).
+    Ltree = treeWidget;
+    connect(Ltree, &LTreeWidget::itemClicked, this, &MainWindow::onTreeItemClicked);
+    connect(Ltree, &LTreeWidget::itemDoubleClicked, this, &MainWindow::onTreeItemDoubleClicked);
 
-    tableInteract = std::make_unique<TableInteract>(tableView, this);
+    // TableInteract создаётся с parent = this, Qt автоматически удалит его при разрушении MainWindow
+    tableInteract = new TableInteract(tableView, this);
 
 }
 

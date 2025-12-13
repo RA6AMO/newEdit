@@ -5,6 +5,7 @@
 #include "memory"
 #include <QDateTime>
 #include <QVariantMap>
+#include <QPointer>
 #include "DataModifier.h"
 #include "TableInteract.h"
 #include "connectToServer.h"
@@ -24,8 +25,12 @@ private slots:
 
 private:
 
-    std::unique_ptr<LTreeWidget> Ltree;
-    std::unique_ptr<TableInteract> tableInteract;
+    // `treeWidget` создаётся в `setupUi(this)` из `MainWindow.ui`.
+    // Здесь мы храним просто указатель на уже существующий виджет (без владения),
+    // чтобы не создавать второй экземпляр и не ловить double-delete.
+    LTreeWidget* Ltree = nullptr;
+    // TableInteract владеется Qt через parent (this), поэтому используем QPointer для безопасного доступа
+    QPointer<TableInteract> tableInteract;
     std::shared_ptr<apiConnection> apiConnectionPTR;
 
     bool tableCreater();

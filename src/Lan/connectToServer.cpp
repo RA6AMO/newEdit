@@ -7,65 +7,46 @@ apiConnection::apiConnection(QString serverAddress, QString serverPort){
 
     networkManager = std::make_unique<QNetworkAccessManager>();
 
-    serverStatusCheck();
+    // Создаём поток для мониторинга сервера
+    monitorThread = new QThread(this);
+    monitor = new ServerStatusMonitor(serverBaseUrl);
+    monitor->moveToThread(monitorThread);
+
+    // Подключаем сигналы монитора
+    connect(monitor, &ServerStatusMonitor::serverDown, this, &apiConnection::onServerDown, Qt::QueuedConnection);
+    connect(monitor, &ServerStatusMonitor::serverUp, this, &apiConnection::onServerUp, Qt::QueuedConnection);
+
+    // Запускаем поток и мониторинг
+    monitorThread->start();
+    QMetaObject::invokeMethod(monitor, "startMonitoring", Qt::QueuedConnection);
 }
 
 void apiConnection::serverStatusCheck(){
-
-    QNetworkRequest request(QUrl(serverBaseUrl + "/status"));
-    QNetworkReply *reply = networkManager->get(request);
-
-    // Таймер для таймаута ответа сервера
-    QTimer *timeoutTimer = new QTimer(reply);
-    timeoutTimer->setSingleShot(true);
-    timeoutTimer->setInterval(5000); // 5 секунд на ответ
-
-    // Когда ответ пришёл — останавливаем таймер и разбираем результат
-    connect(reply, &QNetworkReply::finished,
-            timeoutTimer, &QTimer::stop);
-    connect(reply, &QNetworkReply::finished,
-            this, &apiConnection::statusDetermination);
-
-    // Обработка таймаута: если по истечении времени запрос всё ещё идёт — обрываем
-    connect(timeoutTimer, &QTimer::timeout, this, [this, reply]() {
-        if (reply->isRunning()) {
-            reply->abort();
-            ServerStatus = SERVER_STATUS_DISCONNECTED;
-            QMessageBox::critical(nullptr, "Server is not running", "Error");
-            std::terminate();
-        }
-    });
-
-    timeoutTimer->start();
-}
-
-void apiConnection::statusDetermination(){
-
-    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
-    if (!reply)
-        return;
-
-    if (reply->error() == QNetworkReply::NoError) {
-        // 1) HTTP статус
-        int httpStatus = reply->attribute(
-            QNetworkRequest::HttpStatusCodeAttribute
-        ).toInt();
-
-        // 2) Тело ответа
-        QByteArray body = reply->readAll();
-
-
-        // здесь ты сам решаешь, что считать "всё хорошо":
-        // например, httpStatus == 200 и в body какой‑то JSON/текст
-        // ...
-        ServerStatus = SERVER_STATUS_CONNECTED;
-    } else {
-        ServerStatus = SERVER_STATUS_DISCONNECTED;
+    // Используем монитор для разовой проверки статуса
+    // Монитор уже обновляет ServerStatus через сигналы onServerUp/onServerDown
+    if (monitor) {
+        QMetaObject::invokeMethod(monitor, "checkStatusOnce", Qt::QueuedConnection);
     }
-    reply->deleteLater();
 }
 
 apiConnection::~apiConnection(){
+    // Останавливаем мониторинг и поток
+    if (monitor) {
+        QMetaObject::invokeMethod(monitor, "stopMonitoring", Qt::QueuedConnection);
+        monitor->deleteLater();
+    }
+    if (monitorThread) {
+        monitorThread->quit();
+        monitorThread->wait(3000); // Ждём до 3 секунд
+        if (monitorThread->isRunning()) {
+            monitorThread->terminate();
+            monitorThread->wait(1000);
+        }
+    }
+
+    // Закрываем модальное окно, если открыто
+    closeServerDownDialog();
+
     if(networkManager){
         networkManager->deleteLater();
     }
@@ -255,4 +236,50 @@ void apiConnection::autoConnectResponseHandler(){
     }
 
     reply->deleteLater();
+}
+
+void apiConnection::onServerDown()
+{
+    ServerStatus = SERVER_STATUS_DISCONNECTED;
+    showServerDownDialog();
+}
+
+void apiConnection::onServerUp()
+{
+    ServerStatus = SERVER_STATUS_CONNECTED;
+    closeServerDownDialog();
+}
+
+void apiConnection::showServerDownDialog()
+{
+    // Если диалог уже показан, не создаём новый
+    if (serverDownDialog && serverDownDialog->isVisible()) {
+        return;
+    }
+
+    // Создаём модальное окно, которое нельзя закрыть
+    serverDownDialog = new UnclosableServerDialog(nullptr);
+    serverDownDialog->setWindowTitle("Сервер недоступен");
+    serverDownDialog->setMinimumSize(400, 150);
+
+    QVBoxLayout* layout = new QVBoxLayout(serverDownDialog);
+
+    QLabel* messageLabel = new QLabel("Сервер недоступен. Пожалуйста, дождитесь восстановления соединения.", serverDownDialog);
+    messageLabel->setWordWrap(true);
+    messageLabel->setAlignment(Qt::AlignCenter);
+
+    layout->addWidget(messageLabel);
+    layout->setAlignment(Qt::AlignCenter);
+
+    serverDownDialog->setLayout(layout);
+    serverDownDialog->show();
+}
+
+void apiConnection::closeServerDownDialog()
+{
+    if (serverDownDialog && serverDownDialog->isVisible()) {
+        serverDownDialog->forceClose();
+        serverDownDialog->deleteLater();
+        serverDownDialog = nullptr;
+    }
 }

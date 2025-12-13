@@ -38,7 +38,9 @@ private:
     void iniTree();
     void setupContextMenu();
     std::vector<int> getAllLeaves(QTreeWidgetItem *item);
-    std::map<int, std::shared_ptr<QTreeWidgetItem>> itemMap;
+    // ВАЖНО: QTreeWidget/QTreeWidgetItem владеют своими элементами и удаляют их при clear()/деструкторе.
+    // Поэтому здесь храним НЕ owning-указатели, чтобы не получить double-delete.
+    std::map<int, QTreeWidgetItem*> itemMap;
     QMenu *contextMenu;
     QAction *addChildAction;
     QAction *deleteAction;
@@ -47,4 +49,7 @@ private:
     int currentSelectedNodeId = 0;
     int m_nextNodeId = 1;
     int generateNodeId();
+
+    static constexpr int ParentIdRole = Qt::UserRole;
+    static constexpr int NodeIdRole   = Qt::UserRole + 1;
 };

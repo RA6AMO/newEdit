@@ -4,61 +4,34 @@
 TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     : QObject(parent), tableView(tableView)
 {
-    tableModel = new TableDataModel();
+    // tableModel создаётся с parent = this, Qt автоматически удалит его при разрушении TableInteract
+    tableModel = new TableDataModel(this);
 
     tableView->setModel(tableModel);
 
     setupConnections();
 
-    ForTestCommand();
+    itialTableLoad();
 
 }
 
 TableInteract::~TableInteract()
 {
-    delete tableModel;
+    // tableModel удаляется автоматически Qt, так как он является ребёнком this
 }
 
-void TableInteract::ForTestCommand()
+void TableInteract::itialTableLoad()
 {
-    bool success = true;
 
-    // Добавляем 2 столбца используя onHeaderAddRequested
-    int currentColCount = tableModel->columnCount(QModelIndex());
-    success &= tableModel->onHeaderAddRequested(currentColCount > 0 ? currentColCount - 1 : 0,
-                                               true,
-                                               TableColumnType::String,
-                                               QStringLiteral("AutoColumnTail"));
-    success &= tableModel->onHeaderAddRequested(0,
-                                               true,
-                                               TableColumnType::String,
-                                               QStringLiteral("AutoColumnHeadA"));
-    success &= tableModel->onHeaderAddRequested(0,
-                                               true,
-                                               TableColumnType::String,
-                                               QStringLiteral("AutoColumnHeadB"));
-    currentColCount = tableModel->columnCount(QModelIndex());
-
-    success &= tableModel->insertRows(tableModel->rowCount(QModelIndex()), 1, QModelIndex());
-    success &= tableModel->insertRows(tableModel->rowCount(QModelIndex()), 2, QModelIndex());
-
-    success &= tableModel->setData(tableModel->index(0, 0), "Test1");
-    success &= tableModel->setData(tableModel->index(0, 1), "Test2");
-    success &= tableModel->setData(tableModel->index(1, 0), "Test3");
-    success &= tableModel->setData(tableModel->index(1, 1), "Test4");
-    success &= tableModel->setData(tableModel->index(2, 2), "Test5");
-
-    // Переименовываем заголовки столбцов используя onHeaderRenameRequested
-    success &= tableModel->onHeaderRenameRequested(0, "Header1");
-    success &= tableModel->onHeaderRenameRequested(1, "Header2");
-    success &= tableModel->onHeaderRenameRequested(2, "Header3");
-
-
-    //tableModel->removeRows(0, 1);
-    //tableModel->removeColumns(0, 1);
 
 }
 
+
+
+void TableInteract::tableInitializer()
+{
+
+}
 void TableInteract::determineCellType(const QModelIndex &index)
 {
     if (!tableModel || !index.isValid()) {

@@ -48,20 +48,17 @@ void LTreeWidget::iniTree()
     itemMap.clear();
 
     std::vector<TreeStruct> treeNodes = {
-        {"Проекты", 0, 1},
-        {"Исследование", 1, 2},
-        {"Отчёты", 1, 3},
-        {"Личное", 0, 4},
-        {"Покупки", 4, 5}
+        {"Инструменты", 0, 1}
     };
 
     int maxId = 0;
 
     // Сначала создаем все элементы
     for (const auto &node : treeNodes) {
-        auto item = std::make_shared<QTreeWidgetItem>();
+        auto *item = new QTreeWidgetItem();
         item->setText(0, node.name);
-        item->setData(0, Qt::UserRole, node.parent_id); // Сохраняем ID родителя в данных элемента
+        item->setData(0, ParentIdRole, node.parent_id); // ID родителя
+        item->setData(0, NodeIdRole, node.id);          // ID самого узла
         itemMap[node.id] = item;
         if (node.id > maxId) {
             maxId = node.id;
@@ -71,9 +68,9 @@ void LTreeWidget::iniTree()
     // Затем строим иерархию
     for (const auto &node : treeNodes) {
         if (node.parent_id == 0) {
-            addTopLevelItem(itemMap[node.id].get());
+            addTopLevelItem(itemMap[node.id]);
         } else if (itemMap.find(node.parent_id) != itemMap.end()) {
-            itemMap[node.parent_id]->addChild(itemMap[node.id].get());
+            itemMap[node.parent_id]->addChild(itemMap[node.id]);
         }
     }
 
@@ -85,14 +82,7 @@ void LTreeWidget::onItemClicked(QTreeWidgetItem *item, int column)
 {
     if (!item || column < 0) return;
 
-    // Находим ID узла по элементу
-    int nodeId = 0;
-    for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-        if (it->second.get() == item) {
-            nodeId = it->first;
-            break;
-        }
-    }
+    const int nodeId = item->data(0, NodeIdRole).toInt();
 
     if (nodeId > 0) {
         currentSelectedNodeId = nodeId;
@@ -105,14 +95,7 @@ void LTreeWidget::onItemDoubleClicked(QTreeWidgetItem *item, int column)
 {
     if (!item || column < 0) return;
 
-    // Находим ID узла по элементу
-    int nodeId = 0;
-    for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-        if (it->second.get() == item) {
-            nodeId = it->first;
-            break;
-        }
-    }
+    const int nodeId = item->data(0, NodeIdRole).toInt();
 
     if (nodeId > 0) {
         emit itemDoubleClicked(nodeId, item->text(column));
@@ -125,13 +108,7 @@ void LTreeWidget::showContextMenu(const QPoint &pos)
 
     if (item) {
         // Клик по элементу - показываем меню для элемента
-        currentSelectedNodeId = 0;
-        for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-            if (it->second.get() == item) {
-                currentSelectedNodeId = it->first;
-                break;
-            }
-        }
+        currentSelectedNodeId = item->data(0, NodeIdRole).toInt();
 
         // Показываем все действия для элемента
         addChildAction->setVisible(true);
@@ -194,12 +171,13 @@ void LTreeWidget::addNodeToRoot()
         return;
     }
 
-    auto item = std::make_shared<QTreeWidgetItem>();
+    auto *item = new QTreeWidgetItem();
     item->setText(0, name);
-    item->setData(0, Qt::UserRole, 0);
+    item->setData(0, ParentIdRole, 0);
     const int newId = generateNodeId();
+    item->setData(0, NodeIdRole, newId);
     itemMap[newId] = item;
-    addTopLevelItem(item.get());
+    addTopLevelItem(item);
 }
 
 void LTreeWidget::addNodeToParent(int parentId)
@@ -218,32 +196,34 @@ void LTreeWidget::addNodeToParent(int parentId)
 
     if (!ok || name.isEmpty()) return;
 
-    auto item = std::make_shared<QTreeWidgetItem>();
+    auto *item = new QTreeWidgetItem();
     item->setText(0, name);
-    item->setData(0, Qt::UserRole, parentId);
+    item->setData(0, ParentIdRole, parentId);
     const int newId = generateNodeId();
+    item->setData(0, NodeIdRole, newId);
     itemMap[newId] = item;
-    itemMap[parentId]->addChild(item.get());
+    itemMap[parentId]->addChild(item);
 }
 
 void LTreeWidget::deleteNode(int nodeId)
 {
     if (itemMap.find(nodeId) == itemMap.end()) return;
 
-    QString nodeName = itemMap[nodeId]->text(0);
+    QTreeWidgetItem *nodeItem = itemMap[nodeId];
+    QString nodeName = nodeItem->text(0);
     if (QMessageBox::question(this, tr("Удалить"), tr("Удалить '%1'?").arg(nodeName),
                               QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
 
     // Получаем родителя удаляемого узла
-    const int parentId = itemMap[nodeId]->data(0, Qt::UserRole).toInt();
+    const int parentId = nodeItem->data(0, ParentIdRole).toInt();
 
     // Обновляем UI: перепривязываем детей в дереве
     QList<QTreeWidgetItem*> childrenToMove;
     for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-        if (it->second->data(0, Qt::UserRole).toInt() == nodeId) {
-            childrenToMove.append(it->second.get());
+        if (it->second && it->second->data(0, ParentIdRole).toInt() == nodeId) {
+            childrenToMove.append(it->second);
         }
     }
 
@@ -263,14 +243,16 @@ void LTreeWidget::deleteNode(int nodeId)
         }
 
         // Обновляем данные
-        child->setData(0, Qt::UserRole, parentId);
+        child->setData(0, ParentIdRole, parentId);
     }
 
     // Удаляем сам узел из UI
-    if (parentId == 0) {
-        takeTopLevelItem(indexOfTopLevelItem(itemMap[nodeId].get()));
-    } else if (itemMap.find(parentId) != itemMap.end()) {
-        itemMap[parentId]->removeChild(itemMap[nodeId].get());
+    if (nodeItem->parent()) {
+        nodeItem->parent()->removeChild(nodeItem);
+        delete nodeItem;
+    } else {
+        QTreeWidgetItem *taken = takeTopLevelItem(indexOfTopLevelItem(nodeItem));
+        delete taken;
     }
 
     // Удаляем из карты
@@ -308,12 +290,9 @@ std::vector<int> LTreeWidget::getAllLeaves(QTreeWidgetItem *item)
 
     // Если у элемента нет дочерних элементов, это лист
     if (item->childCount() == 0) {
-        // Находим ID этого элемента
-        for (auto it = itemMap.begin(); it != itemMap.end(); ++it) {
-            if (it->second.get() == item) {
-                leaves.push_back(it->first);
-                break;
-            }
+        const int nodeId = item->data(0, NodeIdRole).toInt();
+        if (nodeId > 0) {
+            leaves.push_back(nodeId);
         }
     } else {
         // Рекурсивно обходим всех детей

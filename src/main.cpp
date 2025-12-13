@@ -28,6 +28,8 @@ int main( int argc, char *argv[]) {
 */
 
     std::shared_ptr<apiConnection> apiConnectionPTR = std::make_shared<apiConnection>(SERVER_ADDRESS, SERVER_PORT);
+
+
     MainWindow mainWindow(std::move(apiConnectionPTR));
     LogWindow logWindow(mainWindow.getApiConnection());
 

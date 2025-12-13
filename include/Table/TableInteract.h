@@ -23,7 +23,10 @@ public:
     ~TableInteract();
 
 
-    void ForTestCommand();
+    void itialTableLoad();
+
+public slots:
+    void tableInitializer();
 
 private slots:
     void determineCellType(const QModelIndex &index);
