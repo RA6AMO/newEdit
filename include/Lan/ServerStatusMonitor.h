@@ -32,7 +32,7 @@ private slots:
 
 private:
     QString serverBaseUrl;
-    std::unique_ptr<QNetworkAccessManager> networkManager;
+    QNetworkAccessManager* networkManager;
     QTimer* checkTimer;
     QTimer* timeoutTimer;
     QNetworkReply* currentReply;

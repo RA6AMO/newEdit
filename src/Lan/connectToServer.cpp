@@ -18,21 +18,21 @@ apiConnection::apiConnection(QString serverAddress, QString serverPort){
 
     // Запускаем поток и мониторинг
     monitorThread->start();
-    QMetaObject::invokeMethod(monitor, "startMonitoring", Qt::QueuedConnection);
+    QMetaObject::invokeMethod(monitor, &ServerStatusMonitor::startMonitoring, Qt::QueuedConnection);
 }
 
 void apiConnection::serverStatusCheck(){
     // Используем монитор для разовой проверки статуса
     // Монитор уже обновляет ServerStatus через сигналы onServerUp/onServerDown
     if (monitor) {
-        QMetaObject::invokeMethod(monitor, "checkStatusOnce", Qt::QueuedConnection);
+        QMetaObject::invokeMethod(monitor, &ServerStatusMonitor::checkStatusOnce, Qt::QueuedConnection);
     }
 }
 
 apiConnection::~apiConnection(){
     // Останавливаем мониторинг и поток
     if (monitor) {
-        QMetaObject::invokeMethod(monitor, "stopMonitoring", Qt::QueuedConnection);
+        QMetaObject::invokeMethod(monitor, &ServerStatusMonitor::stopMonitoring, Qt::QueuedConnection);
         monitor->deleteLater();
     }
     if (monitorThread) {

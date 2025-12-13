@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QNetworkReply>
