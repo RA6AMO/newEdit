@@ -5,7 +5,11 @@ LogWindow::LogWindow(apiConnection* apiConnectionPTR, QWidget *parent)
     : QDialog(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
-    apiConnectionPTR->autoConnect();
+    if (this->apiConnectionPTR) {
+        this->apiConnectionPTR->autoConnect();
+    } else {
+        showErrorMessage("Нет подключения к API");
+    }
     //this->Manager = dbManager;
 
     //connect(login_btn, &QPushButton::clicked, this, &LogWindow::on_login_btn_clicked);
