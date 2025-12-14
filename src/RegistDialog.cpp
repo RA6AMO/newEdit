@@ -1,17 +1,16 @@
 #include "RegistDialog.h"
 #include <QTimer>
 
-RegistDialog::RegistDialog(std::weak_ptr<apiConnection> apiConnectionPTR, QWidget *parent)
+RegistDialog::RegistDialog(apiConnection* apiConnectionPTR, QWidget *parent)
     : QDialog(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
 
     // Подключаем сигналы регистрации от apiConnection
-    auto apiConn = apiConnectionPTR.lock();
-    if (apiConn) {
-        connect(apiConn.get(), &apiConnection::registrationSuccess,
+    if (apiConnectionPTR) {
+        connect(apiConnectionPTR, &apiConnection::registrationSuccess,
                 this, &RegistDialog::onRegistrationSuccess);
-        connect(apiConn.get(), &apiConnection::registrationFailed,
+        connect(apiConnectionPTR, &apiConnection::registrationFailed,
                 this, &RegistDialog::onRegistrationFailed);
     }
 }
@@ -38,7 +37,7 @@ void RegistDialog::on_RegistrAkkBtn_3_clicked()
         label_error->setText("Пароли не совпадают");
         return;
     }
-    apiConnectionPTR.lock()->registerUser(login, password);
+    apiConnectionPTR->registerUser(login, password);
 }
 
 void RegistDialog::on_CancelAkkBtn_3_clicked()

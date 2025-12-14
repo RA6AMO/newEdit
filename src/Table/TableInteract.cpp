@@ -7,11 +7,13 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     // tableModel создаётся с parent = this, Qt автоматически удалит его при разрушении TableInteract
     tableModel = new TableDataModel(this);
 
+    tableFillerConnector = new TableFillerConnector(this);
+
     tableView->setModel(tableModel);
 
     setupConnections();
 
-    itialTableLoad();
+    tableInitializer(1);
 
 }
 
@@ -20,18 +22,26 @@ TableInteract::~TableInteract()
     // tableModel удаляется автоматически Qt, так как он является ребёнком this
 }
 
-void TableInteract::itialTableLoad()
-{
 
+/*enum class TableColumnType
+{
+    Integer,
+    String,
+    Double,
+    Date,
+    Image,
+    ImageWithLink,
+    ButtonDelegate,
+    CustomDelegate
+};*/
+
+
+void TableInteract::tableInitializer(int nodeId)
+{
+    tableModel->clear();
 
 }
 
-
-
-void TableInteract::tableInitializer()
-{
-
-}
 void TableInteract::determineCellType(const QModelIndex &index)
 {
     if (!tableModel || !index.isValid()) {

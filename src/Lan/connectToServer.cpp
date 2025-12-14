@@ -1,11 +1,13 @@
 #include "connectToServer.h"
 
-apiConnection::apiConnection(QString serverAddress, QString serverPort){
+apiConnection::apiConnection(QString serverAddress, QString serverPort, QObject* parent)
+    : QObject(parent)
+{
     this->serverAddress = serverAddress;
     this->serverPort = serverPort;
     serverBaseUrl = "http://" + serverAddress + ":" + serverPort;
 
-    networkManager = std::make_unique<QNetworkAccessManager>();
+    networkManager = new QNetworkAccessManager(this);
 
     // Создаём поток для мониторинга сервера
     monitorThread = new QThread(this);
@@ -46,10 +48,7 @@ apiConnection::~apiConnection(){
 
     // Закрываем модальное окно, если открыто
     closeServerDownDialog();
-
-    if(networkManager){
-        networkManager->deleteLater();
-    }
+    // networkManager — дочерний QObject (parent=this), удалится автоматически.
 }
 
 bool apiConnection::connectToServer(QString login, QString password){

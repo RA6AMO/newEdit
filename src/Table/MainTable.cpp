@@ -1,7 +1,5 @@
 #include "MainTable.h"
-#include <QMenu>
-#include <QContextMenuEvent>
-#include <QItemSelectionModel>
+
 
 MainTable::MainTable(QWidget *parent) : QTableView(parent)
 {

@@ -1,12 +1,9 @@
 #include "logWindow.h"
 #include <QApplication>
 #include <QMainWindow>
-#include "DBManager.h"
 #include "MainWind.h"
-#include <memory>
+#include "adressConfig.h"
 
-#define SERVER_ADDRESS "192.168.56.101"
-#define SERVER_PORT "8080"
 
 
 int main( int argc, char *argv[]) {
@@ -19,24 +16,19 @@ int main( int argc, char *argv[]) {
 */
     QApplication app(argc, argv);
 
-    DatabaseManager dbInit("default_connection","my_database.db");
-/*
-    QVariantMap userData;
-    userData["login"] = "NOTADMIN";
-    userData["password"] = "NOTADMIN123";
-    dbInit.getModifier()->insertRecord("users", userData);
-*/
-
-    std::shared_ptr<apiConnection> apiConnectionPTR = std::make_shared<apiConnection>(SERVER_ADDRESS, SERVER_PORT);
 
 
-    MainWindow mainWindow(std::move(apiConnectionPTR));
+    // apiConnection — QObject, владение отдаём QApplication (удалится автоматически при завершении).
+    apiConnection* apiConnectionPTR = new apiConnection(SERVER_ADDRESS, SERVER_PORT, &app);
+
+
+    MainWindow mainWindow(apiConnectionPTR);
     LogWindow logWindow(mainWindow.getApiConnection());
 
 
 
 
-    QObject::connect(mainWindow.getApiConnection().lock().get(), &apiConnection::loginSuccess, [&mainWindow, &logWindow](){
+    QObject::connect(apiConnectionPTR, &apiConnection::loginSuccess, [&mainWindow, &logWindow](){
         mainWindow.show();
         logWindow.close();
     });

@@ -1,5 +1,4 @@
 #pragma once
-#include <memory>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QNetworkReply>
@@ -18,6 +17,7 @@
 #include <QLabel>
 #include <QCloseEvent>
 #include "ServerStatusMonitor.h"
+#include "TableFillerConnector.h"
 
 
 #define SERVER_STATUS_CONNECTED 1
@@ -67,7 +67,7 @@ signals:
 
 
 public:
-    apiConnection(QString serverAddress, QString serverPort);
+    apiConnection(QString serverAddress, QString serverPort, QObject* parent = nullptr);
     ~apiConnection();
 
     bool connectToServer(QString login, QString password);
@@ -90,7 +90,8 @@ private:
     QString serverPort;
     QString serverBaseUrl;
 
-    std::unique_ptr<QNetworkAccessManager> networkManager;
+    // QNetworkAccessManager — QObject. Владение отдаём Qt через parent=this.
+    QNetworkAccessManager* networkManager = nullptr;
 
     // Мониторинг сервера в отдельном потоке
     QThread* monitorThread;

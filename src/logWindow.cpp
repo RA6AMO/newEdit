@@ -1,11 +1,11 @@
 #include "logWindow.h"
 #include <QSqlRecord>
 
-LogWindow::LogWindow(std::weak_ptr<apiConnection> apiConnectionPTR, QWidget *parent)
+LogWindow::LogWindow(apiConnection* apiConnectionPTR, QWidget *parent)
     : QDialog(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
-    apiConnectionPTR.lock()->autoConnect();
+    apiConnectionPTR->autoConnect();
     //this->Manager = dbManager;
 
     //connect(login_btn, &QPushButton::clicked, this, &LogWindow::on_login_btn_clicked);
@@ -35,7 +35,7 @@ void LogWindow::on_login_btn_clicked()
     label->setStyleSheet("");
     label->setText("Введите логин и пароль");
 
-    apiConnectionPTR.lock()->connectToServer(login, password);
+    apiConnectionPTR->connectToServer(login, password);
 
 }
 

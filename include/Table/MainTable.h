@@ -3,6 +3,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QContextMenuEvent>
+#include <QItemSelectionModel>
 #include <QAction>
 #include <QInputDialog>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <QMap>
 #include <memory>
 #include "TableDataModel.h"
+
 
 class MainTable : public QTableView
 {

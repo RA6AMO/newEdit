@@ -1,27 +1,23 @@
 #include <QMainWindow>
 #include "ui_MainWindow.h"
-#include "DBManager.h"
+
 #include "LTreeWidget.h"
-#include "memory"
 #include <QDateTime>
 #include <QVariantMap>
 #include <QPointer>
-#include "DataModifier.h"
 #include "TableInteract.h"
-#include "connectToServer.h"
+#include "Lan/connectToServer.h"
 
 class MainWindow : public QMainWindow, private Ui::MainWindow
 {
     Q_OBJECT
 public:
-    MainWindow(std::shared_ptr<apiConnection> apiConnectionPTR, QMainWindow *parent = nullptr);
+    MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent = nullptr);
     ~MainWindow();
 
-    std::weak_ptr<apiConnection> getApiConnection() const ;
+    apiConnection* getApiConnection() const;
 
-private slots:
-    void onTreeItemClicked(int nodeId, const QString &nodeName, const std::vector<int> &leaves);
-    void onTreeItemDoubleClicked(int nodeId, const QString &nodeName);
+
 
 private:
 
@@ -31,7 +27,8 @@ private:
     LTreeWidget* Ltree = nullptr;
     // TableInteract владеется Qt через parent (this), поэтому используем QPointer для безопасного доступа
     QPointer<TableInteract> tableInteract;
-    std::shared_ptr<apiConnection> apiConnectionPTR;
+    // apiConnection живёт дольше окон (parent в main), поэтому владение не здесь.
+    QPointer<apiConnection> apiConnectionPTR;
 
     bool tableCreater();
     bool tableFiller(const QString& tableName);

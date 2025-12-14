@@ -13,6 +13,7 @@
 #include <QStack>
 #include <QModelIndex>
 #include "MainTable.h"
+#include "Lan/TableFillerConnector.h"
 
 class TableInteract : public QObject
 {
@@ -23,10 +24,10 @@ public:
     ~TableInteract();
 
 
-    void itialTableLoad();
+
 
 public slots:
-    void tableInitializer();
+    void tableInitializer(int nodeId);
 
 private slots:
     void determineCellType(const QModelIndex &index);
@@ -39,7 +40,7 @@ private slots:
 private:
     TableDataModel *tableModel;
     MainTable *tableView;
-
+    TableFillerConnector *tableFillerConnector;
     void setupConnections();
 
 

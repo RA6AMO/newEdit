@@ -1,10 +1,9 @@
 #pragma once
 #include <QWidget>
 #include <QMainWindow>
+#include <QPointer>
 #include "Lan/connectToServer.h"
 #include "ui_login.h"
-#include "connectToServer.h"
-#include <memory>
 #include "RegistDialog.h"
 //#include "DBConnection.h"
 
@@ -17,7 +16,7 @@ class LogWindow : public QDialog, private Ui::Login
 {
     Q_OBJECT
 public:
-    LogWindow(std::weak_ptr<apiConnection> apiConnectionPTR, QWidget *parent = nullptr);
+    LogWindow(apiConnection* apiConnectionPTR, QWidget *parent = nullptr);
     ~LogWindow();
 
 signals:
@@ -29,7 +28,7 @@ private slots:
     void on_NewUserDialogBTN_clicked();
 
 private:
-    std::weak_ptr<apiConnection> apiConnectionPTR;
+    QPointer<apiConnection> apiConnectionPTR;
 
 
     bool isValidInput(const QString &input, int type);

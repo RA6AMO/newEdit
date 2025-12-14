@@ -3,7 +3,6 @@
 #include <QMainWindow>
 #include "Lan/connectToServer.h"
 #include "ui_RegistrationWind.h"
-#include <memory>
 //#include "DBConnection.h"
 
 class apiConnection;
@@ -12,7 +11,7 @@ class RegistDialog : public QDialog, private Ui::Register
 {
     Q_OBJECT
 public:
-    RegistDialog(std::weak_ptr<apiConnection> apiConnectionPTR, QWidget *parent = nullptr);
+    RegistDialog(apiConnection* apiConnectionPTR, QWidget *parent = nullptr);
     ~RegistDialog();
 
 signals:
@@ -25,7 +24,7 @@ private slots:
     void onRegistrationFailed();
 
 private:
-    std::weak_ptr<apiConnection> apiConnectionPTR;
+    apiConnection* apiConnectionPTR;
     //DBConnection *Connection;
 
     // Функции валидации
