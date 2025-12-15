@@ -15,6 +15,10 @@
 #include "MainTable.h"
 #include "Lan/TableFillerConnector.h"
 
+QVector<QString> tableNames = {
+    "All_Default_Instrument_Table"
+};
+
 class TableInteract : public QObject
 {
     Q_OBJECT

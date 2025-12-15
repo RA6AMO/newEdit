@@ -40,6 +40,8 @@ void TableInteract::tableInitializer(int nodeId)
 {
     tableModel->clear();
 
+    tableFillerConnector->requestDataAboutTable(tableNames[nodeId]);
+
 }
 
 void TableInteract::determineCellType(const QModelIndex &index)

@@ -17,6 +17,11 @@ public:
     TableFillerConnector(QString serverBaseUrl,QObject *parent = nullptr);
     ~TableFillerConnector();
 
+public slots:
+    void requestDataAboutTable(QString tableName);
+
 private:
     QString serverBaseUrl;
+    QString token;
+
 };
