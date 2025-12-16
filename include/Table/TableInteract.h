@@ -16,7 +16,7 @@
 #include "Lan/TableFillerConnector.h"
 
 QVector<QString> tableNames = {
-    "All_Default_Instrument_Table"
+    "milling_tool_catalog"
 };
 
 class TableInteract : public QObject

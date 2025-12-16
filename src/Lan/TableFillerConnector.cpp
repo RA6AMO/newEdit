@@ -14,24 +14,18 @@ TableFillerConnector::~TableFillerConnector()
 
 }
 
-void TableFillerConnector::requestDataAboutTable(QString tableName)
+void TableFillerConnector::requestDataAboutTable(int nodeId)
 {
-    QJsonObject jsonObject;
-    jsonObject["token"] = token;
-    jsonObject["tableName"] = tableName;
-    QJsonDocument jsonDoc(jsonObject);
-
-    QByteArray jsonData = jsonDoc.toJson();
-
     QNetworkRequest request(QUrl(serverBaseUrl + "/table/get"));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setRawHeader("token", token.toUtf8());
+    request.setRawHeader("nodeId", QByteArray::number(nodeId));
 
-    QNetworkReply *reply = networkManager->post(request, jsonData);
+    QNetworkReply *reply = networkManager->get(request);
 
     connect(reply, &QNetworkReply::finished, this, &TableFillerConnector::ReplyAboutTable);
 }
 
-void TableFillerConnector::ReplyAboutTable(QNetworkReply *reply)
+void TableFillerConnector::ReplyAboutTable()
 {
 
 }

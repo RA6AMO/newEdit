@@ -40,7 +40,7 @@ void TableInteract::tableInitializer(int nodeId)
 {
     tableModel->clear();
 
-    tableFillerConnector->requestDataAboutTable(tableNames[nodeId]);
+    tableFillerConnector->requestDataAboutTable(nodeId);
 
 }
 
