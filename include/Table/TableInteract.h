@@ -15,9 +15,11 @@
 #include "MainTable.h"
 #include "Lan/TableFillerConnector.h"
 
+/*
 QVector<QString> tableNames = {
     "milling_tool_catalog"
 };
+*/
 
 class TableInteract : public QObject
 {
@@ -40,6 +42,9 @@ private slots:
     void handleHeaderRenameRequested(int logicalIndex, const QString &newName);
     void handleRowAddRequested(int logicalIndex);
     void handleRowDeleteRequested(int logicalIndex);
+
+    void handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns);
+    void handleTableColumnsError(const QString &message);
 
 private:
     TableDataModel *tableModel;

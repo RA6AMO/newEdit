@@ -14,11 +14,9 @@
 
 struct ColumnDescriptor
 {
-    QString id;
     QString title;
     TableColumnType type = TableColumnType::String;
     QVariant defaultValue;
-    QVariantMap attributes;
 };
 
 class TableDataModel : public QAbstractTableModel
@@ -55,6 +53,10 @@ public slots:
 
     bool removeRows(int row, int count, const QModelIndex &parent = QModelIndex());
     bool insertRows(int row, int count, const QModelIndex &parent = QModelIndex());
+
+    // Перегрузка: вставка столбцов сразу по дескрипторам (title/type/defaultValue).
+    // Сейчас по требованиям работаем только со столбцами, строки/ячейки не заполняем.
+    bool insertColumns(int column, const QVector<ColumnDescriptor> &columns, const QModelIndex &parent = QModelIndex());
 
 private:
 

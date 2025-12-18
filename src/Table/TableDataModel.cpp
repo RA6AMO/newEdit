@@ -52,6 +52,39 @@ bool TableDataModel::removeRows(int row, int count, const QModelIndex &parent)
     return true;
 }
 
+bool TableDataModel::insertColumns(int column, const QVector<ColumnDescriptor> &columns, const QModelIndex &parent)
+{
+    Q_UNUSED(parent);
+
+    const int count = columns.size();
+    if (column < 0 || column > m_columnCount || count <= 0) return false;
+
+    bool hadPlaceholder = (m_columnCount == 1 &&
+                           m_columns.size() == 1 &&
+                           m_columns[0].title == "Столбец");
+    if (hadPlaceholder) {
+        if (!removeColumns(0, 1, QModelIndex())) {
+            return false;
+        }
+        if (column > m_columnCount) {
+            column = m_columnCount;
+        }
+    }
+
+    beginInsertColumns(QModelIndex(), column, column + count - 1);
+
+    // По требованиям: работаем только со столбцами. m_data (ячейки) сейчас не трогаем.
+    for (int j = 0; j < count; ++j) {
+        m_columns.insert(column + j, columns[j]);
+    }
+
+    m_columnCount += count;
+
+    endInsertColumns();
+
+    return true;
+}
+
 bool TableDataModel::insertColumns(int column, int count, const QModelIndex &parent)
 {
     Q_UNUSED(parent);

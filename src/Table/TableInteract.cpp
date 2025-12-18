@@ -1,5 +1,7 @@
 #include "TableInteract.h"
 
+#include <QMessageBox>
+
 
 TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     : QObject(parent), tableView(tableView)
@@ -39,9 +41,7 @@ TableInteract::~TableInteract()
 void TableInteract::tableInitializer(int nodeId)
 {
     tableModel->clear();
-
     tableFillerConnector->requestDataAboutTable(nodeId);
-
 }
 
 void TableInteract::determineCellType(const QModelIndex &index)
@@ -86,6 +86,13 @@ void TableInteract::setupConnections()
 
     connect(tableView, &MainTable::editCellRequested,
             this, &TableInteract::determineCellType);
+
+    if (tableFillerConnector) {
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
+                this, &TableInteract::handleTableColumnsReceived);
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
+                this, &TableInteract::handleTableColumnsError);
+    }
 }
 
 void TableInteract::handleHeaderAddRequested(int logicalIndex, bool addToRight,
@@ -141,4 +148,33 @@ void TableInteract::handleRowDeleteRequested(int logicalIndex)
     if (!tableModel->onRowDeleteRequested(logicalIndex)) {
         qWarning() << "Не удалось удалить строку" << logicalIndex;
     }
+}
+
+void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns)
+{
+    Q_UNUSED(nodeId);
+    Q_UNUSED(table);
+
+    if (!tableModel) {
+        return;
+    }
+
+    // по требованиям: полностью пересоздаём структуру таблицы, работа только со столбцами
+    tableModel->clear();
+
+    if (!tableModel->insertColumns(0, columns)) {
+        handleTableColumnsError(QStringLiteral("model: failed to create columns"));
+    }
+}
+
+void TableInteract::handleTableColumnsError(const QString &message)
+{
+    qWarning() << "tableColumnsError:" << message;
+
+    QMessageBox::critical(
+        tableView,
+        QStringLiteral("Ошибка"),
+        QStringLiteral("Повторите позже, ошибка сервера."),
+        QMessageBox::Ok
+    );
 }
