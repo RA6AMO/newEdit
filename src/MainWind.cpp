@@ -14,6 +14,7 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     tableInteract = new TableInteract(tableView,this);
 
     connect(Ltree, &LTreeWidget::itemClicked, tableInteract, &TableInteract::tableInitializer);
+    connect(addItem, &QPushButton::clicked, tableInteract, &TableInteract::addRowFromButton);
 
 }
 

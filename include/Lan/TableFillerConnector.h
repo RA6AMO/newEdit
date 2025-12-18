@@ -1,6 +1,7 @@
 
 #pragma once
 #include <QObject>
+#include <QtGlobal>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QNetworkReply>
@@ -28,10 +29,10 @@ public:
     ~TableFillerConnector();
 
 public slots:
-    void requestDataAboutTable(int nodeId);
+    void requestDataAboutTable(int nodeId, quint64 requestSeq);
 
 signals:
-    void tableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns);
+    void tableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns, quint64 requestSeq);
     void tableColumnsError(const QString &message);
 
 private:

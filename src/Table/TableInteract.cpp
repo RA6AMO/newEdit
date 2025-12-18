@@ -41,7 +41,13 @@ TableInteract::~TableInteract()
 void TableInteract::tableInitializer(int nodeId)
 {
     tableModel->clear();
-    tableFillerConnector->requestDataAboutTable(nodeId);
+    const auto seq = ++m_requestSeq;
+    tableFillerConnector->requestDataAboutTable(nodeId, seq);
+}
+
+void TableInteract::addRowFromButton()
+{
+    handleRowAddRequested();
 }
 
 void TableInteract::determineCellType(const QModelIndex &index)
@@ -130,12 +136,12 @@ void TableInteract::handleHeaderRenameRequested(int logicalIndex, const QString 
     }
 }
 
-void TableInteract::handleRowAddRequested(int logicalIndex)
+void TableInteract::handleRowAddRequested()
 {
     if (!tableModel) {
         return;
     }
-    if (!tableModel->onRowAddRequested(logicalIndex)) {
+    if (!tableModel->onRowAddRequested()) {
         qWarning() << "Не удалось добавить строку" << logicalIndex;
     }
 }
@@ -150,10 +156,15 @@ void TableInteract::handleRowDeleteRequested(int logicalIndex)
     }
 }
 
-void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns)
+void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns, quint64 requestSeq)
 {
     Q_UNUSED(nodeId);
     Q_UNUSED(table);
+
+    if (requestSeq != m_requestSeq) {
+        // Устаревший ответ - игнорируем
+        return;
+    }
 
     if (!tableModel) {
         return;
@@ -161,6 +172,8 @@ void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table,
 
     // по требованиям: полностью пересоздаём структуру таблицы, работа только со столбцами
     tableModel->clear();
+
+    currentTableData = std::make_pair(table, columns);
 
     if (!tableModel->insertColumns(0, columns)) {
         handleTableColumnsError(QStringLiteral("model: failed to create columns"));

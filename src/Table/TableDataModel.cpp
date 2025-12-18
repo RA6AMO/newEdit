@@ -366,19 +366,9 @@ bool TableDataModel::onHeaderRenameRequested(int logicalIndex, const QString &ne
     return true;
 }
 
-bool TableDataModel::onRowAddRequested(int logicalIndex)
+bool TableDataModel::onRowAddRequested()
 {
-    int insertPosition = logicalIndex + 1;
-
-    if (insertPosition < 0) {
-        insertPosition = 0;
-    }
-
-    if (insertPosition > m_rowCount) {
-        insertPosition = m_rowCount;
-    }
-
-    return insertRows(insertPosition, 1, QModelIndex());
+    return insertRows(m_rowCount, 1, QModelIndex());
 }
 
 bool TableDataModel::onRowDeleteRequested(int logicalIndex)

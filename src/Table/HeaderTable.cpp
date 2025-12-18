@@ -2,6 +2,7 @@
 #include "HeaderTable.h"
 
 
+
 namespace {
 struct ColumnTypeOption
 {
@@ -74,6 +75,8 @@ void CustomHeaderView::mousePressEvent(QMouseEvent *event)
 
 void CustomHeaderView::contextMenuEvent(QContextMenuEvent *event)
 {
+    //в разработке
+    /*
     // Определяем индекс столбца, по которому кликнули
     int logicalIndex = logicalIndexAt(event->pos());
 
@@ -89,6 +92,7 @@ void CustomHeaderView::contextMenuEvent(QContextMenuEvent *event)
         // Показываем контекстное меню
         m_contextMenu->exec(event->globalPos());
     }
+    */
 }
 
 void CustomHeaderView::onAdd()
@@ -197,6 +201,7 @@ RowHeaderView::~RowHeaderView()
 
 void RowHeaderView::mousePressEvent(QMouseEvent *event)
 {
+    /*в разработке
     if (event->button() == Qt::LeftButton) {
         int logicalIndex = logicalIndexAt(event->pos());
         if (logicalIndex >= 0) {
@@ -209,6 +214,7 @@ void RowHeaderView::mousePressEvent(QMouseEvent *event)
             }
         }
     }
+    */
     QHeaderView::mousePressEvent(event);
 }
 
@@ -232,6 +238,20 @@ void RowHeaderView::onAdd()
 void RowHeaderView::onDelete()
 {
     if (m_contextMenuIndex >= 0) {
-        emit rowDeleteRequested(m_contextMenuIndex);
+        QMessageBox msgBox(
+            QMessageBox::Question,
+            QStringLiteral("Подтверждение"),
+            QStringLiteral("Вы уверены что хотите удалить элемент?"),
+            QMessageBox::NoButton,
+            this
+        );
+        QPushButton *yesBtn = msgBox.addButton(QStringLiteral("Да"), QMessageBox::AcceptRole);
+        QPushButton *cancelBtn = msgBox.addButton(QStringLiteral("Отмена"), QMessageBox::RejectRole);
+        msgBox.setDefaultButton(cancelBtn);
+
+        msgBox.exec();
+        if (msgBox.clickedButton() == yesBtn) {
+            emit rowDeleteRequested(m_contextMenuIndex);
+        }
     }
 }

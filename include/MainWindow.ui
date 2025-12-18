@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>925</width>
-    <height>835</height>
+    <width>1705</width>
+    <height>843</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -47,9 +47,22 @@
      <rect>
       <x>190</x>
       <y>110</y>
-      <width>711</width>
+      <width>1471</width>
       <height>661</height>
      </rect>
+    </property>
+   </widget>
+   <widget class="QPushButton" name="addItem">
+    <property name="geometry">
+     <rect>
+      <x>190</x>
+      <y>80</y>
+      <width>111</width>
+      <height>24</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>Добавить строку</string>
     </property>
    </widget>
   </widget>
@@ -58,7 +71,7 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>925</width>
+     <width>1705</width>
      <height>22</height>
     </rect>
    </property>

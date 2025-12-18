@@ -12,6 +12,8 @@
 #include <QLineEdit>
 #include <QVector>
 #include <QVBoxLayout>
+#include <QMessageBox>
+#include <QPushButton>
 
 enum class TableColumnType
 {
@@ -69,7 +71,7 @@ protected:
     void contextMenuEvent(QContextMenuEvent *event) override;
 
 signals:
-    void rowAddRequested(int logicalIndex);                  // запрос на добавление строки по индексу
+    void rowAddRequested();                  // запрос на добавление строки по индексу
     void rowDeleteRequested(int logicalIndex);              // индекс строки
     void rowHeaderClicked(int logicalIndex);                // клик по заголовку строки
 

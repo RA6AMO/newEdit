@@ -1,11 +1,48 @@
 #include "TableFillerConnector.h"
 
+#include <QHash>
 
 namespace {
 QString buildServerBaseUrl()
 {
     // SERVER_ADDRESS / SERVER_PORT - строковые литералы из adressConfig.h
     return QStringLiteral("http://") + QStringLiteral(SERVER_ADDRESS) + QStringLiteral(":") + QStringLiteral(SERVER_PORT);
+}
+
+QString displayTitleForColumn(const QString &table, const QString &dbName)
+{
+    const QString t = table.toLower();
+    const bool isMillingToolCatalog =
+        (t == QStringLiteral("milling_tool_catalog")) ||
+        t.endsWith(QStringLiteral(".milling_tool_catalog"));
+
+    if (!isMillingToolCatalog) {
+        return dbName;
+    }
+
+    const QString key = dbName.toLower();
+    static const QHash<QString, QString> ru = {
+        { QStringLiteral("id"), QStringLiteral("ID") },
+        { QStringLiteral("name"), QStringLiteral("Наименование") },
+        { QStringLiteral("tool_type_id"), QStringLiteral("Тип фрезы") },
+        { QStringLiteral("brand_id"), QStringLiteral("Бренд") },
+        { QStringLiteral("shank_type_id"), QStringLiteral("Тип хвостовика") },
+        { QStringLiteral("coolant_through"), QStringLiteral("СОЖ через инструмент") },
+        { QStringLiteral("shank_diameter_mm"), QStringLiteral("Диаметр хвостовика, мм") },
+        { QStringLiteral("overall_length_mm"), QStringLiteral("Общая длина, мм") },
+        { QStringLiteral("cutting_diameter_mm"), QStringLiteral("Режущий диаметр, мм") },
+        { QStringLiteral("flute_length_mm"), QStringLiteral("Длина режущей части, мм") },
+        { QStringLiteral("corner_radius_mm"), QStringLiteral("Радиус на углу, мм") },
+        { QStringLiteral("taper_angle_deg"), QStringLiteral("Угол конусности, град") },
+        { QStringLiteral("flutes_count"), QStringLiteral("Количество зубьев") },
+        { QStringLiteral("qty_on_stock"), QStringLiteral("Кол-во на складе, шт") },
+        { QStringLiteral("qty_in_use"), QStringLiteral("Кол-во в работе, шт") },
+        { QStringLiteral("notes"), QStringLiteral("Примечания") },
+        { QStringLiteral("image_url"), QStringLiteral("Изображение (URL)") },
+    };
+
+    const auto it = ru.constFind(key);
+    return (it == ru.cend()) ? dbName : *it;
 }
 } // namespace
 
@@ -33,7 +70,7 @@ TableFillerConnector::~TableFillerConnector()
 
 }
 
-void TableFillerConnector::requestDataAboutTable(int nodeId)
+void TableFillerConnector::requestDataAboutTable(int nodeId, quint64 requestSeq)
 {
     if (networkManager == nullptr) {
         networkManager = new QNetworkAccessManager(this);
@@ -43,6 +80,7 @@ void TableFillerConnector::requestDataAboutTable(int nodeId)
     request.setRawHeader("nodeId", QByteArray::number(nodeId));
 
     QNetworkReply *reply = networkManager->get(request);
+    reply->setProperty("requestSeq", QVariant::fromValue(requestSeq));
 
     connect(reply, &QNetworkReply::finished, this, &TableFillerConnector::ReplyAboutTable);
 }
@@ -109,20 +147,23 @@ void TableFillerConnector::ReplyAboutTable()
             continue;
         }
         const QJsonObject colO = colV.toObject();
-        const QString name = colO.value(QStringLiteral("name")).toString();
+        const QString dbName = colO.value(QStringLiteral("name")).toString();
+        if(dbName == QStringLiteral("id")) {
+            continue;
+        }
         const QString dbType = colO.value(QStringLiteral("type")).toString(); // Postgres data_type
 
         ColumnDescriptor d;
-        d.title = name;
+        d.title = displayTitleForColumn(table, dbName);
 
         // Приоритет важен: image_link_ должен победить image_.
-        if (name.startsWith(QStringLiteral("image_link_"), Qt::CaseInsensitive)) {
+        if (dbName.startsWith(QStringLiteral("image_link_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::ImageWithLink;
-        } else if (name.startsWith(QStringLiteral("image_"), Qt::CaseInsensitive)) {
+        } else if (dbName.startsWith(QStringLiteral("image_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::Image;
-        } else if (name.startsWith(QStringLiteral("delegate_butn"), Qt::CaseInsensitive)) {
+        } else if (dbName.startsWith(QStringLiteral("delegate_butn"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::ButtonDelegate;
-        } else if (name.startsWith(QStringLiteral("delegate_custom"), Qt::CaseInsensitive)) {
+        } else if (dbName.startsWith(QStringLiteral("delegate_custom"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::CustomDelegate;
         } else {
             const QString t = dbType.toLower();
@@ -140,6 +181,7 @@ void TableFillerConnector::ReplyAboutTable()
         columns.push_back(std::move(d));
     }
 
-    emit tableColumnsReceived(nodeId, table, columns);
+    const quint64 requestSeq = reply->property("requestSeq").toULongLong();
+    emit tableColumnsReceived(nodeId, table, columns, requestSeq);
     cleanup();
 }
