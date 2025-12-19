@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QStack>
 #include <QModelIndex>
+#include <shared_mutex>
 #include <utility>
 #include "MainTable.h"
 #include "Lan/TableFillerConnector.h"
@@ -52,7 +53,10 @@ private:
     TableDataModel *tableModel;
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
+    std::shared_mutex mut_for_current_table;
+
     void setupConnections();
+    void createNewRowforCurrentTable();
 
     std::pair<QString,QVector<ColumnDescriptor>> currentTableData;
     quint64 m_requestSeq = 0;

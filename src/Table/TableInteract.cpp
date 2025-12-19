@@ -1,11 +1,13 @@
 #include "TableInteract.h"
 
 #include <QMessageBox>
+#include <shared_mutex>
 
 
 TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     : QObject(parent), tableView(tableView)
 {
+
     // tableModel создаётся с parent = this, Qt автоматически удалит его при разрушении TableInteract
     tableModel = new TableDataModel(this);
 
@@ -141,9 +143,9 @@ void TableInteract::handleRowAddRequested()
     if (!tableModel) {
         return;
     }
-    if (!tableModel->onRowAddRequested()) {
-        qWarning() << "Не удалось добавить строку" << logicalIndex;
-    }
+////////////////////////////////////
+    createNewRowforCurrentTable();
+
 }
 
 void TableInteract::handleRowDeleteRequested(int logicalIndex)
@@ -190,4 +192,9 @@ void TableInteract::handleTableColumnsError(const QString &message)
         QStringLiteral("Повторите позже, ошибка сервера."),
         QMessageBox::Ok
     );
+}
+
+void TableInteract::createNewRowforCurrentTable()
+{
+
 }

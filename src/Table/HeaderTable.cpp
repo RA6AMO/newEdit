@@ -230,9 +230,9 @@ void RowHeaderView::contextMenuEvent(QContextMenuEvent *event)
 
 void RowHeaderView::onAdd()
 {
-    if (m_contextMenuIndex >= 0) {
-        emit rowAddRequested(m_contextMenuIndex);
-    }
+
+    emit rowAddRequested();
+
 }
 
 void RowHeaderView::onDelete()
