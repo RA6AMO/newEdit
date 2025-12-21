@@ -154,6 +154,7 @@ void TableFillerConnector::ReplyAboutTable()
         const QString dbType = colO.value(QStringLiteral("type")).toString(); // Postgres data_type
 
         ColumnDescriptor d;
+        d.dbName = dbName;  // Сохраняем исходное имя из DB
         d.title = displayTitleForColumn(table, dbName);
 
         // Приоритет важен: image_link_ должен победить image_.

@@ -1,7 +1,11 @@
 #include "TableInteract.h"
+#include "Dialogs_for_row_add/ValueDialogFactory.h"
 
-#include <QMessageBox>
-#include <shared_mutex>
+struct NewRowDraft {
+    QString table;
+    QVariantMap fields;                 // dbName -> QVariant (int/double/string/url/date/...)
+    QHash<QString, QByteArray> images;  // dbName -> bytes (png/jpg/...)
+};
 
 
 TableInteract::TableInteract(MainTable *tableView,QObject *parent)
@@ -45,6 +49,38 @@ void TableInteract::tableInitializer(int nodeId)
     tableModel->clear();
     const auto seq = ++m_requestSeq;
     tableFillerConnector->requestDataAboutTable(nodeId, seq);
+}
+
+void TableInteract::tableDataInitializer()
+{
+    ///ТУТ ЗАПОЛНЯТЬ ТАБЛИЦУ ДАННЫМИ ИЗ currentTableData
+    if (!tableView || !tableModel) {
+        return;
+    }
+
+    // Берём копию данных под shared_lock
+    std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+    const QString tableName = currentTableData.first;
+    const QVector<ColumnDescriptor> &columns = currentTableData.second;
+    lock.unlock();
+
+    // Проходим по всем колонкам и назначаем делегаты для ButtonDelegate
+    for (int col = 0; col < columns.size() && col < tableModel->columnCount(); ++col) {
+        const ColumnDescriptor &descriptor = columns[col];
+
+        if (descriptor.type == TableColumnType::ButtonDelegate) {
+            // Создаём делегат для этой колонки
+            ButtonDelegate *delegate = new ButtonDelegate(tableView);
+
+            // Подключаем сигнал clicked к обработчику
+            connect(delegate, &ButtonDelegate::clicked, this, [this, tableName, descriptor](const QModelIndex &index) {
+                handleButtonDelegateClick(tableName, descriptor.dbName, index);
+            });
+
+            // Назначаем делегат для колонки
+            tableView->setItemDelegateForColumn(col, delegate);
+        }
+    }
 }
 
 void TableInteract::addRowFromButton()
@@ -143,8 +179,98 @@ void TableInteract::handleRowAddRequested()
     if (!tableModel) {
         return;
     }
-////////////////////////////////////
+
     createNewRowforCurrentTable();
+
+}
+
+void TableInteract::createNewRowforCurrentTable()
+{
+    if (!tableModel) {
+        return;
+    }
+
+    QString tableName;
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+        tableName = currentTableData.first;
+        columns = currentTableData.second;
+    }
+
+    NewRowDraft row;
+    row.table = tableName;
+
+    for (const ColumnDescriptor &c : columns) {
+
+        auto put = [&](QVariant v) {
+            row.fields.insert(c.dbName, c.defaultValue.isValid() ? c.defaultValue : v);
+        };
+
+        /*
+        struct NewRowDraft {
+            QString table;
+            QVariantMap fields;                 // dbName -> QVariant (int/double/string/url/date/...)
+            QHash<QString, QByteArray> images;  // dbName -> bytes (png/jpg/...)
+        };
+
+        struct ColumnDescriptor
+        {
+            QString title;
+            QString dbName;  // Исходное имя столбца из DB/сервера
+            TableColumnType type = TableColumnType::String;
+            QVariant defaultValue;
+        };
+        */
+
+        switch (c.type) {
+        case TableColumnType::Integer:        put(QVariant::fromValue<qint64>(0)); break;
+        case TableColumnType::Double:         put(0.0); break;
+        case TableColumnType::String:         put(QString()); break;
+        case TableColumnType::Date:           put(QDate()); break;          // позже превратите в ISO-строку
+        case TableColumnType::Image:          put(QString()); break;         // метаданные/имя файла (опционально)
+        case TableColumnType::ImageWithLink:  put(QString()); break;
+        case TableColumnType::ButtonDelegate: put(QString("ButtonDelegate")); break;
+        case TableColumnType::CustomDelegate: put(QString("CustomDelegate")); break;
+        }
+    }
+
+    int columnsCount = columns.size();
+    int currentColumn = 0;
+
+    while (0 <= currentColumn && currentColumn < columnsCount) {
+        const auto& col = columns[currentColumn];
+
+        EditResult tempResult = ValueDialogFactory::edit(
+            tableView,
+            col.type,
+            row.fields.value(col.dbName),   // initial
+            currentColumn,
+            /*isLast=*/(currentColumn == columnsCount - 1)
+        );
+
+        switch (tempResult.nav) {
+        case EditNav::Cancel:
+            return; // отменить создание строки целиком
+
+        case EditNav::Prev:
+            if (currentColumn > 0) currentColumn--;
+            break;
+
+        case EditNav::Next:
+            if (tempResult.value && tempResult.value->isValid()) {
+                row.fields[col.dbName] = *tempResult.value;
+                currentColumn++; // перейти к следующей колонке
+            } else {
+                // остаться на этой же колонке (пользователь нажал "Далее", но невалидно)
+                qWarning() << "Невалидное значение для" << col.dbName;
+            }
+            break;
+        }
+    }
+
+
+
 
 }
 
@@ -175,11 +301,15 @@ void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table,
     // по требованиям: полностью пересоздаём структуру таблицы, работа только со столбцами
     tableModel->clear();
 
+    std::unique_lock<std::shared_mutex> lock(mut_for_current_table);
     currentTableData = std::make_pair(table, columns);
+
+    lock.unlock();
 
     if (!tableModel->insertColumns(0, columns)) {
         handleTableColumnsError(QStringLiteral("model: failed to create columns"));
     }
+    tableDataInitializer();
 }
 
 void TableInteract::handleTableColumnsError(const QString &message)
@@ -194,7 +324,17 @@ void TableInteract::handleTableColumnsError(const QString &message)
     );
 }
 
-void TableInteract::createNewRowforCurrentTable()
+void TableInteract::handleButtonDelegateClick(const QString &tableName, const QString &dbName, const QModelIndex &index)
 {
+    // Точка расширения для дальнейшей обработки клика по кнопке
+    // Здесь определяется таблица (tableName) и столбец (dbName)
+    // Можно использовать index.row() и index.column() для определения позиции
 
+    qDebug() << "ButtonDelegate clicked:"
+             << "tableName:" << tableName
+             << "dbName:" << dbName
+             << "row:" << index.row()
+             << "column:" << index.column();
+
+    // TODO: Здесь будет дальнейшая обработка в зависимости от tableName и dbName
 }

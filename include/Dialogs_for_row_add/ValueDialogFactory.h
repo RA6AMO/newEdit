@@ -1,0 +1,21 @@
+#pragma once
+#include <QVariant>
+#include <optional>
+#include "HeaderTable.h"      // TableColumnType
+
+enum class EditNav { Prev, Cancel, Next };
+
+struct EditResult {
+    EditNav nav = EditNav::Cancel;
+    std::optional<QVariant> value; // имеет смысл в основном для Next
+};
+
+class QWidget;
+
+struct ValueDialogFactory {
+    static EditResult edit(QWidget* parent,
+                          TableColumnType type,
+                          const QVariant& initial,
+                          int numOfColumn,
+                          bool isLast);
+};

@@ -14,8 +14,12 @@
 #include <QModelIndex>
 #include <shared_mutex>
 #include <utility>
+#include <QMessageBox>
+#include <shared_mutex>
+#include <QDebug>
 #include "MainTable.h"
 #include "Lan/TableFillerConnector.h"
+#include "DelegatsTable.h"
 
 /*
 QVector<QString> tableNames = {
@@ -48,6 +52,7 @@ private slots:
 
     void handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns, quint64 requestSeq);
     void handleTableColumnsError(const QString &message);
+    void handleButtonDelegateClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
 
 private:
     TableDataModel *tableModel;
@@ -57,6 +62,7 @@ private:
 
     void setupConnections();
     void createNewRowforCurrentTable();
+    void tableDataInitializer();
 
     std::pair<QString,QVector<ColumnDescriptor>> currentTableData;
     quint64 m_requestSeq = 0;
