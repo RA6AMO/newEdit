@@ -2,8 +2,9 @@
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
 #include "Dialogs_for_row_add/NumAdd.h"  // NumAddDialog
 #include "Dialogs_for_row_add/TextAdd.h" // TextAddDialog
+#include "Dialogs_for_row_add/DateAdd.h"  // DateAddDialog
 
-// + другие диалоги: double/string/date/image...
+// + другие диалоги: image...
 
 EditResult ValueDialogFactory::edit(QWidget* parent,
                                     TableColumnType type,
@@ -24,14 +25,18 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return TextAddDialog::edit(parent, initial, canGoBack, isLast);
 
     case TableColumnType::Date:
-        // return dateDialog::edit(parent, initial, canGoBack, isLast);
-        {
-            EditResult result;
-            result.nav = EditNav::Cancel;
-            return result;
-        }
+        return DateAddDialog::edit(parent, initial, canGoBack, isLast);
 
-    // Image / ImageWithLink / delegates — как решишь по UX
+    case TableColumnType::Image:
+    case TableColumnType::ImageWithLink:
+    case TableColumnType::File:
+    case TableColumnType::FileWithLink:
+    case TableColumnType::Folder:
+    case TableColumnType::Link:
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
+        return TextAddDialog::edit(parent, initial, canGoBack, isLast);
+
     default:
         {
             EditResult result;

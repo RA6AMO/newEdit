@@ -23,6 +23,10 @@ enum class TableColumnType
     Date,
     Image,
     ImageWithLink,
+    File,
+    FileWithLink,
+    Folder,
+    Link,
     ButtonDelegate,
     CustomDelegate
 };

@@ -8,6 +8,9 @@ enum class EditNav { Prev, Cancel, Next };
 struct EditResult {
     EditNav nav = EditNav::Cancel;
     std::optional<QVariant> value; // имеет смысл в основном для Next
+    QString Name;
+    QString Link;
+
 };
 
 class QWidget;

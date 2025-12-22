@@ -157,11 +157,19 @@ void TableFillerConnector::ReplyAboutTable()
         d.dbName = dbName;  // Сохраняем исходное имя из DB
         d.title = displayTitleForColumn(table, dbName);
 
-        // Приоритет важен: image_link_ должен победить image_.
+        // Приоритет важен: *_link_ должен победить *_.
         if (dbName.startsWith(QStringLiteral("image_link_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::ImageWithLink;
+        } else if (dbName.startsWith(QStringLiteral("file_link_"), Qt::CaseInsensitive)) {
+            d.type = TableColumnType::FileWithLink;
         } else if (dbName.startsWith(QStringLiteral("image_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::Image;
+        } else if (dbName.startsWith(QStringLiteral("file_"), Qt::CaseInsensitive)) {
+            d.type = TableColumnType::File;
+        } else if (dbName.startsWith(QStringLiteral("folder_"), Qt::CaseInsensitive)) {
+            d.type = TableColumnType::Folder;
+        } else if (dbName.startsWith(QStringLiteral("link_"), Qt::CaseInsensitive)) {
+            d.type = TableColumnType::Link;
         } else if (dbName.startsWith(QStringLiteral("delegate_butn"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::ButtonDelegate;
         } else if (dbName.startsWith(QStringLiteral("delegate_custom"), Qt::CaseInsensitive)) {

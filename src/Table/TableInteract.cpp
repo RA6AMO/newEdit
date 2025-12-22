@@ -1,10 +1,12 @@
 #include "TableInteract.h"
-#include "Dialogs_for_row_add/ValueDialogFactory.h"
+
 
 struct NewRowDraft {
     QString table;
     QVariantMap fields;                 // dbName -> QVariant (int/double/string/url/date/...)
+    QHash<QString, QString> imageLinks; // dbName -> url (image/pdf/doc/...)
     QHash<QString, QByteArray> images;  // dbName -> bytes (png/jpg/...)
+    QHash<QString, QByteArray> files;  // dbName -> bytes (pdf/doc/...)
 };
 
 
@@ -227,9 +229,13 @@ void TableInteract::createNewRowforCurrentTable()
         case TableColumnType::Integer:        put(QVariant::fromValue<qint64>(0)); break;
         case TableColumnType::Double:         put(0.0); break;
         case TableColumnType::String:         put(QString()); break;
-        case TableColumnType::Date:           put(QDate()); break;          // позже превратите в ISO-строку
+        case TableColumnType::Date:           put(QDateTime::currentDateTime()); break;
         case TableColumnType::Image:          put(QString()); break;         // метаданные/имя файла (опционально)
         case TableColumnType::ImageWithLink:  put(QString()); break;
+        case TableColumnType::File:           put(QString()); break;
+        case TableColumnType::FileWithLink:   put(QString()); break;
+        case TableColumnType::Folder:         put(QString()); break;
+        case TableColumnType::Link:           put(QString()); break;
         case TableColumnType::ButtonDelegate: put(QString("ButtonDelegate")); break;
         case TableColumnType::CustomDelegate: put(QString("CustomDelegate")); break;
         }

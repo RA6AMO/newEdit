@@ -19,6 +19,10 @@ QVector<ColumnTypeOption> availableColumnTypeOptions()
         {QStringLiteral("Дата"), TableColumnType::Date},
         {QStringLiteral("Изображение"), TableColumnType::Image},
         {QStringLiteral("Изображение с ссылкой"), TableColumnType::ImageWithLink},
+        {QStringLiteral("Файл"), TableColumnType::File},
+        {QStringLiteral("Файл с ссылкой"), TableColumnType::FileWithLink},
+        {QStringLiteral("Папка"), TableColumnType::Folder},
+        {QStringLiteral("Ссылка"), TableColumnType::Link},
         {QStringLiteral("Кнопка-делегат"), TableColumnType::ButtonDelegate},
         {QStringLiteral("Пользовательский делегат"), TableColumnType::CustomDelegate}
     };
