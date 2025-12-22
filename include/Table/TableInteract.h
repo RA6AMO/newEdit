@@ -13,6 +13,7 @@
 #include <QStack>
 #include <QModelIndex>
 #include <shared_mutex>
+#include <mutex>
 #include <utility>
 #include <QMessageBox>
 #include <shared_mutex>

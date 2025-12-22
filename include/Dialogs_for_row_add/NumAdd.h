@@ -1,4 +1,4 @@
-// wholeNum.h
+// NumAdd.h
 #pragma once
 #include <QDialog>
 #include <QVariant>
@@ -8,19 +8,25 @@
 #include <QPushButton>
 #include <limits>
 
-#include "ui_wholeNum.h"
+#include "ui_NumAdd.h"
 #include "ValueDialogFactory.h"  // EditResult
 
-class wholeNumAddDialog : public QDialog, private Ui::wholeNumAdd
+class NumAddDialog : public QDialog, private Ui::NumAdd
 {
     Q_OBJECT
 public:
-    explicit wholeNumAddDialog(QWidget* parent = nullptr);
+    enum class NumberMode { Integer, Double };
+
+    explicit NumAddDialog(QWidget* parent = nullptr);
 
     void setValue(qint64 v);
     std::optional<qint64> value() const;  // nullopt если невалидно
 
+    void setValueDouble(double v);
+    std::optional<double> valueDouble() const; // nullopt если невалидно
+
     static EditResult edit(QWidget* parent, const QVariant& initial, bool canGoBack, bool isLast);
+    static EditResult edit(QWidget* parent, NumberMode mode, const QVariant& initial, bool canGoBack, bool isLast);
 
 private slots:
     void onBackClicked();
@@ -28,6 +34,9 @@ private slots:
     void onNextClicked();
 
 private:
+    void configureForMode(NumberMode mode);
+
+    NumberMode m_mode = NumberMode::Integer;
     static constexpr int ResultPrev = 1001;
     static constexpr int ResultNext = 1002;
 };

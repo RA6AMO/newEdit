@@ -1,6 +1,7 @@
 // ValueDialogFactory.cpp
-#include "ValueDialogFactory.h"
-#include "wholeNum.h"         // wholeNumAddDialog
+#include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Dialogs_for_row_add/NumAdd.h"  // NumAddDialog
+#include "Dialogs_for_row_add/TextAdd.h" // TextAddDialog
 
 // + другие диалоги: double/string/date/image...
 
@@ -14,23 +15,13 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
 
     switch (type) {
     case TableColumnType::Integer:
-        return wholeNumAddDialog::edit(parent, initial, canGoBack, isLast);
+        return NumAddDialog::edit(parent, NumAddDialog::NumberMode::Integer, initial, canGoBack, isLast);
 
     case TableColumnType::Double:
-        // return doubleDialog::edit(parent, initial, canGoBack, isLast);
-        {
-            EditResult result;
-            result.nav = EditNav::Cancel;
-            return result;
-        }
+        return NumAddDialog::edit(parent, NumAddDialog::NumberMode::Double, initial, canGoBack, isLast);
 
     case TableColumnType::String:
-        // return stringDialog::edit(parent, initial, canGoBack, isLast);
-        {
-            EditResult result;
-            result.nav = EditNav::Cancel;
-            return result;
-        }
+        return TextAddDialog::edit(parent, initial, canGoBack, isLast);
 
     case TableColumnType::Date:
         // return dateDialog::edit(parent, initial, canGoBack, isLast);

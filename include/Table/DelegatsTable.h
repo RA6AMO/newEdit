@@ -7,6 +7,8 @@
 #include <QMouseEvent>
 #include <QApplication>
 
+#define BUTTON_TEXT  "Открыть"
+
 class ButtonDelegate : public QStyledItemDelegate
 {
     Q_OBJECT
@@ -21,6 +23,5 @@ public:
 signals:
     void clicked(const QModelIndex &index);
 
-private:
-    static constexpr const char* BUTTON_TEXT = "Открыть";
+
 };
