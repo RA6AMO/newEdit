@@ -1,0 +1,178 @@
+#include "Dialogs_for_row_add/ImageWithLinkAdd.h"
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QPixmap>
+#include <QMetaType>
+#include <qpushbutton.h>
+#include <qvariant.h>
+
+ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent)
+    : QDialog(parent)
+{
+    setupUi(this);
+
+    // UI defaults
+    smallDispaly->setAlignment(Qt::AlignCenter);
+    smallDispaly->setText(QString());
+    ShowErorr->setText(QString());
+    ShowErorr->setStyleSheet("color: red;");
+
+    connect(ShowImage, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onShowFullImage);
+    connect(BackBTN, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onBackClicked);
+    connect(CancelBTN, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onCancelClicked);
+    connect(NextBTN, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onNextClicked);
+    connect(ImageAdd, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onImageAddClicked);
+}
+
+void ImageWithLinkAddDialog::onBackClicked()
+{
+    done(ResultPrev);
+}
+
+void ImageWithLinkAddDialog::onCancelClicked()
+{
+    reject();
+}
+
+void ImageWithLinkAddDialog::onNextClicked()
+{
+    if (!m_hasValidImage) {
+        setError(QStringLiteral("Выберите изображение."));
+        return;
+    }
+
+    done(ResultNext);
+}
+
+void ImageWithLinkAddDialog::onImageAddClicked()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this,
+        QStringLiteral("Выберите изображение"),
+        QString(),
+        QStringLiteral("Изображения (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;Все файлы (*.*)")
+    );
+
+    if (path.isEmpty()) {
+        return;
+    }
+
+    lineEditPath->setText(path);
+    loadAndValidateImage(path);
+}
+
+void ImageWithLinkAddDialog::onShowFullImage()
+{
+
+}
+
+void ImageWithLinkAddDialog::setError(const QString& message)
+{
+    ShowErorr->setText(message);
+}
+
+void ImageWithLinkAddDialog::clearError()
+{
+    ShowErorr->clear();
+}
+
+void ImageWithLinkAddDialog::clearPreview()
+{
+    smallDispaly->setPixmap(QPixmap());
+    smallDispaly->setText(QString());
+}
+
+bool ImageWithLinkAddDialog::loadAndValidateImage(const QString& filePath)
+{
+    m_hasValidImage = false;
+    m_image = QImage();
+    m_imagePath.clear();
+    clearPreview();
+
+    const QFileInfo fi(filePath);
+    if (!fi.exists() || !fi.isFile()) {
+        setError(QStringLiteral("Файл не найден."));
+        return false;
+    }
+
+    if (fi.size() > IMAGE_MAX_BYTES) {
+        setError(QStringLiteral("Файл слишком большой (макс. 10 МБ)."));
+        return false;
+    }
+
+    QImageReader reader(filePath);
+    if (!reader.canRead()) {
+        setError(QStringLiteral("Неверный формат файла (это не изображение)."));
+        return false;
+    }
+
+    const QImage img = reader.read();
+    if (img.isNull()) {
+        setError(QStringLiteral("Не удалось прочитать изображение."));
+        return false;
+    }
+
+    m_image = img;
+    m_imagePath = filePath;
+    m_hasValidImage = true;
+    clearError();
+    updatePreview();
+    return true;
+}
+
+void ImageWithLinkAddDialog::updatePreview()
+{
+    if (!m_hasValidImage) {
+        clearPreview();
+        return;
+    }
+
+    const QPixmap pm = QPixmap::fromImage(m_image);
+    const QPixmap scaled = pm.scaled(smallDispaly->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    smallDispaly->setPixmap(scaled);
+    smallDispaly->setText(QString());
+}
+
+
+EditResult ImageWithLinkAddDialog::edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast)
+{
+    ImageWithLinkAddDialog dlg(parent);
+
+    // восстановление состояния при возврате назад
+    if (!initial.Name.isEmpty()) {
+        dlg.lineEdit_2->setText(initial.Name);
+    }
+    if (!initial.Link.isEmpty()) {
+        dlg.lineEdit_3->setText(initial.Link);
+    }
+
+    if (initial.value && initial.value->isValid() && initial.value->canConvert<QImage>()) {
+        const QImage img = qvariant_cast<QImage>(*initial.value);
+        if (!img.isNull()) {
+            dlg.m_image = img;
+            dlg.m_hasValidImage = true;
+            dlg.updatePreview();
+        }
+    }
+
+    dlg.BackBTN->setEnabled(canGoBack);
+    dlg.BackBTN->setVisible(canGoBack);
+    dlg.NextBTN->setText(isLast ? QStringLiteral("Готово") : QStringLiteral("Добавить"));
+
+    const int result = dlg.exec();
+
+    EditResult editResult;
+    if (result == ResultPrev) {
+        editResult.nav = EditNav::Prev;
+    } else if (result == ResultNext) {
+        editResult.nav = EditNav::Next;
+        editResult.value = QVariant::fromValue(dlg.m_image);
+        editResult.Name = dlg.lineEdit_2->text();
+        editResult.Link = dlg.lineEdit_3->text();
+    } else {
+        editResult.nav = EditNav::Cancel;
+    }
+
+    return editResult;
+}

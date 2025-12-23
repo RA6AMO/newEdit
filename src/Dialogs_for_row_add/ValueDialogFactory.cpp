@@ -3,12 +3,13 @@
 #include "Dialogs_for_row_add/NumAdd.h"  // NumAddDialog
 #include "Dialogs_for_row_add/TextAdd.h" // TextAddDialog
 #include "Dialogs_for_row_add/DateAdd.h"  // DateAddDialog
+#include "Dialogs_for_row_add/ImageWithLinkAdd.h" // ImageWithLinkAddDialog
 
 // + другие диалоги: image...
 
 EditResult ValueDialogFactory::edit(QWidget* parent,
                                     TableColumnType type,
-                                    const QVariant& initial,
+                                    const EditResult& initial,
                                     int numOfColumn,
                                     bool isLast)
 {
@@ -28,7 +29,11 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return DateAddDialog::edit(parent, initial, canGoBack, isLast);
 
     case TableColumnType::Image:
+        return TextAddDialog::edit(parent, initial, canGoBack, isLast);
+
     case TableColumnType::ImageWithLink:
+        return ImageWithLinkAddDialog::edit(parent, initial, canGoBack, isLast);
+
     case TableColumnType::File:
     case TableColumnType::FileWithLink:
     case TableColumnType::Folder:

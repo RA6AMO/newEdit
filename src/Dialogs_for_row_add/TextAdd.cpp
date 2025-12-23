@@ -37,13 +37,13 @@ void TextAddDialog::onNextClicked()
     done(ResultNext);
 }
 
-EditResult TextAddDialog::edit(QWidget* parent, const QVariant& initial, bool canGoBack, bool isLast)
+EditResult TextAddDialog::edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast)
 {
     TextAddDialog dlg(parent);
 
     // Начальное значение
-    if (initial.isValid()) {
-        dlg.setText(initial.toString());
+    if (initial.value && initial.value->isValid()) {
+        dlg.setText(initial.value->toString());
     }
 
     // Управление кнопкой "Назад"

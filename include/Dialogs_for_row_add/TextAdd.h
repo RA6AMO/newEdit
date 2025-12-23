@@ -18,7 +18,7 @@ public:
     void setText(const QString& text);
     QString text() const;
 
-    static EditResult edit(QWidget* parent, const QVariant& initial, bool canGoBack, bool isLast);
+    static EditResult edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast);
 
 private slots:
     void onBackClicked();

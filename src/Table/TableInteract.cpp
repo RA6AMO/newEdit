@@ -4,9 +4,9 @@
 struct NewRowDraft {
     QString table;
     QVariantMap fields;                 // dbName -> QVariant (int/double/string/url/date/...)
-    QHash<QString, QString> imageLinks; // dbName -> url (image/pdf/doc/...)
-    QHash<QString, QByteArray> images;  // dbName -> bytes (png/jpg/...)
-    QHash<QString, QByteArray> files;  // dbName -> bytes (pdf/doc/...)
+    QHash<QString, QString> LinkOpt; // dbName -> url
+    QHash<QString, QString> NameOpt;  // dbName -> bytes (png/jpg/...)
+    QHash<QString, QString> filesPathOpt;  // dbName -> bytes
 };
 
 
@@ -213,7 +213,9 @@ void TableInteract::createNewRowforCurrentTable()
         struct NewRowDraft {
             QString table;
             QVariantMap fields;                 // dbName -> QVariant (int/double/string/url/date/...)
+            QHash<QString, QString> imageLinks; // dbName -> url (image/pdf/doc/...)
             QHash<QString, QByteArray> images;  // dbName -> bytes (png/jpg/...)
+            QHash<QString, QByteArray> files;  // dbName -> bytes (pdf/doc/...)
         };
 
         struct ColumnDescriptor
@@ -230,7 +232,7 @@ void TableInteract::createNewRowforCurrentTable()
         case TableColumnType::Double:         put(0.0); break;
         case TableColumnType::String:         put(QString()); break;
         case TableColumnType::Date:           put(QDateTime::currentDateTime()); break;
-        case TableColumnType::Image:          put(QString()); break;         // метаданные/имя файла (опционально)
+        case TableColumnType::Image:          put(QByteArray()); break;         // метаданные/имя файла (опционально)
         case TableColumnType::ImageWithLink:  put(QString()); break;
         case TableColumnType::File:           put(QString()); break;
         case TableColumnType::FileWithLink:   put(QString()); break;
@@ -247,10 +249,18 @@ void TableInteract::createNewRowforCurrentTable()
     while (0 <= currentColumn && currentColumn < columnsCount) {
         const auto& col = columns[currentColumn];
 
+        EditResult initial;
+        const QVariant initialValue = row.fields.value(col.dbName);
+        if (initialValue.isValid()) {
+            initial.value = initialValue;
+        }
+        initial.Name = row.NameOpt.value(col.dbName);
+        initial.Link = row.LinkOpt.value(col.dbName);
+
         EditResult tempResult = ValueDialogFactory::edit(
             tableView,
             col.type,
-            row.fields.value(col.dbName),   // initial
+            initial,
             currentColumn,
             /*isLast=*/(currentColumn == columnsCount - 1)
         );
@@ -266,6 +276,10 @@ void TableInteract::createNewRowforCurrentTable()
         case EditNav::Next:
             if (tempResult.value && tempResult.value->isValid()) {
                 row.fields[col.dbName] = *tempResult.value;
+                if (col.type == TableColumnType::ImageWithLink) {
+                    row.NameOpt[col.dbName] = tempResult.Name;
+                    row.LinkOpt[col.dbName] = tempResult.Link;
+                }
                 currentColumn++; // перейти к следующей колонке
             } else {
                 // остаться на этой же колонке (пользователь нажал "Далее", но невалидно)

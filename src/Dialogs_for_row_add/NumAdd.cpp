@@ -99,29 +99,30 @@ void NumAddDialog::onNextClicked()
     done(ResultNext);
 }
 
-EditResult NumAddDialog::edit(QWidget* parent, const QVariant& initial, bool canGoBack, bool isLast)
+EditResult NumAddDialog::edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast)
 {
     return edit(parent, NumberMode::Integer, initial, canGoBack, isLast);
 }
 
-EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QVariant& initial, bool canGoBack, bool isLast)
+EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const EditResult& initial, bool canGoBack, bool isLast)
 {
     NumAddDialog dlg(parent);
     dlg.configureForMode(mode);
 
     // Установка начального значения, если валидно
-    if (initial.isValid()) {
+    if (initial.value && initial.value->isValid()) {
+        const QVariant& init = *initial.value;
         if (mode == NumberMode::Integer) {
             bool ok = false;
-            const qint64 val = initial.toLongLong(&ok);
+            const qint64 val = init.toLongLong(&ok);
             if (ok) dlg.setValue(val);
         } else {
             bool ok = false;
             double val = 0.0;
-            if (initial.typeId() == QMetaType::QString) {
-                val = QLocale::system().toDouble(initial.toString().trimmed(), &ok);
+            if (init.typeId() == QMetaType::QString) {
+                val = QLocale::system().toDouble(init.toString().trimmed(), &ok);
             } else {
-                val = initial.toDouble(&ok);
+                val = init.toDouble(&ok);
             }
             if (ok) dlg.setValueDouble(val);
         }

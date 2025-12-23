@@ -44,23 +44,24 @@ void DateAddDialog::onNextClicked()
     done(ResultNext);
 }
 
-EditResult DateAddDialog::edit(QWidget* parent, const QVariant& initial, bool canGoBack, bool isLast)
+EditResult DateAddDialog::edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast)
 {
     DateAddDialog dlg(parent);
 
     // Установка начального значения, если валидно
-    if (initial.isValid()) {
+    if (initial.value && initial.value->isValid()) {
+        const QVariant& init = *initial.value;
         QDateTime dt;
 
         // Попытка конвертации из разных типов
-        if (initial.typeId() == QMetaType::QDateTime) {
-            dt = initial.toDateTime();
-        } else if (initial.typeId() == QMetaType::QDate) {
+        if (init.typeId() == QMetaType::QDateTime) {
+            dt = init.toDateTime();
+        } else if (init.typeId() == QMetaType::QDate) {
             // Конвертируем QDate в QDateTime с временем 00:00
-            dt = QDateTime(initial.toDate(), QTime(0, 0, 0));
-        } else if (initial.typeId() == QMetaType::QString) {
+            dt = QDateTime(init.toDate(), QTime(0, 0, 0));
+        } else if (init.typeId() == QMetaType::QString) {
             // Пытаемся распарсить строку как ISO дату/время
-            QString str = initial.toString();
+            QString str = init.toString();
             dt = QDateTime::fromString(str, Qt::ISODate);
             if (!dt.isValid()) {
                 // Пробуем только дату
