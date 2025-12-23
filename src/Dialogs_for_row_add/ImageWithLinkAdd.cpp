@@ -7,8 +7,8 @@
 #include <qpushbutton.h>
 #include <qvariant.h>
 
-ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent)
-    : QDialog(parent)
+ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent, ImageMode mode)
+    : QDialog(parent), m_mode(mode)
 {
     setupUi(this);
 
@@ -17,6 +17,13 @@ ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent)
     smallDispaly->setText(QString());
     ShowErorr->setText(QString());
     ShowErorr->setStyleSheet("color: red;");
+
+    // Скрываем поля ссылки для режима Image
+    if (m_mode == ImageMode::Image) {
+        lineEdit_3->setVisible(false);
+        LinkAdd->setVisible(false);
+        lineEdit_3->clear();
+    }
 
     connect(ShowImage, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onShowFullImage);
     connect(BackBTN, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onBackClicked);
@@ -64,7 +71,7 @@ void ImageWithLinkAddDialog::onImageAddClicked()
 
 void ImageWithLinkAddDialog::onShowFullImage()
 {
-
+    ImgView::showModal(this, m_image);
 }
 
 void ImageWithLinkAddDialog::setError(const QString& message)
@@ -135,15 +142,16 @@ void ImageWithLinkAddDialog::updatePreview()
 }
 
 
-EditResult ImageWithLinkAddDialog::edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast)
+EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const EditResult& initial, bool canGoBack, bool isLast)
 {
-    ImageWithLinkAddDialog dlg(parent);
+    ImageWithLinkAddDialog dlg(parent, mode);
 
     // восстановление состояния при возврате назад
     if (!initial.Name.isEmpty()) {
         dlg.lineEdit_2->setText(initial.Name);
     }
-    if (!initial.Link.isEmpty()) {
+    // Восстанавливаем ссылку только в режиме ImageWithLink
+    if (mode == ImageMode::ImageWithLink && !initial.Link.isEmpty()) {
         dlg.lineEdit_3->setText(initial.Link);
     }
 
@@ -169,7 +177,12 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, const EditResult& initi
         editResult.nav = EditNav::Next;
         editResult.value = QVariant::fromValue(dlg.m_image);
         editResult.Name = dlg.lineEdit_2->text();
-        editResult.Link = dlg.lineEdit_3->text();
+        // Возвращаем ссылку только в режиме ImageWithLink
+        if (mode == ImageMode::ImageWithLink) {
+            editResult.Link = dlg.lineEdit_3->text();
+        } else {
+            editResult.Link = QString();
+        }
     } else {
         editResult.nav = EditNav::Cancel;
     }

@@ -6,7 +6,7 @@
 
 #include "Dialogs_for_row_add/ui_ImageWithLink.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h" // EditResult
-
+#include "ImageView/ImgView.h"
 // Максимальный допустимый размер файла изображения (10MB)
 #define IMAGE_MAX_BYTES (10 * 1024 * 1024)
 
@@ -14,9 +14,11 @@ class ImageWithLinkAddDialog : public QDialog, private Ui::Dialog
 {
     Q_OBJECT
 public:
-    explicit ImageWithLinkAddDialog(QWidget* parent = nullptr);
+    enum class ImageMode { Image, ImageWithLink };
 
-    static EditResult edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast);
+    explicit ImageWithLinkAddDialog(QWidget* parent = nullptr, ImageMode mode = ImageMode::Image);
+
+    static EditResult edit(QWidget* parent, ImageMode mode, const EditResult& initial, bool canGoBack, bool isLast);
 
 private slots:
     void onBackClicked();
@@ -36,6 +38,7 @@ private:
     QImage m_image;
     bool m_hasValidImage = false;
     QString m_imagePath;
+    ImageMode m_mode;
 
     static constexpr int ResultPrev = 4001;
     static constexpr int ResultNext = 4002;

@@ -17,6 +17,7 @@ class NumAddDialog : public QDialog, private Ui::NumAdd
 public:
     enum class NumberMode { Integer, Double };
 
+
     explicit NumAddDialog(QWidget* parent = nullptr);
 
     void setValue(qint64 v);

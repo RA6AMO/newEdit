@@ -233,7 +233,7 @@ void TableInteract::createNewRowforCurrentTable()
         case TableColumnType::String:         put(QString()); break;
         case TableColumnType::Date:           put(QDateTime::currentDateTime()); break;
         case TableColumnType::Image:          put(QByteArray()); break;         // метаданные/имя файла (опционально)
-        case TableColumnType::ImageWithLink:  put(QString()); break;
+        case TableColumnType::ImageWithLink:  put(QByteArray()); break;
         case TableColumnType::File:           put(QString()); break;
         case TableColumnType::FileWithLink:   put(QString()); break;
         case TableColumnType::Folder:         put(QString()); break;

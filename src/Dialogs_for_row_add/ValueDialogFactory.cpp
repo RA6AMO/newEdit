@@ -29,10 +29,10 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return DateAddDialog::edit(parent, initial, canGoBack, isLast);
 
     case TableColumnType::Image:
-        return TextAddDialog::edit(parent, initial, canGoBack, isLast);
+        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::Image, initial, canGoBack, isLast);
 
     case TableColumnType::ImageWithLink:
-        return ImageWithLinkAddDialog::edit(parent, initial, canGoBack, isLast);
+        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::ImageWithLink, initial, canGoBack, isLast);
 
     case TableColumnType::File:
     case TableColumnType::FileWithLink:
