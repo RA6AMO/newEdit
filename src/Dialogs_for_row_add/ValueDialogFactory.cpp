@@ -39,12 +39,19 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
     case TableColumnType::Folder:
     case TableColumnType::Link:
     case TableColumnType::ButtonDelegate:
-        EditResult DelegateResult;
-        DelegateResult.value = "BTNdelegate";
-        return DelegateResult;
-    case TableColumnType::CustomDelegate:
-        EditResult CustomDelegateResult;
-        CustomDelegateResult.value = "CustomDelegate";
-        return CustomDelegateResult;
+    {
+        EditResult r;
+        r.nav = EditNav::Next;
+        r.value = QVariant(QStringLiteral("BTNdelegate"));
+        return r;
     }
+    case TableColumnType::CustomDelegate:
+    {
+        EditResult r;
+        r.nav = EditNav::Next;
+        r.value = QVariant(QStringLiteral("CustomDelegate"));
+        return r;
+    }
+    }
+    return EditResult();
 }

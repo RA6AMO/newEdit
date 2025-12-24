@@ -1,13 +1,14 @@
 #pragma once
 #include <QVariant>
 #include <optional>
-#include "HeaderTable.h"      // TableColumnType
+#include "Table/TableColumnType.h"      // TableColumnType
 
 enum class EditNav { Prev, Cancel, Next };
 
 struct EditResult {
     EditNav nav = EditNav::Cancel;
     std::optional<QVariant> value; // имеет смысл в основном для Next
+    std::optional<QVariant> additionalValue; // имеет смысл в основном для Next
     QString Name;
     QString Link;
 

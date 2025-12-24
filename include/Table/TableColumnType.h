@@ -12,4 +12,6 @@ enum class TableColumnType
     FileWithLink,
     Folder,
     Link,
-}
+    ButtonDelegate,
+    CustomDelegate,
+};

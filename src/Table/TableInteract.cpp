@@ -201,7 +201,7 @@ void TableInteract::createNewRowforCurrentTable()
 
         auto put = [&](QVariant v) {
             row.fields.insert(c.dbName, c.defaultValue.isValid() ? c.defaultValue : v);
-            row.type.insert
+            row.Types.insert(c.dbName, c.type);
         };
 
         /*
@@ -243,7 +243,10 @@ void TableInteract::createNewRowforCurrentTable()
 
     while (0 <= currentColumn && currentColumn < columnsCount) {
         const auto& col = columns[currentColumn];
-
+        if(col.type == TableColumnType::ButtonDelegate || col.type == TableColumnType::CustomDelegate || col.dbName == "id") {
+            currentColumn++;
+            continue;
+        }
         EditResult initial;
         const QVariant initialValue = row.fields.value(col.dbName);
         if (initialValue.isValid()) {
@@ -271,6 +274,9 @@ void TableInteract::createNewRowforCurrentTable()
         case EditNav::Next:
             if (tempResult.value && tempResult.value->isValid()) {
                 row.fields[col.dbName] = *tempResult.value;
+                if(col.type == TableColumnType::Image || col.type == TableColumnType::ImageWithLink) {
+                    row.additionalFields[col.dbName] = *tempResult.additionalValue;
+                }
                 if (col.type == TableColumnType::ImageWithLink) {
                     row.NameOpt[col.dbName] = tempResult.Name;
                     row.LinkOpt[col.dbName] = tempResult.Link;

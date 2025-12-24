@@ -7,6 +7,29 @@
 #include <qpushbutton.h>
 #include <qvariant.h>
 
+namespace {
+// Максимальная сторона (px) демонстрационного изображения, которое кладём в EditResult::additionalValue.
+// Если исходное изображение уже <= этого размера по max(w,h), то кладём его без уменьшения.
+static constexpr int DEMO_IMAGE_MAX_SIDE = 256;
+
+static QImage makeDemoImage(const QImage& src)
+{
+    if (src.isNull()) {
+        return QImage();
+    }
+
+    const int maxSide = qMax(src.width(), src.height());
+    if (maxSide <= DEMO_IMAGE_MAX_SIDE) {
+        return src;
+    }
+
+    return src.scaled(DEMO_IMAGE_MAX_SIDE,
+                      DEMO_IMAGE_MAX_SIDE,
+                      Qt::KeepAspectRatio,
+                      Qt::SmoothTransformation);
+}
+} // namespace
+
 ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent, ImageMode mode)
     : QDialog(parent), m_mode(mode)
 {
@@ -176,6 +199,7 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const E
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
         editResult.value = QVariant::fromValue(dlg.m_image);
+        editResult.additionalValue = QVariant::fromValue(makeDemoImage(dlg.m_image));
         editResult.Name = dlg.lineEdit_2->text();
         // Возвращаем ссылку только в режиме ImageWithLink
         if (mode == ImageMode::ImageWithLink) {

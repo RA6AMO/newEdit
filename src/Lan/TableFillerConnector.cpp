@@ -148,7 +148,12 @@ void TableFillerConnector::ReplyAboutTable()
         }
         const QJsonObject colO = colV.toObject();
         const QString dbName = colO.value(QStringLiteral("name")).toString();
+        /*
         if(dbName == QStringLiteral("id")) {
+            continue;
+        }
+        */
+        if(dbName == QStringLiteral("image_link_small") || dbName == QStringLiteral("image_small")) {
             continue;
         }
         const QString dbType = colO.value(QStringLiteral("type")).toString(); // Postgres data_type
