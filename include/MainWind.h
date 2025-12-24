@@ -17,7 +17,7 @@ public:
 
     apiConnection* getApiConnection() const;
 
-
+    void inicialiseTable();
 
 private:
 

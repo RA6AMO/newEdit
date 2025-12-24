@@ -1,13 +1,7 @@
 #include "TableInteract.h"
 
 
-struct NewRowDraft {
-    QString table;
-    QVariantMap fields;                 // dbName -> QVariant (int/double/string/url/date/...)
-    QHash<QString, QString> LinkOpt; // dbName -> url
-    QHash<QString, QString> NameOpt;  // dbName -> bytes (png/jpg/...)
-    QHash<QString, QString> filesPathOpt;  // dbName -> bytes
-};
+
 
 
 TableInteract::TableInteract(MainTable *tableView,QObject *parent)
@@ -207,15 +201,16 @@ void TableInteract::createNewRowforCurrentTable()
 
         auto put = [&](QVariant v) {
             row.fields.insert(c.dbName, c.defaultValue.isValid() ? c.defaultValue : v);
+            row.type.insert
         };
 
         /*
         struct NewRowDraft {
             QString table;
             QVariantMap fields;                 // dbName -> QVariant (int/double/string/url/date/...)
-            QHash<QString, QString> imageLinks; // dbName -> url (image/pdf/doc/...)
-            QHash<QString, QByteArray> images;  // dbName -> bytes (png/jpg/...)
-            QHash<QString, QByteArray> files;  // dbName -> bytes (pdf/doc/...)
+            QHash<QString, QString> LinkOpt; // dbName -> url
+            QHash<QString, QString> NameOpt;  // dbName -> bytes (png/jpg/...)
+            QHash<QString, QString> filesPathOpt;  // dbName -> bytes
         };
 
         struct ColumnDescriptor

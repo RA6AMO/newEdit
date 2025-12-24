@@ -14,6 +14,7 @@ int main( int argc, char *argv[]) {
     b = a - b;
     a = a-b;
 */
+
     QApplication app(argc, argv);
 
 
@@ -31,6 +32,7 @@ int main( int argc, char *argv[]) {
     QObject::connect(apiConnectionPTR, &apiConnection::loginSuccess, [&mainWindow, &logWindow](){
         mainWindow.show();
         logWindow.close();
+        mainWindow.inicialiseTable();
     });
 
     logWindow.setWindowTitle("Logging Window");

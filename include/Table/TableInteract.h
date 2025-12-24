@@ -22,6 +22,7 @@
 #include "Lan/TableFillerConnector.h"
 #include "DelegatsTable.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Lan/RowFillerConnector.h"
 
 /*
 QVector<QString> tableNames = {

@@ -14,22 +14,8 @@
 #include <QVBoxLayout>
 #include <QMessageBox>
 #include <QPushButton>
+#include "Table/TableColumnType.h"
 
-enum class TableColumnType
-{
-    Integer,
-    String,
-    Double,
-    Date,
-    Image,
-    ImageWithLink,
-    File,
-    FileWithLink,
-    Folder,
-    Link,
-    ButtonDelegate,
-    CustomDelegate
-};
 
 class CustomHeaderView : public QHeaderView
 {

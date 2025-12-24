@@ -18,6 +18,11 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
 
 }
 
+void MainWindow::inicialiseTable()
+{
+    tableInteract->tableInitializer(1);
+}
+
 MainWindow::~MainWindow()
 {
 

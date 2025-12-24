@@ -39,14 +39,12 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
     case TableColumnType::Folder:
     case TableColumnType::Link:
     case TableColumnType::ButtonDelegate:
+        EditResult DelegateResult;
+        DelegateResult.value = "BTNdelegate";
+        return DelegateResult;
     case TableColumnType::CustomDelegate:
-        return TextAddDialog::edit(parent, initial, canGoBack, isLast);
-
-    default:
-        {
-            EditResult result;
-            result.nav = EditNav::Cancel;
-            return result;
-        }
+        EditResult CustomDelegateResult;
+        CustomDelegateResult.value = "CustomDelegate";
+        return CustomDelegateResult;
     }
 }
