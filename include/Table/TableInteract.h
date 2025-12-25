@@ -22,7 +22,7 @@
 #include "Lan/TableFillerConnector.h"
 #include "DelegatsTable.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
-#include "Lan/RowFillerConnector.h"
+//include "Lan/RowFillerConnector.h"
 
 /*
 QVector<QString> tableNames = {
@@ -61,7 +61,7 @@ private:
     TableDataModel *tableModel;
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
-    RowFillerConnector *rowFillerConnector;
+    //RowFillerConnector *rowFillerConnector;
     std::shared_mutex mut_for_current_table;
 
     void setupConnections();
