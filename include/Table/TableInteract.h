@@ -61,6 +61,7 @@ private:
     TableDataModel *tableModel;
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
+    RowFillerConnector *rowFillerConnector;
     std::shared_mutex mut_for_current_table;
 
     void setupConnections();

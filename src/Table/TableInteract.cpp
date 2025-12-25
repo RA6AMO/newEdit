@@ -12,6 +12,7 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     tableModel = new TableDataModel(this);
 
     tableFillerConnector = new TableFillerConnector(this);
+    rowFillerConnector = new RowFillerConnector(this);
 
     tableView->setModel(tableModel);
 
@@ -290,7 +291,7 @@ void TableInteract::createNewRowforCurrentTable()
         }
     }
 
-
+    rowFillerConnector->sendNewRow(row);
 
 
 }
