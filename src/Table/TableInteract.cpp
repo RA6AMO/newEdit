@@ -291,7 +291,7 @@ void TableInteract::createNewRowforCurrentTable()
         }
     }
 
-    rowFillerConnector->sendNewRow(row);
+   // rowFillerConnector->sendNewRow(row);
 
 
 }

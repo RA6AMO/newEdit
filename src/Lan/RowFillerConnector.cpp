@@ -127,19 +127,14 @@ RowFillerConnector::RowFillerConnector(QString serverBaseUrl, QObject *parent)
 
 RowFillerConnector::~RowFillerConnector() = default;
 
-void RowFillerConnector::setCreateEndpointPath(QString path)
+void RowFillerConnector::setAddEndpointPath(QString path)
 {
     if (path.isEmpty()) return;
     if (!path.startsWith('/')) path.prepend('/');
     m_createPath = std::move(path);
 }
 
-void RowFillerConnector::setUploadEndpointPath(QString path)
-{
-    if (path.isEmpty()) return;
-    if (!path.startsWith('/')) path.prepend('/');
-    m_uploadPath = std::move(path);
-}
+
 
 void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
 {
@@ -147,7 +142,7 @@ void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
         m_networkManager = new QNetworkAccessManager(this);
     }
     if (m_token.isEmpty()) {
-        emit rowSendError(QStringLiteral("auth: token is empty"));
+        emit rowAddError(QStringLiteral("auth: token is empty"));
         return;
     }
 
@@ -155,11 +150,12 @@ void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
     try {
         plan = buildPlanOrThrow(draft);
     } catch (const std::exception &e) {
-        emit rowSendError(QStringLiteral("validation: %1").arg(QString::fromUtf8(e.what())));
+        emit rowAddError
+        (QStringLiteral("validation: %1").arg(QString::fromUtf8(e.what())));
         return;
     }
 
-    postCreate(plan);
+    postWholeRow(plan);
 }
 
 RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRowDraft &draft)
@@ -359,185 +355,63 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
     return plan;
 }
 
-QNetworkReply* RowFillerConnector::postCreate(const RowSendPlan &plan)
+QNetworkReply* RowFillerConnector::postWholeRow(const RowSendPlan &plan)
 {
+    // Один запрос: multipart/form-data
+    // - payload: JSON (table/fields/types/meta)
+    // - files: attachments (каждый part с X-DbName/X-Role)
+
     QNetworkRequest request(QUrl(m_serverBaseUrl + m_createPath));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("token", m_token.toUtf8());
 
-    QJsonObject root;
-    root.insert(QStringLiteral("table"), plan.table);
-    root.insert(QStringLiteral("fields"), plan.simpleFields);
-    root.insert(QStringLiteral("types"), plan.types);
-    if (!plan.meta.isEmpty()) {
-        root.insert(QStringLiteral("meta"), plan.meta);
-    }
-
-    const QByteArray body = QJsonDocument(root).toJson(QJsonDocument::Compact);
-    QNetworkReply *reply = m_networkManager->post(request, body);
-
-    auto planPtr = QSharedPointer<RowSendPlan>::create(plan);
-    m_createPlans.insert(reply, planPtr);
-
-    connect(reply, &QNetworkReply::finished, this, &RowFillerConnector::onCreateFinished);
-    return reply;
-}
-
-QNetworkReply* RowFillerConnector::postUpload(quint64 rowId, const RowSendPlan &plan)
-{
-    QNetworkRequest request(QUrl(m_serverBaseUrl + m_uploadPath));
-    request.setRawHeader("token", m_token.toUtf8());
-
-    // multipart/form-data:
-    // - rowId
-    // - для каждого вложения i: field_i, role_i, file_i
     auto *multi = new QHttpMultiPart(QHttpMultiPart::FormDataType);
 
-    {
-        QHttpPart p;
-        p.setHeader(QNetworkRequest::ContentDispositionHeader, QVariant("form-data; name=\"rowId\""));
-        p.setBody(QByteArray::number(rowId));
-        multi->append(p);
-    }
+    // 1) JSON payload
+    QJsonObject payload;
+    payload.insert(QStringLiteral("table"), plan.table);
+    payload.insert(QStringLiteral("fields"), plan.simpleFields);
+    payload.insert(QStringLiteral("types"), plan.types);
+    payload.insert(QStringLiteral("meta"), plan.meta);
 
-    for (int i = 0; i < plan.attachments.size(); ++i) {
-        const Attachment &a = plan.attachments[i];
+    QHttpPart payloadPart;
+    payloadPart.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
+    payloadPart.setHeader(QNetworkRequest::ContentDispositionHeader,
+                          QStringLiteral("form-data; name=\"payload\""));
+    payloadPart.setBody(QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    multi->append(payloadPart);
 
-        {
-            QHttpPart p;
-            p.setHeader(QNetworkRequest::ContentDispositionHeader,
-                        QVariant(QStringLiteral("form-data; name=\"field_%1\"").arg(i)));
-            p.setBody(a.dbName.toUtf8());
-            multi->append(p);
+    // 2) Attachments
+    for (const auto &a : plan.attachments) {
+        QHttpPart filePart;
+        if (!a.mimeType.isEmpty()) {
+            filePart.setHeader(QNetworkRequest::ContentTypeHeader, a.mimeType);
         }
-        {
-            QHttpPart p;
-            p.setHeader(QNetworkRequest::ContentDispositionHeader,
-                        QVariant(QStringLiteral("form-data; name=\"role_%1\"").arg(i)));
-            p.setBody(a.role.toUtf8());
-            multi->append(p);
-        }
-        {
-            QHttpPart p;
-            p.setHeader(QNetworkRequest::ContentTypeHeader, QVariant(a.mimeType));
-            p.setHeader(QNetworkRequest::ContentDispositionHeader,
-                        QVariant(QStringLiteral("form-data; name=\"file_%1\"; filename=\"%2\"")
-                                    .arg(i)
-                                    .arg(a.filename)));
-            p.setBody(a.data);
-            multi->append(p);
-        }
+        const QString filename = a.filename.isEmpty()
+                                     ? QStringLiteral("blob.bin")
+                                     : a.filename;
+        filePart.setHeader(QNetworkRequest::ContentDispositionHeader,
+                           QStringLiteral("form-data; name=\"file\"; filename=\"%1\"").arg(filename));
+        filePart.setRawHeader("X-DbName", a.dbName.toUtf8());
+        filePart.setRawHeader("X-Role", a.role.toUtf8());
+        filePart.setBody(a.data);
+        multi->append(filePart);
     }
 
     QNetworkReply *reply = m_networkManager->post(request, multi);
-    reply->setProperty("rowId", QVariant::fromValue<qulonglong>(rowId));
-    multi->setParent(reply); // удалится вместе с reply
 
-    auto planPtr = QSharedPointer<RowSendPlan>::create(plan);
-    m_uploadPlans.insert(reply, planPtr);
+    // Важно: multipart должен жить до завершения запроса.
+    multi->setParent(reply);
 
-    connect(reply, &QNetworkReply::finished, this, &RowFillerConnector::onUploadFinished);
+    connect(reply, &QNetworkReply::finished, this, &RowFillerConnector::onAddFinished);
     return reply;
 }
 
-void RowFillerConnector::onCreateFinished()
+void RowFillerConnector::onAddFinished()
 {
+    // Пока без обработки ответа: только освобождаем reply.
     QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
     if (!reply) {
-        emit rowSendError(QStringLiteral("internal: sender is not QNetworkReply"));
         return;
     }
-
-    const auto planPtr = m_createPlans.take(reply);
-    auto cleanup = [&]() { reply->deleteLater(); };
-
-    if (reply->error() != QNetworkReply::NoError) {
-        emit rowSendError(QStringLiteral("network(create): %1").arg(reply->errorString()));
-        cleanup();
-        return;
-    }
-
-    const QByteArray payload = reply->readAll();
-    QJsonParseError parseErr;
-    const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseErr);
-    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
-        emit rowSendError(QStringLiteral("json(create): parse error (%1) at %2")
-                              .arg(parseErr.errorString())
-                              .arg(parseErr.offset));
-        cleanup();
-        return;
-    }
-
-    const QJsonObject root = doc.object();
-    const bool ok = root.value(QStringLiteral("ok")).toBool(false);
-    if (!ok) {
-        emit rowSendError(QStringLiteral("server(create): ok=false"));
-        cleanup();
-        return;
-    }
-
-    const QJsonObject data = root.value(QStringLiteral("data")).toObject();
-    const quint64 rowId = static_cast<quint64>(data.value(QStringLiteral("rowId")).toVariant().toULongLong());
-    if (rowId == 0) {
-        emit rowSendError(QStringLiteral("server(create): missing/invalid rowId"));
-        cleanup();
-        return;
-    }
-
-    emit rowCreated(rowId);
-
-    if (!planPtr || planPtr->attachments.isEmpty()) {
-        emit rowSent(rowId);
-        cleanup();
-        return;
-    }
-
-    // Запускаем upload.
-    postUpload(rowId, *planPtr);
-    cleanup();
-}
-
-void RowFillerConnector::onUploadFinished()
-{
-    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
-    if (!reply) {
-        emit rowSendError(QStringLiteral("internal: sender is not QNetworkReply"));
-        return;
-    }
-
-    m_uploadPlans.take(reply);
-    auto cleanup = [&]() { reply->deleteLater(); };
-
-    const quint64 rowId = reply->property("rowId").toULongLong();
-
-    if (reply->error() != QNetworkReply::NoError) {
-        emit rowSendError(QStringLiteral("network(upload,rowId=%1): %2").arg(rowId).arg(reply->errorString()));
-        cleanup();
-        return;
-    }
-
-    // Сервер может отвечать JSON'ом, а может пустым телом при 200.
-    const QByteArray payload = reply->readAll();
-    if (!payload.trimmed().isEmpty()) {
-        QJsonParseError parseErr;
-        const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseErr);
-        if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
-            emit rowSendError(QStringLiteral("json(upload,rowId=%1): parse error (%2) at %3")
-                                  .arg(rowId)
-                                  .arg(parseErr.errorString())
-                                  .arg(parseErr.offset));
-            cleanup();
-            return;
-        }
-        const QJsonObject root = doc.object();
-        const bool ok = root.value(QStringLiteral("ok")).toBool(true);
-        if (!ok) {
-            emit rowSendError(QStringLiteral("server(upload,rowId=%1): ok=false").arg(rowId));
-            cleanup();
-            return;
-        }
-    }
-
-    emit rowSent(rowId);
-    cleanup();
+    reply->deleteLater();
 }

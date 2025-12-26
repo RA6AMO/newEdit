@@ -38,8 +38,7 @@ public:
     // По умолчанию:
     // - create: "/row/create"
     // - upload: "/row/upload"
-    void setCreateEndpointPath(QString path);
-    void setUploadEndpointPath(QString path);
+    void setAddEndpointPath(QString path);
 
 public slots:
     // Главный метод: провалидирует NewRowDraft, затем отправит 2 запросами:
@@ -48,12 +47,11 @@ public slots:
     void sendNewRow(const NewRowDraft &draft);
 
 signals:
-    // Успешно создана строка (после endpoint1). Даже если upload потом упадёт, этот сигнал уже будет.
-    void rowCreated(quint64 rowId);
-    // Полный успех: create + upload (если вложений нет, это эквивалентно rowCreated).
-    void rowSent(quint64 rowId);
-    // Ошибка на любом этапе (валидация/сеть/json/server).
-    void rowSendError(const QString &message);
+
+    void rowAddError(QString message);
+    // Полный успех
+    void rowAdd(quint64 rowId);
+
 
 public:
     struct ValidationIssue {
@@ -62,8 +60,7 @@ public:
     };
 
 private slots:
-    void onCreateFinished();
-    void onUploadFinished();
+    void onAddFinished();
 
 private:
     struct Attachment {
@@ -77,29 +74,26 @@ private:
     struct RowSendPlan {
         QString table;
         QHash<QString, FieldPayloadKind> kindByDbName; // требуемый пользователем “параметр” разделения по полям
-        // то, что уходит в create-endpoint:
         QJsonObject simpleFields;
         QJsonObject types;
         QJsonObject meta;
-        // то, что уходит в upload-endpoint:
+
         QVector<Attachment> attachments;
     };
 
 private:
     RowSendPlan buildPlanOrThrow(const NewRowDraft &draft);
 
-    QNetworkReply* postCreate(const RowSendPlan &plan);
-    QNetworkReply* postUpload(quint64 rowId, const RowSendPlan &plan);
+    QNetworkReply* postWholeRow(const RowSendPlan &plan);
 
 private:
     QString m_serverBaseUrl;
     QString m_token;
-    QString m_createPath = QStringLiteral("/row/create");
-    QString m_uploadPath = QStringLiteral("/row/upload");
+    QString m_createPath = QStringLiteral("/row/addRow");
 
     QNetworkAccessManager *m_networkManager = nullptr;
 
     // Привязка планов к конкретным reply (чтобы поддерживать несколько параллельных отправок).
-    QHash<QNetworkReply*, QSharedPointer<RowSendPlan>> m_createPlans;
-    QHash<QNetworkReply*, QSharedPointer<RowSendPlan>> m_uploadPlans;
+    QHash<QNetworkReply*, QSharedPointer<RowSendPlan>> m_addRow;
+
 };
