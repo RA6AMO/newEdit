@@ -1,4 +1,5 @@
 #include "Dialogs_for_row_add/ImageWithLinkAdd.h"
+#include "Dialogs_for_row_add/DialogUiUtils.h"
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QImageReader>
@@ -165,9 +166,10 @@ void ImageWithLinkAddDialog::updatePreview()
 }
 
 
-EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const EditResult& initial, bool canGoBack, bool isLast)
+EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast)
 {
     ImageWithLinkAddDialog dlg(parent, mode);
+    DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // восстановление состояния при возврате назад
     if (!initial.Name.isEmpty()) {
@@ -187,9 +189,7 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const E
         }
     }
 
-    dlg.BackBTN->setEnabled(canGoBack);
-    dlg.BackBTN->setVisible(canGoBack);
-    dlg.NextBTN->setText(isLast ? QStringLiteral("Готово") : QStringLiteral("Добавить"));
+    DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
 
     const int result = dlg.exec();
 

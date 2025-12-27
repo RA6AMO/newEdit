@@ -226,6 +226,7 @@ void TableInteract::createNewRowforCurrentTable()
         switch (c.type) {
         case TableColumnType::Integer:        put(QVariant::fromValue<qint64>(0)); break;
         case TableColumnType::Double:         put(0.0); break;
+        case TableColumnType::Boolean:        put(false); break;
         case TableColumnType::String:         put(QString()); break;
         case TableColumnType::Date:           put(QDateTime::currentDateTime()); break;
         case TableColumnType::Image:          put(QByteArray()); break;         // метаданные/имя файла (опционально)
@@ -236,18 +237,23 @@ void TableInteract::createNewRowforCurrentTable()
         case TableColumnType::Link:           put(QString()); break;
         case TableColumnType::ButtonDelegate: put(QString("ButtonDelegate")); break;
         case TableColumnType::CustomDelegate: put(QString("CustomDelegate")); break;
+        default:                              put(QVariant()); break;
         }
     }
 
-    int columnsCount = columns.size();
-    int currentColumn = 0;
+    // Собираем только те колонки, которые реально редактируются.
+    // Это делает Prev/Next предсказуемыми и корректно вычисляет "последний шаг" (isLast).
+    QVector<int> editableColumnIdx;
+    editableColumnIdx.reserve(columns.size());
+    for (int i = 0; i < columns.size(); ++i) {
+        const auto &c = columns[i];
+        if (c.dbName == QStringLiteral("id")) continue;
+        if (c.type == TableColumnType::ButtonDelegate) continue;
+        if (c.type == TableColumnType::CustomDelegate) continue;
+        editableColumnIdx.push_back(i);
+    }
 
-    while (0 <= currentColumn && currentColumn < columnsCount) {
-        const auto& col = columns[currentColumn];
-        if(col.type == TableColumnType::ButtonDelegate || col.type == TableColumnType::CustomDelegate || col.dbName == "id") {
-            currentColumn++;
-            continue;
-        }
+    auto buildInitial = [&](const ColumnDescriptor& col) {
         EditResult initial;
         const QVariant initialValue = row.fields.value(col.dbName);
         if (initialValue.isValid()) {
@@ -255,13 +261,47 @@ void TableInteract::createNewRowforCurrentTable()
         }
         initial.Name = row.NameOpt.value(col.dbName);
         initial.Link = row.LinkOpt.value(col.dbName);
+        return initial;
+    };
 
-        EditResult tempResult = ValueDialogFactory::edit(
+    auto commitEdit = [&](const ColumnDescriptor& col, const EditResult& tempResult) -> bool {
+        if (!tempResult.value || !tempResult.value->isValid()) {
+            qWarning() << "Невалидное значение для" << col.dbName;
+            return false;
+        }
+
+        row.fields[col.dbName] = *tempResult.value;
+
+        if (col.type == TableColumnType::Image || col.type == TableColumnType::ImageWithLink) {
+            // additionalValue опционален: не разыменовываем, если его нет
+            if (tempResult.additionalValue && tempResult.additionalValue->isValid()) {
+                row.additionalFields[col.dbName] = *tempResult.additionalValue;
+            }
+        }
+
+        if (col.type == TableColumnType::ImageWithLink) {
+            row.NameOpt[col.dbName] = tempResult.Name;
+            row.LinkOpt[col.dbName] = tempResult.Link;
+        }
+        return true;
+    };
+
+    int step = 0;
+    while (0 <= step && step < editableColumnIdx.size()) {
+        const int colIdx = editableColumnIdx[step];
+        const auto& col = columns[colIdx];
+
+        const bool canGoBack = (step > 0);
+        const bool isLast = (step == editableColumnIdx.size() - 1);
+
+        const EditResult initial = buildInitial(col);
+        const EditResult tempResult = ValueDialogFactory::edit(
             tableView,
             col.type,
+            col.title,
             initial,
-            currentColumn,
-            /*isLast=*/(currentColumn == columnsCount - 1)
+            canGoBack,
+            isLast
         );
 
         switch (tempResult.nav) {
@@ -269,30 +309,18 @@ void TableInteract::createNewRowforCurrentTable()
             return; // отменить создание строки целиком
 
         case EditNav::Prev:
-            if (currentColumn > 0) currentColumn--;
+            step--;
             break;
 
         case EditNav::Next:
-            if (tempResult.value && tempResult.value->isValid()) {
-                row.fields[col.dbName] = *tempResult.value;
-                if(col.type == TableColumnType::Image || col.type == TableColumnType::ImageWithLink) {
-                    row.additionalFields[col.dbName] = *tempResult.additionalValue;
-                }
-                if (col.type == TableColumnType::ImageWithLink) {
-                    row.NameOpt[col.dbName] = tempResult.Name;
-                    row.LinkOpt[col.dbName] = tempResult.Link;
-                }
-                currentColumn++; // перейти к следующей колонке
-            } else {
-                // остаться на этой же колонке (пользователь нажал "Далее", но невалидно)
-                qWarning() << "Невалидное значение для" << col.dbName;
+            if (commitEdit(col, tempResult)) {
+                step++;
             }
             break;
         }
     }
 
-   // rowFillerConnector->sendNewRow(row);
-
+   rowFillerConnector->sendNewRow(row);
 
 }
 

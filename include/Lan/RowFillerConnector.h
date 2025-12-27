@@ -7,6 +7,7 @@
 #include <QSharedPointer>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QJsonArray>
 
 #include "Table/TableColumnType.h"
 

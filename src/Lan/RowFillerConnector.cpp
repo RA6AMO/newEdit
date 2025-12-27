@@ -15,6 +15,7 @@
 #include <QUrl>
 #include <QDateTime>
 #include <QDate>
+#include <QDebug>
 
 #include <stdexcept>
 
@@ -31,6 +32,7 @@ QString tableColumnTypeToString(TableColumnType t)
     case TableColumnType::Integer:        return QStringLiteral("Integer");
     case TableColumnType::String:         return QStringLiteral("String");
     case TableColumnType::Double:         return QStringLiteral("Double");
+    case TableColumnType::Boolean:        return QStringLiteral("Boolean");
     case TableColumnType::Date:           return QStringLiteral("Date");
     case TableColumnType::Image:          return QStringLiteral("Image");
     case TableColumnType::ImageWithLink:  return QStringLiteral("ImageWithLink");
@@ -231,6 +233,17 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
             plan.simpleFields.insert(dbName, QJsonValue(d));
             break;
         }
+        case TableColumnType::Boolean: {
+            plan.kindByDbName.insert(dbName, FieldPayloadKind::Simple);
+            if (!v.isValid() || v.isNull()) {
+                addNullSimple();
+                break;
+            }
+            // QVariant::toBool() допускает конвертацию из int/QString и т.п.
+            // Для наших нужд достаточно нормализовать в true/false и отправить как JSON boolean.
+            plan.simpleFields.insert(dbName, QJsonValue(v.toBool()));
+            break;
+        }
         case TableColumnType::String:
         case TableColumnType::Folder:
         case TableColumnType::Link:
@@ -358,20 +371,39 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
 QNetworkReply* RowFillerConnector::postWholeRow(const RowSendPlan &plan)
 {
     // Один запрос: multipart/form-data
-    // - payload: JSON (table/fields/types/meta)
-    // - files: attachments (каждый part с X-DbName/X-Role)
+    // - payload: JSON (table/fields/types/meta/attachments)
+    // - files: attachments с уникальными именами полей (file_0, file_1, ...)
 
     QNetworkRequest request(QUrl(m_serverBaseUrl + m_createPath));
     request.setRawHeader("token", m_token.toUtf8());
 
     auto *multi = new QHttpMultiPart(QHttpMultiPart::FormDataType);
 
-    // 1) JSON payload
+    // 1) JSON payload с массивом attachments
     QJsonObject payload;
     payload.insert(QStringLiteral("table"), plan.table);
     payload.insert(QStringLiteral("fields"), plan.simpleFields);
     payload.insert(QStringLiteral("types"), plan.types);
     payload.insert(QStringLiteral("meta"), plan.meta);
+
+    QJsonArray attachmentsArray;
+    for (int i = 0; i < plan.attachments.size(); ++i) {
+        const auto &a = plan.attachments[i];
+        const QString fileId = QStringLiteral("file_%1").arg(i);
+
+        QJsonObject attachmentObj;
+        attachmentObj.insert(QStringLiteral("id"), fileId);
+        attachmentObj.insert(QStringLiteral("dbName"), a.dbName);
+        attachmentObj.insert(QStringLiteral("role"), a.role);
+        if (!a.filename.isEmpty()) {
+            attachmentObj.insert(QStringLiteral("filename"), a.filename);
+        }
+        if (!a.mimeType.isEmpty()) {
+            attachmentObj.insert(QStringLiteral("mimeType"), a.mimeType);
+        }
+        attachmentsArray.append(attachmentObj);
+    }
+    payload.insert(QStringLiteral("attachments"), attachmentsArray);
 
     QHttpPart payloadPart;
     payloadPart.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
@@ -380,8 +412,11 @@ QNetworkReply* RowFillerConnector::postWholeRow(const RowSendPlan &plan)
     payloadPart.setBody(QJsonDocument(payload).toJson(QJsonDocument::Compact));
     multi->append(payloadPart);
 
-    // 2) Attachments
-    for (const auto &a : plan.attachments) {
+    // 2) Attachments с уникальными именами полей
+    for (int i = 0; i < plan.attachments.size(); ++i) {
+        const auto &a = plan.attachments[i];
+        const QString fileId = QStringLiteral("file_%1").arg(i);
+
         QHttpPart filePart;
         if (!a.mimeType.isEmpty()) {
             filePart.setHeader(QNetworkRequest::ContentTypeHeader, a.mimeType);
@@ -390,9 +425,7 @@ QNetworkReply* RowFillerConnector::postWholeRow(const RowSendPlan &plan)
                                      ? QStringLiteral("blob.bin")
                                      : a.filename;
         filePart.setHeader(QNetworkRequest::ContentDispositionHeader,
-                           QStringLiteral("form-data; name=\"file\"; filename=\"%1\"").arg(filename));
-        filePart.setRawHeader("X-DbName", a.dbName.toUtf8());
-        filePart.setRawHeader("X-Role", a.role.toUtf8());
+                           QStringLiteral("form-data; name=\"%1\"; filename=\"%2\"").arg(fileId, filename));
         filePart.setBody(a.data);
         multi->append(filePart);
     }
@@ -408,10 +441,97 @@ QNetworkReply* RowFillerConnector::postWholeRow(const RowSendPlan &plan)
 
 void RowFillerConnector::onAddFinished()
 {
-    // Пока без обработки ответа: только освобождаем reply.
     QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
     if (!reply) {
         return;
     }
+
+    // Автоматическое освобождение reply при выходе из метода
     reply->deleteLater();
+
+    // 1) Проверка сетевой ошибки
+    if (reply->error() != QNetworkReply::NoError) {
+        const QString networkError = reply->errorString();
+        qWarning() << "[RowFillerConnector] network:" << networkError;
+        return;
+    }
+
+    // 2) Проверка HTTP статус-кода
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (httpStatus < 200 || httpStatus >= 300) {
+        const QString reasonPhrase = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
+
+        // Пытаемся прочитать тело ответа для дополнительной информации об ошибке
+        const QByteArray body = reply->readAll();
+        QString serverMessage;
+
+        if (!body.isEmpty()) {
+            QJsonParseError parseError;
+            const QJsonDocument doc = QJsonDocument::fromJson(body, &parseError);
+            if (parseError.error == QJsonParseError::NoError && doc.isObject()) {
+                const QJsonObject obj = doc.object();
+                // Пробуем разные варианты поля с ошибкой
+                if (obj.contains(QStringLiteral("error"))) {
+                    serverMessage = obj.value(QStringLiteral("error")).toString();
+                } else if (obj.contains(QStringLiteral("message"))) {
+                    serverMessage = obj.value(QStringLiteral("message")).toString();
+                }
+            }
+            // Если JSON не распарсился, берём тело как текст (если не слишком длинное)
+            if (serverMessage.isEmpty() && body.size() < 512) {
+                serverMessage = QString::fromUtf8(body).trimmed();
+            }
+        }
+
+        if (serverMessage.isEmpty()) {
+            qWarning() << "[RowFillerConnector] http:" << httpStatus << reasonPhrase;
+        } else {
+            qWarning() << "[RowFillerConnector] http:" << httpStatus << reasonPhrase << "—" << serverMessage;
+        }
+        return;
+    }
+
+    // 3) Читаем тело ответа
+    const QByteArray responseBody = reply->readAll();
+    if (responseBody.isEmpty()) {
+        qWarning() << "[RowFillerConnector] response: пустой ответ от сервера";
+        return;
+    }
+
+    // 4) Парсим JSON
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(responseBody, &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        qWarning() << "[RowFillerConnector] json:" << parseError.errorString() << "(offset" << parseError.offset << ")";
+        return;
+    }
+
+    if (!doc.isObject()) {
+        qWarning() << "[RowFillerConnector] json: ожидался объект, получен"
+                   << (doc.isArray() ? "массив" : "другой тип");
+        return;
+    }
+
+    const QJsonObject root = doc.object();
+
+    // 5) Проверяем логическую ошибку от сервера (поле "error" или "success": false)
+    if (root.contains(QStringLiteral("error"))) {
+        const QString errMsg = root.value(QStringLiteral("error")).toString();
+        qWarning() << "[RowFillerConnector] server:" << (errMsg.isEmpty() ? "неизвестная ошибка" : errMsg);
+        return;
+    }
+
+    if (root.contains(QStringLiteral("success"))) {
+        const bool success = root.value(QStringLiteral("success")).toBool(false);
+        if (!success) {
+            QString errMsg = root.value(QStringLiteral("message")).toString();
+            if (errMsg.isEmpty()) {
+                errMsg = root.value(QStringLiteral("reason")).toString();
+            }
+            qWarning() << "[RowFillerConnector] server:" << (errMsg.isEmpty() ? "операция не выполнена" : errMsg);
+            return;
+        }
+    }
+
+    // TODO: обработка успешного ответа — извлечь rowId и emit rowAdd(rowId)
 }

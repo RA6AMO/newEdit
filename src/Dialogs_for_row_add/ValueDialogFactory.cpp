@@ -4,35 +4,38 @@
 #include "Dialogs_for_row_add/TextAdd.h" // TextAddDialog
 #include "Dialogs_for_row_add/DateAdd.h"  // DateAddDialog
 #include "Dialogs_for_row_add/ImageWithLinkAdd.h" // ImageWithLinkAddDialog
+#include "Dialogs_for_row_add/BoolAdd.h" // BoolAddDialog
 
 // + другие диалоги: image...
 
 EditResult ValueDialogFactory::edit(QWidget* parent,
                                     TableColumnType type,
+                                    const QString& fieldTitle,
                                     const EditResult& initial,
-                                    int numOfColumn,
+                                    bool canGoBack,
                                     bool isLast)
 {
-    const bool canGoBack = (numOfColumn > 0);
-
     switch (type) {
     case TableColumnType::Integer:
-        return NumAddDialog::edit(parent, NumAddDialog::NumberMode::Integer, initial, canGoBack, isLast);
+        return NumAddDialog::edit(parent, NumAddDialog::NumberMode::Integer, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Double:
-        return NumAddDialog::edit(parent, NumAddDialog::NumberMode::Double, initial, canGoBack, isLast);
+        return NumAddDialog::edit(parent, NumAddDialog::NumberMode::Double, fieldTitle, initial, canGoBack, isLast);
+
+    case TableColumnType::Boolean:
+        return BoolAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::String:
-        return TextAddDialog::edit(parent, initial, canGoBack, isLast);
+        return TextAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Date:
-        return DateAddDialog::edit(parent, initial, canGoBack, isLast);
+        return DateAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Image:
-        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::Image, initial, canGoBack, isLast);
+        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::Image, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::ImageWithLink:
-        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::ImageWithLink, initial, canGoBack, isLast);
+        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::ImageWithLink, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::File:
     case TableColumnType::FileWithLink:

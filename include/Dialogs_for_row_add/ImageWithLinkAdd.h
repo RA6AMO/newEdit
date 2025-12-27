@@ -18,7 +18,7 @@ public:
 
     explicit ImageWithLinkAddDialog(QWidget* parent = nullptr, ImageMode mode = ImageMode::Image);
 
-    static EditResult edit(QWidget* parent, ImageMode mode, const EditResult& initial, bool canGoBack, bool isLast);
+    static EditResult edit(QWidget* parent, ImageMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast);
 
 private slots:
     void onBackClicked();

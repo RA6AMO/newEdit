@@ -1,5 +1,6 @@
 // NumAdd.cpp
 #include "Dialogs_for_row_add/NumAdd.h"
+#include "Dialogs_for_row_add/DialogUiUtils.h"
 #include <QDoubleValidator>
 #include <QLocale>
 #include <QMetaType>
@@ -99,15 +100,16 @@ void NumAddDialog::onNextClicked()
     done(ResultNext);
 }
 
-EditResult NumAddDialog::edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast)
+EditResult NumAddDialog::edit(QWidget* parent, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast)
 {
-    return edit(parent, NumberMode::Integer, initial, canGoBack, isLast);
+    return edit(parent, NumberMode::Integer, fieldTitle, initial, canGoBack, isLast);
 }
 
-EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const EditResult& initial, bool canGoBack, bool isLast)
+EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast)
 {
     NumAddDialog dlg(parent);
     dlg.configureForMode(mode);
+    DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Установка начального значения, если валидно
     if (initial.value && initial.value->isValid()) {
@@ -128,16 +130,7 @@ EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const EditResult
         }
     }
 
-    // Управление кнопкой "Назад"
-    dlg.BackBTN->setEnabled(canGoBack);
-    dlg.BackBTN->setVisible(canGoBack);
-
-    // Изменение текста кнопки "Далее" на последнем шаге
-    if (isLast) {
-        dlg.NextBTN->setText("Готово");
-    } else {
-        dlg.NextBTN->setText("Добавить");
-    }
+    DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
 
     // Выполнение диалога
     const int result = dlg.exec();

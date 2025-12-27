@@ -1,5 +1,6 @@
 // TextAdd.cpp
 #include "Dialogs_for_row_add/TextAdd.h"
+#include "Dialogs_for_row_add/DialogUiUtils.h"
 
 TextAddDialog::TextAddDialog(QWidget* parent)
     : QDialog(parent)
@@ -37,21 +38,17 @@ void TextAddDialog::onNextClicked()
     done(ResultNext);
 }
 
-EditResult TextAddDialog::edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast)
+EditResult TextAddDialog::edit(QWidget* parent, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast)
 {
     TextAddDialog dlg(parent);
+    DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Начальное значение
     if (initial.value && initial.value->isValid()) {
         dlg.setText(initial.value->toString());
     }
 
-    // Управление кнопкой "Назад"
-    dlg.BackBTN->setEnabled(canGoBack);
-    dlg.BackBTN->setVisible(canGoBack);
-
-    // Изменение текста кнопки "Далее" на последнем шаге
-    dlg.NextBTN->setText(isLast ? "Готово" : "Добавить");
+    DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
 
     const int result = dlg.exec();
 

@@ -5,6 +5,7 @@ enum class TableColumnType
     Integer,
     String,
     Double,
+    Boolean,
     Date,
     Image,
     ImageWithLink,

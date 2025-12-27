@@ -18,7 +18,7 @@ public:
     void setDateTime(const QDateTime& dt);
     QDateTime dateTime() const;
 
-    static EditResult edit(QWidget* parent, const EditResult& initial, bool canGoBack, bool isLast);
+    static EditResult edit(QWidget* parent, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast);
 
 private slots:
     void onBackClicked();

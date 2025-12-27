@@ -1,6 +1,8 @@
 #include "TableFillerConnector.h"
 
 #include <QHash>
+#include <QMap>
+#include <QDebug>
 
 namespace {
 QString buildServerBaseUrl()
@@ -38,12 +40,32 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("qty_on_stock"), QStringLiteral("Кол-во на складе, шт") },
         { QStringLiteral("qty_in_use"), QStringLiteral("Кол-во в работе, шт") },
         { QStringLiteral("notes"), QStringLiteral("Примечания") },
-        { QStringLiteral("image_url"), QStringLiteral("Изображение (URL)") },
+        { QStringLiteral("image_exists"), QStringLiteral("Изображение") },
     };
 
     const auto it = ru.constFind(key);
     return (it == ru.cend()) ? dbName : *it;
 }
+/*
+QString toString(TableColumnType t)
+{
+    switch (t) {
+    case TableColumnType::Integer:        return QStringLiteral("Integer");
+    case TableColumnType::String:         return QStringLiteral("String");
+    case TableColumnType::Double:         return QStringLiteral("Double");
+    case TableColumnType::Date:           return QStringLiteral("Date");
+    case TableColumnType::Image:          return QStringLiteral("Image");
+    case TableColumnType::ImageWithLink:  return QStringLiteral("ImageWithLink");
+    case TableColumnType::File:           return QStringLiteral("File");
+    case TableColumnType::FileWithLink:   return QStringLiteral("FileWithLink");
+    case TableColumnType::Folder:         return QStringLiteral("Folder");
+    case TableColumnType::Link:           return QStringLiteral("Link");
+    case TableColumnType::ButtonDelegate: return QStringLiteral("ButtonDelegate");
+    case TableColumnType::CustomDelegate: return QStringLiteral("CustomDelegate");
+    }
+    return QStringLiteral("Unknown");
+}
+*/
 } // namespace
 
 TableFillerConnector::TableFillerConnector(QObject *parent)
@@ -187,6 +209,8 @@ void TableFillerConnector::ReplyAboutTable()
                 d.type = TableColumnType::Double;
             } else if (t == QStringLiteral("date") || t.startsWith(QStringLiteral("timestamp")) || t.startsWith(QStringLiteral("time"))) {
                 d.type = TableColumnType::Date;
+            } else if (t == QStringLiteral("boolean")) {
+                d.type = TableColumnType::Boolean;
             } else {
                 d.type = TableColumnType::String;
             }
@@ -195,7 +219,41 @@ void TableFillerConnector::ReplyAboutTable()
         columns.push_back(std::move(d));
     }
 
-    const quint64 requestSeq = reply->property("requestSeq").toULongLong();
+/*
+    // DEBUG: вывести все данные по columns и наглядно сгруппировать по типам
+    {
+        QMap<QString, QVector<int>> groups; // typeName -> indices in columns
+        for (int i = 0; i < columns.size(); ++i) {
+            groups[toString(columns[i].type)].push_back(i);
+        }
+
+        qDebug().noquote() << QStringLiteral("\n==================== TABLE COLUMNS DUMP ====================");
+        qDebug().noquote() << QStringLiteral("nodeId=%1, table=\"%2\", columns=%3")
+                                  .arg(nodeId)
+                                  .arg(table)
+                                  .arg(columns.size());
+
+        for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
+            qDebug().noquote() << QStringLiteral("------------------------------------------------------------");
+            qDebug().noquote() << QStringLiteral("[%1] (%2)")
+                                      .arg(it.key())
+                                      .arg(it.value().size());
+            for (const int idx : it.value()) {
+                const ColumnDescriptor &c = columns[idx];
+                qDebug().noquote()
+                    << QStringLiteral("  #%1  db=\"%2\"  title=\"%3\"  default=%4")
+                           .arg(idx, 3)
+                           .arg(c.dbName)
+                           .arg(c.title)
+                           .arg(c.defaultValue.isValid() ? c.defaultValue.toString() : QStringLiteral("<invalid>"));
+            }
+        }
+        qDebug().noquote() << QStringLiteral("------------------------------------------------------------");
+        qDebug().noquote() << QStringLiteral("================== END TABLE COLUMNS DUMP ==================\n");
+    }
+*/
+
+     const quint64 requestSeq = reply->property("requestSeq").toULongLong();
     emit tableColumnsReceived(nodeId, table, columns, requestSeq);
     cleanup();
 }
