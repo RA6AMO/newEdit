@@ -65,6 +65,19 @@
      <string>Добавить строку</string>
     </property>
    </widget>
+   <widget class="QPushButton" name="addFilters">
+    <property name="geometry">
+     <rect>
+      <x>320</x>
+      <y>80</y>
+      <width>75</width>
+      <height>24</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>Фильтры</string>
+    </property>
+   </widget>
   </widget>
   <widget class="QMenuBar" name="menubar">
    <property name="geometry">

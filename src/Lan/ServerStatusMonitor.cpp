@@ -1,6 +1,12 @@
 #include "ServerStatusMonitor.h"
 #include <QDebug>
 
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QTimer>
+#include <QUrl>
+
 ServerStatusMonitor::ServerStatusMonitor(const QString& serverBaseUrl, QObject* parent)
     : QObject(parent)
     , serverBaseUrl(serverBaseUrl)

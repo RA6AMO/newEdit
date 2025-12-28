@@ -1,28 +1,19 @@
 #pragma once
-#include <QDebug>
-#include <QtGlobal>
 #include <QObject>
-#include <QVariant>
-#include <QString>
-#include <QList>
-#include <QMap>
-#include <QVector>
-#include <QPair>
-#include <QHash>
-#include <QSet>
-#include <QStack>
 #include <QModelIndex>
+#include <QString>
+#include <QVector>
+#include <QtGlobal>
+
 #include <shared_mutex>
-#include <mutex>
 #include <utility>
-#include <QMessageBox>
-#include <shared_mutex>
-#include <QDebug>
-#include "MainTable.h"
-#include "Lan/TableFillerConnector.h"
-#include "DelegatsTable.h"
-#include "Dialogs_for_row_add/ValueDialogFactory.h"
-#include "Lan/RowFillerConnector.h"
+
+#include "Table/TableColumnType.h"
+
+class MainTable;
+class TableDataModel;
+class TableFillerConnector;
+class RowFillerConnector;
 
 /*
 QVector<QString> tableNames = {
@@ -44,6 +35,7 @@ public:
 public slots:
     void tableInitializer(int nodeId);
     void addRowFromButton();
+    void addFilters();
 
 private slots:
     void determineCellType(const QModelIndex &index);

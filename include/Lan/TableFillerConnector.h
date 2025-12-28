@@ -2,21 +2,12 @@
 #pragma once
 #include <QObject>
 #include <QtGlobal>
-#include <QNetworkAccessManager>
-#include <QNetworkRequest>
-#include <QNetworkReply>
-#include <QTimer>
-#include <QUrl>
-#include <QUrlQuery>
 #include <QString>
-#include "adressConfig.h"
-#include <QSettings>
-#include "TableDataModel.h"
 #include <QVector>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <utility>
+
+#include "Table/TableColumnType.h"
+
+class QNetworkAccessManager;
 
 class TableFillerConnector : public QObject
 {

@@ -1,5 +1,19 @@
 #include "connectToServer.h"
 
+#include "ServerStatusMonitor.h"
+
+#include <QDebug>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QMetaObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSettings>
+#include <QThread>
+#include <QUrl>
+#include <QVBoxLayout>
 apiConnection::apiConnection(QString serverAddress, QString serverPort, QObject* parent)
     : QObject(parent)
 {

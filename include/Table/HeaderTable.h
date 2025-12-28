@@ -1,20 +1,13 @@
 #pragma once
 #include <QHeaderView>
-#include <QMouseEvent>
-#include <QContextMenuEvent>
-#include <QMenu>
-#include <QInputDialog>
-#include <QDebug>
-#include <QComboBox>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QFormLayout>
-#include <QLineEdit>
-#include <QVector>
-#include <QVBoxLayout>
-#include <QMessageBox>
-#include <QPushButton>
+#include <QString>
+
 #include "Table/TableColumnType.h"
+
+class QAction;
+class QContextMenuEvent;
+class QMenu;
+class QMouseEvent;
 
 
 class CustomHeaderView : public QHeaderView

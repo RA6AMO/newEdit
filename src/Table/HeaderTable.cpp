@@ -1,6 +1,22 @@
 // src/Table/HeaderTable.cpp
 #include "HeaderTable.h"
 
+#include <QAbstractItemModel>
+#include <QAction>
+#include <QComboBox>
+#include <QContextMenuEvent>
+#include <QDebug>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QVariant>
+#include <QVBoxLayout>
 
 
 namespace {

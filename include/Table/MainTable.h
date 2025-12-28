@@ -1,16 +1,10 @@
 #pragma once
 #include <QTableView>
-#include <QMainWindow>
-#include <QMenu>
-#include <QContextMenuEvent>
-#include <QItemSelectionModel>
-#include <QAction>
-#include <QInputDialog>
-#include <vector>
-#include <algorithm>
-#include <QMap>
-#include <memory>
-#include "TableDataModel.h"
+#include <QModelIndex>
+
+class QContextMenuEvent;
+class CustomHeaderView;
+class RowHeaderView;
 
 
 class MainTable : public QTableView

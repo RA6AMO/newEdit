@@ -3,6 +3,16 @@
 #include <QHash>
 #include <QMap>
 #include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSettings>
+#include <QUrl>
+
+#include "adressConfig.h"
 
 namespace {
 QString buildServerBaseUrl()

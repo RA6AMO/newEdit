@@ -1,5 +1,9 @@
 #include "DelegatsTable.h"
 
+#include <QApplication>
+#include <QMouseEvent>
+#include <QStyle>
+#include <QStyleOptionButton>
 ButtonDelegate::ButtonDelegate(QWidget *parent)
     : QStyledItemDelegate(parent)
 {

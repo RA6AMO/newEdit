@@ -1,5 +1,18 @@
 #include "TableInteract.h"
 
+#include "DelegatsTable.h"
+#include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Lan/RowFillerConnector.h"
+#include "Lan/TableFillerConnector.h"
+#include "Table/HeaderTable.h"
+#include "Table/MainTable.h"
+#include "TableDataModel.h"
+
+#include <QDateTime>
+#include <QImage>
+#include <QMessageBox>
+
+#include <mutex>
 
 
 
@@ -13,6 +26,7 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
 
     tableFillerConnector = new TableFillerConnector(this);
     rowFillerConnector = new RowFillerConnector(this);
+    rowFillerConnector->setDialogParent(tableView);
 
     tableView->setModel(tableModel);
 
@@ -181,6 +195,16 @@ void TableInteract::handleRowAddRequested()
 
 }
 
+void TableInteract::addFilters()
+{
+    if (!tableModel) {
+        return;
+    }
+
+
+
+}
+
 void TableInteract::createNewRowforCurrentTable()
 {
     if (!tableModel) {
@@ -265,9 +289,36 @@ void TableInteract::createNewRowforCurrentTable()
     };
 
     auto commitEdit = [&](const ColumnDescriptor& col, const EditResult& tempResult) -> bool {
+        const bool isImageCol = (col.type == TableColumnType::Image || col.type == TableColumnType::ImageWithLink);
+
+        // Для изображений разрешаем “пустое значение” (это значит: не добавлять/очистить изображение).
+        if (isImageCol && (!tempResult.value || !tempResult.value->isValid() || tempResult.value->isNull())) {
+            row.fields[col.dbName] = QVariant(); // ключ оставляем, чтобы draft.fields не стал пустым
+            row.additionalFields.remove(col.dbName);
+            if (col.type == TableColumnType::ImageWithLink) {
+                row.NameOpt.remove(col.dbName);
+                row.LinkOpt.remove(col.dbName);
+            }
+            return true;
+        }
+
         if (!tempResult.value || !tempResult.value->isValid()) {
             qWarning() << "Невалидное значение для" << col.dbName;
             return false;
+        }
+
+        // Доп. защита: если пришёл QImage(), считаем это “пустым изображением”.
+        if (isImageCol && tempResult.value->canConvert<QImage>()) {
+            const QImage img = qvariant_cast<QImage>(*tempResult.value);
+            if (img.isNull()) {
+                row.fields[col.dbName] = QVariant();
+                row.additionalFields.remove(col.dbName);
+                if (col.type == TableColumnType::ImageWithLink) {
+                    row.NameOpt.remove(col.dbName);
+                    row.LinkOpt.remove(col.dbName);
+                }
+                return true;
+            }
         }
 
         row.fields[col.dbName] = *tempResult.value;

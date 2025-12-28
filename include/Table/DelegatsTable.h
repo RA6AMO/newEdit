@@ -2,10 +2,10 @@
 #include <QStyledItemDelegate>
 #include <QModelIndex>
 #include <QStyleOptionViewItem>
-#include <QPainter>
 #include <QEvent>
-#include <QMouseEvent>
-#include <QApplication>
+
+class QAbstractItemModel;
+class QPainter;
 
 #define BUTTON_TEXT  "Открыть"
 

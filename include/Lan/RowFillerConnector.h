@@ -1,15 +1,21 @@
 #pragma once
 #include <QObject>
+#include <QByteArray>
 #include <QHash>
-#include <QVariantMap>
-#include <QString>
-#include <QJsonObject>
-#include <QSharedPointer>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QJsonArray>
+#include <QJsonObject>
+#include <QPointer>
+#include <QSharedPointer>
+#include <QString>
+#include <QVariantMap>
+#include <QVector>
+#include <QtGlobal>
 
 #include "Table/TableColumnType.h"
+
+class QNetworkAccessManager;
+class QNetworkReply;
+class QWidget;
 
 struct NewRowDraft {
     QString table;
@@ -40,6 +46,9 @@ public:
     // - create: "/row/create"
     // - upload: "/row/upload"
     void setAddEndpointPath(QString path);
+
+    // Устанавливает parent-виджет для диалогов ошибок (QMessageBox).
+    void setDialogParent(QWidget *parent);
 
 public slots:
     // Главный метод: провалидирует NewRowDraft, затем отправит 2 запросами:
@@ -96,5 +105,8 @@ private:
 
     // Привязка планов к конкретным reply (чтобы поддерживать несколько параллельных отправок).
     QHash<QNetworkReply*, QSharedPointer<RowSendPlan>> m_addRow;
+
+    // Parent-виджет для диалогов ошибок (QMessageBox).
+    QPointer<QWidget> m_dialogParent;
 
 };

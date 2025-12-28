@@ -1,11 +1,10 @@
 #pragma once
 #include <QObject>
-#include <QNetworkAccessManager>
-#include <QNetworkRequest>
-#include <QNetworkReply>
-#include <QTimer>
-#include <QUrl>
 #include <QString>
+
+class QNetworkAccessManager;
+class QNetworkReply;
+class QTimer;
 
 class ServerStatusMonitor : public QObject
 {

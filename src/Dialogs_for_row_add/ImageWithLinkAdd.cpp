@@ -5,6 +5,7 @@
 #include <QImageReader>
 #include <QPixmap>
 #include <QMetaType>
+#include <QMessageBox>
 #include <qpushbutton.h>
 #include <qvariant.h>
 
@@ -69,8 +70,19 @@ void ImageWithLinkAddDialog::onCancelClicked()
 void ImageWithLinkAddDialog::onNextClicked()
 {
     if (!m_hasValidImage) {
-        setError(QStringLiteral("Выберите изображение."));
-        return;
+        QMessageBox mb(
+            QMessageBox::Question,
+            QStringLiteral("Подтверждение"),
+            QStringLiteral("Не добавлять изображение?"),
+            QMessageBox::Yes | QMessageBox::No,
+            this
+        );
+        mb.setButtonText(QMessageBox::Yes, QStringLiteral("Да"));
+        mb.setButtonText(QMessageBox::No, QStringLiteral("Нет"));
+        if (mb.exec() != QMessageBox::Yes) {
+            return;
+        }
+        clearError();
     }
 
     done(ResultNext);
@@ -198,8 +210,10 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
         editResult.nav = EditNav::Prev;
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
-        editResult.value = QVariant::fromValue(dlg.m_image);
-        editResult.additionalValue = QVariant::fromValue(makeDemoImage(dlg.m_image));
+        if (dlg.m_hasValidImage && !dlg.m_image.isNull()) {
+            editResult.value = QVariant::fromValue(dlg.m_image);
+            editResult.additionalValue = QVariant::fromValue(makeDemoImage(dlg.m_image));
+        } // иначе: оставляем value/additionalValue пустыми => “не добавлять изображение”
         editResult.Name = dlg.lineEdit_2->text();
         // Возвращаем ссылку только в режиме ImageWithLink
         if (mode == ImageMode::ImageWithLink) {

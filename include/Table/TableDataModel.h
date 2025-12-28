@@ -1,24 +1,13 @@
 #pragma once
 #include <QAbstractTableModel>
-#include <QObject>
+#include <QModelIndex>
 #include <QVariant>
-#include <QVariantMap>
-#include <QList>
-#include <QMap>
+#include <QString>
 #include <QVector>
-#include <QPair>
-#include <QHash>
-#include <QSet>
-#include <QStack>
-#include "HeaderTable.h"
 
-struct ColumnDescriptor
-{
-    QString title;
-    QString dbName;  // Исходное имя столбца из DB/сервера
-    TableColumnType type = TableColumnType::String;
-    QVariant defaultValue;
-};
+#include "Table/TableColumnType.h"
+
+
 
 class TableDataModel : public QAbstractTableModel
 {

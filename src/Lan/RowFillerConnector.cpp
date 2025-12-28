@@ -2,6 +2,8 @@
 
 #include "adressConfig.h"
 
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QSettings>
 #include <QNetworkRequest>
 #include <QJsonDocument>
@@ -16,6 +18,8 @@
 #include <QDateTime>
 #include <QDate>
 #include <QDebug>
+#include <QMessageBox>
+#include <QWidget>
 
 #include <stdexcept>
 
@@ -134,6 +138,11 @@ void RowFillerConnector::setAddEndpointPath(QString path)
     if (path.isEmpty()) return;
     if (!path.startsWith('/')) path.prepend('/');
     m_createPath = std::move(path);
+}
+
+void RowFillerConnector::setDialogParent(QWidget *parent)
+{
+    m_dialogParent = parent;
 }
 
 
@@ -288,13 +297,18 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
         case TableColumnType::ImageWithLink: {
             plan.kindByDbName.insert(dbName, FieldPayloadKind::Complex);
 
-            if (!v.isValid() || v.isNull() || !v.canConvert<QImage>()) {
+            // Разрешаем пустое изображение: считаем это “null” и не формируем вложения.
+            if (!v.isValid() || v.isNull()) {
+                plan.simpleFields.insert(dbName, QJsonValue(QJsonValue::Null));
+                break;
+            }
+            if (!v.canConvert<QImage>()) {
                 issues.push_back({ dbName, QStringLiteral("ожидалось изображение (QImage) в fields") });
                 break;
             }
             const QImage big = qvariant_cast<QImage>(v);
             if (big.isNull()) {
-                issues.push_back({ dbName, QStringLiteral("изображение пустое") });
+                plan.simpleFields.insert(dbName, QJsonValue(QJsonValue::Null));
                 break;
             }
 
@@ -449,10 +463,19 @@ void RowFillerConnector::onAddFinished()
     // Автоматическое освобождение reply при выходе из метода
     reply->deleteLater();
 
+    auto showError = [&](const QString &text) {
+        emit rowAddError(text);
+        qWarning() << "[RowFillerConnector] addRow:" << text;
+        QMessageBox::critical(m_dialogParent.data(),
+                              QStringLiteral("Ошибка"),
+                              text,
+                              QMessageBox::Ok);
+    };
+
     // 1) Проверка сетевой ошибки
     if (reply->error() != QNetworkReply::NoError) {
         const QString networkError = reply->errorString();
-        qWarning() << "[RowFillerConnector] network:" << networkError;
+        showError(QStringLiteral("Ошибка сети: %1").arg(networkError));
         return;
     }
 
@@ -484,9 +507,14 @@ void RowFillerConnector::onAddFinished()
         }
 
         if (serverMessage.isEmpty()) {
-            qWarning() << "[RowFillerConnector] http:" << httpStatus << reasonPhrase;
+            showError(QStringLiteral("Ошибка сервера (HTTP %1): %2")
+                          .arg(httpStatus)
+                          .arg(reasonPhrase.isEmpty() ? QStringLiteral("unknown") : reasonPhrase));
         } else {
-            qWarning() << "[RowFillerConnector] http:" << httpStatus << reasonPhrase << "—" << serverMessage;
+            showError(QStringLiteral("Ошибка сервера (HTTP %1): %2\n%3")
+                          .arg(httpStatus)
+                          .arg(reasonPhrase.isEmpty() ? QStringLiteral("unknown") : reasonPhrase)
+                          .arg(serverMessage));
         }
         return;
     }
@@ -494,7 +522,7 @@ void RowFillerConnector::onAddFinished()
     // 3) Читаем тело ответа
     const QByteArray responseBody = reply->readAll();
     if (responseBody.isEmpty()) {
-        qWarning() << "[RowFillerConnector] response: пустой ответ от сервера";
+        showError(QStringLiteral("Пустой ответ от сервера"));
         return;
     }
 
@@ -502,13 +530,15 @@ void RowFillerConnector::onAddFinished()
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(responseBody, &parseError);
     if (parseError.error != QJsonParseError::NoError) {
-        qWarning() << "[RowFillerConnector] json:" << parseError.errorString() << "(offset" << parseError.offset << ")";
+        showError(QStringLiteral("Ошибка JSON: %1 (offset %2)")
+                      .arg(parseError.errorString())
+                      .arg(parseError.offset));
         return;
     }
 
     if (!doc.isObject()) {
-        qWarning() << "[RowFillerConnector] json: ожидался объект, получен"
-                   << (doc.isArray() ? "массив" : "другой тип");
+        showError(QStringLiteral("Ошибка JSON: ожидался объект, получен %1")
+                      .arg(doc.isArray() ? QStringLiteral("массив") : QStringLiteral("другой тип")));
         return;
     }
 
@@ -517,7 +547,7 @@ void RowFillerConnector::onAddFinished()
     // 5) Проверяем логическую ошибку от сервера (поле "error" или "success": false)
     if (root.contains(QStringLiteral("error"))) {
         const QString errMsg = root.value(QStringLiteral("error")).toString();
-        qWarning() << "[RowFillerConnector] server:" << (errMsg.isEmpty() ? "неизвестная ошибка" : errMsg);
+        showError(errMsg.isEmpty() ? QStringLiteral("Неизвестная ошибка сервера") : errMsg);
         return;
     }
 
@@ -528,10 +558,44 @@ void RowFillerConnector::onAddFinished()
             if (errMsg.isEmpty()) {
                 errMsg = root.value(QStringLiteral("reason")).toString();
             }
-            qWarning() << "[RowFillerConnector] server:" << (errMsg.isEmpty() ? "операция не выполнена" : errMsg);
+            showError(errMsg.isEmpty() ? QStringLiteral("Операция не выполнена") : errMsg);
             return;
         }
     }
 
-    // TODO: обработка успешного ответа — извлечь rowId и emit rowAdd(rowId)
+    // drogon success: { ok: true, data: { id: ... } }
+    if (!root.contains(QStringLiteral("ok")) || !root.value(QStringLiteral("ok")).toBool(false)) {
+        // На случай нестандартного формата без error/success
+        QString msg = root.value(QStringLiteral("message")).toString();
+        if (msg.isEmpty()) msg = root.value(QStringLiteral("reason")).toString();
+        showError(msg.isEmpty() ? QStringLiteral("Операция не выполнена") : msg);
+        return;
+    }
+
+    const QJsonObject dataObj = root.value(QStringLiteral("data")).toObject();
+    const QJsonValue idVal = dataObj.value(QStringLiteral("id"));
+    bool okId = false;
+    quint64 rowId = 0;
+
+    if (idVal.isDouble()) {
+        const double d = idVal.toDouble();
+        if (d >= 0) {
+            rowId = static_cast<quint64>(d);
+            okId = true;
+        }
+    } else if (idVal.isString()) {
+        bool ok = false;
+        const qulonglong v = idVal.toString().toULongLong(&ok);
+        if (ok) {
+            rowId = static_cast<quint64>(v);
+            okId = true;
+        }
+    }
+
+    if (!okId) {
+        showError(QStringLiteral("Успешный ответ, но не найден корректный id в data.id"));
+        return;
+    }
+
+    emit rowAdd(rowId);
 }

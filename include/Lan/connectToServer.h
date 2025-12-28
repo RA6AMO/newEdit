@@ -1,23 +1,13 @@
 #pragma once
-#include <QNetworkAccessManager>
-#include <QNetworkRequest>
-#include <QNetworkReply>
-#include <QUrl>
-#include <QDebug>
-#include <QMessageBox>
-#include <QThread>
+#include <QObject>
 #include <QString>
-#include <QTimer>
-#include <QJsonObject>
-#include <QJsonDocument>
-#include <QSettings>
 #include <QPointer>
 #include <QDialog>
-#include <QVBoxLayout>
-#include <QLabel>
 #include <QCloseEvent>
-#include "ServerStatusMonitor.h"
-#include "TableFillerConnector.h"
+
+class QNetworkAccessManager;
+class QThread;
+class ServerStatusMonitor;
 
 
 #define SERVER_STATUS_CONNECTED 1

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QString>
+#include <QVariant>
+
 enum class TableColumnType
 {
     Integer,
@@ -15,4 +18,12 @@ enum class TableColumnType
     Link,
     ButtonDelegate,
     CustomDelegate,
+};
+
+struct ColumnDescriptor
+{
+    QString title;
+    QString dbName;  // Исходное имя столбца из DB/сервера
+    TableColumnType type = TableColumnType::String;
+    QVariant defaultValue;
 };
