@@ -28,6 +28,8 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     rowFillerConnector = new RowFillerConnector(this);
     rowFillerConnector->setDialogParent(tableView);
 
+    filterDialog = new FilterDialog(tableView);
+
     tableView->setModel(tableModel);
 
     setupConnections();
@@ -64,6 +66,7 @@ void TableInteract::tableInitializer(int nodeId)
 
 void TableInteract::tableDataInitializer()
 {
+
     ///ТУТ ЗАПОЛНЯТЬ ТАБЛИЦУ ДАННЫМИ ИЗ currentTableData
     if (!tableView || !tableModel) {
         return;
@@ -93,6 +96,10 @@ void TableInteract::tableDataInitializer()
         }
     }
 }
+
+
+
+
 
 void TableInteract::addRowFromButton()
 {
@@ -195,14 +202,21 @@ void TableInteract::handleRowAddRequested()
 
 }
 
-void TableInteract::addFilters()
+void TableInteract::showFiltersDlg()
 {
-    if (!tableModel) {
+    if (!tableModel || !filterDialog) {
         return;
     }
 
+    // Убеждаемся, что колонки установлены
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+        columns = currentTableData.second; // копия под lock, без висячих ссылок
+    }
 
-
+    filterDialog->setColumns(columns);
+    filterDialog->exec();
 }
 
 void TableInteract::createNewRowforCurrentTable()
@@ -405,11 +419,13 @@ void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table,
     std::unique_lock<std::shared_mutex> lock(mut_for_current_table);
     currentTableData = std::make_pair(table, columns);
 
-    lock.unlock();
+
 
     if (!tableModel->insertColumns(0, columns)) {
         handleTableColumnsError(QStringLiteral("model: failed to create columns"));
     }
+    lock.unlock();
+
     tableDataInitializer();
 }
 

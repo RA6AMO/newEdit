@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "Table/TableColumnType.h"
+#include "Table/FilterDialog.h"
 
 class MainTable;
 class TableDataModel;
@@ -35,7 +36,7 @@ public:
 public slots:
     void tableInitializer(int nodeId);
     void addRowFromButton();
-    void addFilters();
+    void showFiltersDlg();
 
 private slots:
     void determineCellType(const QModelIndex &index);
@@ -54,6 +55,7 @@ private:
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
     RowFillerConnector *rowFillerConnector;
+    FilterDialog *filterDialog;
     std::shared_mutex mut_for_current_table;
 
     void setupConnections();
