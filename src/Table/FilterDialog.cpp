@@ -78,6 +78,27 @@ void FilterDialog::ensureFactory()
 
 void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
 {
+    // Формируем ключ по тем колонкам, для которых реально создаются поля.
+    // Если ключ совпадает с предыдущим, то не пересоздаём UI и сохраняем введённые значения
+    // между повторными открытиями (закрытие по X).
+    QStringList parts;
+    parts.reserve(columns.size());
+
+    for (const ColumnDescriptor &col : columns) {
+        if (col.title == "ID") continue;
+        const auto it = m_creators.constFind(static_cast<int>(col.type));
+        if (it == m_creators.constEnd()) {
+            continue;
+        }
+        parts << (col.dbName + "|" + QString::number(static_cast<int>(col.type)));
+    }
+    const QString newKey = parts.join(';');
+
+    if (!m_bindings.isEmpty() && (newKey == m_columnsKey)) {
+        return; // те же колонки — ничего не трогаем
+    }
+
+    m_columnsKey = newKey;
     clearFields();
 
     for (const ColumnDescriptor &col : columns) {
@@ -192,7 +213,7 @@ void FilterDialog::addBooleanTriState(const ColumnDescriptor &col)
     m_bindings.push_back(b);
 }
 
-QVector<FilterDialog::FilterSpec> FilterDialog::collectFilters() const
+QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
 {
     QVector<FilterSpec> out;
     out.reserve(m_bindings.size());
@@ -305,9 +326,111 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFilters() const
     return out;
 }
 
+bool FilterDialog::validateRangeFields(bool clearInvalid, QString *errorTextOut, QLineEdit **focusOut)
+{
+    if (errorTextOut) {
+        errorTextOut->clear();
+    }
+    if (focusOut) {
+        *focusOut = nullptr;
+    }
+
+    bool allValid = true;
+    const QLocale loc;
+
+    for (const FieldBinding &b : m_bindings) {
+        if ((b.col.type != TableColumnType::Integer) && (b.col.type != TableColumnType::Double)) {
+            continue;
+        }
+        if (!b.minEdit || !b.maxEdit) {
+            continue;
+        }
+
+        const QString minText = b.minEdit->text().trimmed();
+        const QString maxText = b.maxEdit->text().trimmed();
+
+        // Одна граница (или обе пустые) — валидно.
+        if (minText.isEmpty() || maxText.isEmpty()) {
+            continue;
+        }
+
+        bool okMin = false;
+        bool okMax = false;
+        bool invalid = false;
+        QString err;
+        QLineEdit *focus = b.minEdit;
+
+        if (b.col.type == TableColumnType::Integer) {
+            const int minVal = minText.toInt(&okMin);
+            const int maxVal = maxText.toInt(&okMax);
+            if (!okMin || !okMax) {
+                invalid = true;
+                err = tr("Ошибка: для «%1» некорректное число.").arg(b.col.title);
+                focus = (okMin ? b.maxEdit.data() : b.minEdit.data());
+            } else if (minVal > maxVal) {
+                invalid = true;
+                err = tr("Ошибка: для «%1» значение \"от\" должно быть меньше или равно \"до\".").arg(b.col.title);
+                focus = b.minEdit;
+            }
+        } else { // Double
+            const double minVal = loc.toDouble(minText, &okMin);
+            const double maxVal = loc.toDouble(maxText, &okMax);
+            if (!okMin || !okMax) {
+                invalid = true;
+                err = tr("Ошибка: для «%1» некорректное число.").arg(b.col.title);
+                focus = (okMin ? b.maxEdit.data() : b.minEdit.data());
+            } else if (minVal > maxVal) {
+                invalid = true;
+                err = tr("Ошибка: для «%1» значение \"от\" должно быть меньше или равно \"до\".").arg(b.col.title);
+                focus = b.minEdit;
+            }
+        }
+
+        if (!invalid) {
+            continue;
+        }
+
+        allValid = false;
+
+        if (clearInvalid) {
+            b.minEdit->clear();
+            b.maxEdit->clear();
+            continue; // чистим и проверяем остальные
+        }
+
+        if (errorTextOut) {
+            *errorTextOut = err;
+        }
+        if (focusOut) {
+            *focusOut = focus;
+        }
+        return false; // в режиме блокировки — выходим на первой ошибке
+    }
+
+    return allValid;
+}
+
+QVector<FilterDialog::FilterSpec> FilterDialog::collectFilters()
+{
+    // Санитизация: невалидные диапазоны очищаем (оба поля), дальше собираем то, что осталось.
+    validateRangeFields(true, nullptr, nullptr);
+    return collectFiltersImpl();
+}
+
 void FilterDialog::onApplyClicked()
 {
-    const QVector<FilterSpec> filters = collectFilters();
+    QString err;
+    QLineEdit *focus = nullptr;
+    if (!validateRangeFields(false, &err, &focus)) {
+        ui->labelErr->setText(err);
+        if (focus) {
+            focus->setFocus();
+        }
+        return;
+    }
+
+    ui->labelErr->clear();
+    const QVector<FilterSpec> filters = collectFiltersImpl();
     emit filtersAccepted(filters);
     accept();
 }

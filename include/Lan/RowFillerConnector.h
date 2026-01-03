@@ -12,6 +12,7 @@
 #include <QtGlobal>
 
 #include "Table/TableColumnType.h"
+#include "Table/FilterDialog.h"
 
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -55,6 +56,11 @@ public slots:
     // 1) create (JSON) -> rowId
     // 2) upload (multipart) -> image + image_small (и др. вложения в будущем)
     void sendNewRow(const NewRowDraft &draft);
+    void requestDataAboutData(int nodeId,
+                              const QVector<FilterDialog::FilterSpec> &filters,
+                              int offset,
+                              int limit,
+                              quint64 requestSeq);
 
 signals:
 
@@ -62,6 +68,8 @@ signals:
     // Полный успех
     void rowAdd(quint64 rowId);
 
+    void tableDataReceived(int nodeId, const QByteArray &payload, quint64 requestSeq);
+    void tableDataError(const QString &message);
 
 public:
     struct ValidationIssue {
@@ -71,6 +79,7 @@ public:
 
 private slots:
     void onAddFinished();
+    void ReplyAboutData();
 
 private:
     struct Attachment {

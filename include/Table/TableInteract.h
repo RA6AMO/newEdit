@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <QModelIndex>
+#include <QByteArray>
 #include <QString>
 #include <QVector>
 #include <QtGlobal>
@@ -38,6 +39,13 @@ public slots:
     void addRowFromButton();
     void showFiltersDlg();
 
+    // Приходит из PageTable: уже готовые offset/limit для запроса.
+    void onRangeChanged(int offset, int limit, int page, int rowsPerPage);
+
+signals:
+    // Передаём в PageTable количество подходящих строк (totalCount), пришедшее с сервера.
+    void totalCountChanged(qint64 totalCount);
+
 private slots:
     void determineCellType(const QModelIndex &index);
     void handleHeaderAddRequested(int logicalIndex, bool addToRight, TableColumnType columnType, const QString &columnName);
@@ -49,6 +57,10 @@ private slots:
     void handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns, quint64 requestSeq);
     void handleTableColumnsError(const QString &message);
     void handleButtonDelegateClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
+
+    void handleDataRequest(QVector<FilterDialog::FilterSpec> filters);
+    void handleTableDataReceived(int nodeId, const QByteArray &payload, quint64 requestSeq);
+    void handleTableDataError(const QString &message);
 
 private:
     TableDataModel *tableModel;
@@ -64,5 +76,10 @@ private:
 
     std::pair<QString,QVector<ColumnDescriptor>> currentTableData;
     quint64 m_requestSeq = 0;
+    quint64 m_dataRequestSeq = 0;
+    int m_currentNodeId = -1;
 
+    // Последние параметры выборки (для повторного запроса при смене фильтров).
+    int m_offset = 0;
+    int m_limit = 0;
 };

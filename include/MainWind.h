@@ -8,6 +8,8 @@
 #include "TableInteract.h"
 #include "Lan/connectToServer.h"
 
+class PageTable;
+
 class MainWindow : public QMainWindow, private Ui::MainWindow
 {
     Q_OBJECT
@@ -29,6 +31,9 @@ private:
     QPointer<TableInteract> tableInteract;
     // apiConnection живёт дольше окон (parent в main), поэтому владение не здесь.
     QPointer<apiConnection> apiConnectionPTR;
+
+    // Контроллер пагинации (page/rows/total) и синхронизация spinBox/lineEdit.
+    QPointer<PageTable> pageTable;
 
     bool tableCreater();
     bool tableFiller(const QString& tableName);

@@ -46,6 +46,10 @@ public:
     void setColumns(const QVector<ColumnDescriptor> &columns);
     void clearFields();
 
+    // Публичный сбор фильтров: возвращает фильтры и очищает невалидные диапазоны (min/max).
+    // Невалидные поля становятся пустыми.
+    QVector<FilterSpec> collectFilters();
+
 signals:
     void filtersAccepted(const QVector<FilterDialog::FilterSpec> &filters);
 
@@ -69,7 +73,11 @@ private:
     void addDoubleRange(const ColumnDescriptor &col);
     void addBooleanTriState(const ColumnDescriptor &col);
 
-    QVector<FilterSpec> collectFilters() const;
+    QVector<FilterSpec> collectFiltersImpl() const;
+    // Если clearInvalid == false: при первой ошибке вернёт false, заполнит errorTextOut и focusOut.
+    // Если clearInvalid == true: очистит невалидные диапазоны (оба поля), продолжит проверку и
+    // вернёт false если были очистки, иначе true.
+    bool validateRangeFields(bool clearInvalid, QString *errorTextOut, QLineEdit **focusOut);
 
 private:
     Ui::FilterDialog *ui = nullptr;
@@ -78,4 +86,8 @@ private:
     // key = static_cast<int>(TableColumnType) (так проще, чем qHash для enum class)
     QHash<int, CreatorFn> m_creators;
     QVector<FieldBinding> m_bindings;
+
+    // Сигнатура колонок, по которым реально созданы поля. Нужна, чтобы не пересоздавать поля
+    // при повторном открытии диалога на тех же колонках (значения сохраняются).
+    QString m_columnsKey;
 };

@@ -10,6 +10,8 @@
 
 #include <QDateTime>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMessageBox>
 
 #include <mutex>
@@ -60,13 +62,13 @@ TableInteract::~TableInteract()
 void TableInteract::tableInitializer(int nodeId)
 {
     tableModel->clear();
+    m_currentNodeId = nodeId;
     const auto seq = ++m_requestSeq;
     tableFillerConnector->requestDataAboutTable(nodeId, seq);
 }
 
 void TableInteract::tableDataInitializer()
 {
-
     ///ТУТ ЗАПОЛНЯТЬ ТАБЛИЦУ ДАННЫМИ ИЗ currentTableData
     if (!tableView || !tableModel) {
         return;
@@ -95,6 +97,9 @@ void TableInteract::tableDataInitializer()
             tableView->setItemDelegateForColumn(col, delegate);
         }
     }
+    // Пустые фильтры = запросить все данные (по требованиям).
+    handleDataRequest({});
+    //request
 }
 
 
@@ -154,6 +159,18 @@ void TableInteract::setupConnections()
                 this, &TableInteract::handleTableColumnsReceived);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
                 this, &TableInteract::handleTableColumnsError);
+    }
+
+    if (rowFillerConnector) {
+        connect(rowFillerConnector, &RowFillerConnector::tableDataReceived,
+                this, &TableInteract::handleTableDataReceived);
+        connect(rowFillerConnector, &RowFillerConnector::tableDataError,
+                this, &TableInteract::handleTableDataError);
+    }
+
+    if (filterDialog) {
+        connect(filterDialog, &FilterDialog::filtersAccepted,
+                this, &TableInteract::handleDataRequest);
     }
 }
 
@@ -217,6 +234,21 @@ void TableInteract::showFiltersDlg()
 
     filterDialog->setColumns(columns);
     filterDialog->exec();
+}
+
+void TableInteract::onRangeChanged(int offset, int limit, int page, int rowsPerPage)
+{
+    Q_UNUSED(page);
+    Q_UNUSED(rowsPerPage);
+
+    m_offset = qMax(0, offset);
+    m_limit = qMax(0, limit);
+
+    // Повторяем запрос текущих данных с последними фильтрами/выбором таблицы.
+    // Сейчас фильтры живут только в FilterDialog, поэтому используем пустые (=все данные)
+    // и полагаемся на серверную сторону; когда появится хранение последних фильтров —
+    // подставим их сюда.
+    handleDataRequest({});
 }
 
 void TableInteract::createNewRowforCurrentTable()
@@ -454,4 +486,56 @@ void TableInteract::handleButtonDelegateClick(const QString &tableName, const QS
              << "column:" << index.column();
 
     // TODO: Здесь будет дальнейшая обработка в зависимости от tableName и dbName
+}
+
+void TableInteract::handleDataRequest(QVector<FilterDialog::FilterSpec> filters)
+{
+    if (!rowFillerConnector) {
+        return;
+    }
+    if (m_currentNodeId < 0) {
+        qWarning() << "handleDataRequest: current nodeId is not set";
+        return;
+    }
+
+    // Пустые фильтры = запросить все данные (по требованиям).
+    const auto seq = ++m_dataRequestSeq;
+    rowFillerConnector->requestDataAboutData(m_currentNodeId, filters, m_offset, m_limit, seq);
+
+}
+
+void TableInteract::handleTableDataReceived(int nodeId, const QByteArray &payload, quint64 requestSeq)
+{
+    Q_UNUSED(nodeId);
+
+    if (requestSeq != m_dataRequestSeq) {
+        // Устаревший ответ - игнорируем
+        return;
+    }
+
+    // Ожидаем JSON вида:
+    // { "totalCount": 123, "rows": [...] }  (формат можно будет уточнить)
+    const QJsonDocument doc = QJsonDocument::fromJson(payload);
+    if (doc.isObject()) {
+        const QJsonObject obj = doc.object();
+        const QJsonValue totalV = obj.value(QStringLiteral("totalCount"));
+        if (totalV.isDouble()) {
+            emit totalCountChanged(qint64(totalV.toDouble()));
+        }
+    }
+
+    // TODO: заполнение модели rows...
+    qDebug() << "tableDataReceived payload bytes =" << payload.size();
+}
+
+void TableInteract::handleTableDataError(const QString &message)
+{
+    qWarning() << "tableDataError:" << message;
+
+    QMessageBox::critical(
+        tableView,
+        QStringLiteral("Ошибка"),
+        QStringLiteral("Повторите позже, ошибка сервера."),
+        QMessageBox::Ok
+    );
 }

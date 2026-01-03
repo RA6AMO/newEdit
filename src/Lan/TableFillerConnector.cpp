@@ -11,7 +11,6 @@
 #include <QNetworkRequest>
 #include <QSettings>
 #include <QUrl>
-
 #include "adressConfig.h"
 
 namespace {

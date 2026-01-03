@@ -15,6 +15,7 @@
 #include <QHttpMultiPart>
 #include <QHttpPart>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QDateTime>
 #include <QDate>
 #include <QDebug>
@@ -167,6 +168,67 @@ void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
     }
 
     postWholeRow(plan);
+}
+
+void RowFillerConnector::requestDataAboutData(int nodeId,
+                                              const QVector<FilterDialog::FilterSpec> &filters,
+                                              int offset,
+                                              int limit,
+                                              quint64 requestSeq)
+{
+    if (!m_networkManager) {
+        m_networkManager = new QNetworkAccessManager(this);
+    }
+    if (m_token.isEmpty()) {
+        emit tableDataError(QStringLiteral("auth: token is empty"));
+        return;
+    }
+
+    QUrl requestUrl(m_serverBaseUrl + QStringLiteral("/table/data/get"));
+    QUrlQuery urlQuery;
+    urlQuery.addQueryItem(QStringLiteral("nodeId"), QString::number(nodeId));
+    urlQuery.addQueryItem(QStringLiteral("offset"), QString::number(qMax(0, offset)));
+    urlQuery.addQueryItem(QStringLiteral("limit"), QString::number(qMax(0, limit)));
+
+    if (!filters.isEmpty()) {
+        QJsonArray filtersArray;
+        for (const auto &filterSpec : filters) {
+            QJsonObject filterObject;
+            filterObject.insert(QStringLiteral("dbName"), filterSpec.dbName);
+            filterObject.insert(QStringLiteral("type"), static_cast<int>(filterSpec.type));
+
+            switch (filterSpec.op) {
+            case FilterDialog::FilterOp::Equals:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("equals"));
+                break;
+            case FilterDialog::FilterOp::Range:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("range"));
+                break;
+            }
+
+            if (filterSpec.v1.isValid()) {
+                filterObject.insert(QStringLiteral("v1"), QJsonValue::fromVariant(filterSpec.v1));
+            }
+            if (filterSpec.v2.isValid()) {
+                filterObject.insert(QStringLiteral("v2"), QJsonValue::fromVariant(filterSpec.v2));
+            }
+            filtersArray.append(filterObject);
+        }
+
+        const QByteArray filtersJsonBytes = QJsonDocument(filtersArray).toJson(QJsonDocument::Compact);
+        urlQuery.addQueryItem(QStringLiteral("filters"), QString::fromUtf8(filtersJsonBytes));
+    }
+
+    requestUrl.setQuery(urlQuery);
+
+    QNetworkRequest request(requestUrl);
+    request.setRawHeader("token", m_token.toUtf8());
+
+    QNetworkReply *reply = m_networkManager->get(request);
+    reply->setProperty("requestSeq", QVariant::fromValue(requestSeq));
+    reply->setProperty("nodeId", nodeId);
+
+    connect(reply, &QNetworkReply::finished, this, &RowFillerConnector::ReplyAboutData);
 }
 
 RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRowDraft &draft)
@@ -598,4 +660,24 @@ void RowFillerConnector::onAddFinished()
     }
 
     emit rowAdd(rowId);
+}
+
+void RowFillerConnector::ReplyAboutData()
+{
+    QNetworkReply *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) {
+        emit tableDataError(QStringLiteral("internal: sender is not QNetworkReply"));
+        return;
+    }
+    reply->deleteLater();
+
+    if (reply->error() != QNetworkReply::NoError) {
+        emit tableDataError(QStringLiteral("network: %1").arg(reply->errorString()));
+        return;
+    }
+
+    const QByteArray payload = reply->readAll();
+    const int nodeId = reply->property("nodeId").toInt();
+    const quint64 requestSeq = reply->property("requestSeq").toULongLong();
+    emit tableDataReceived(nodeId, payload, requestSeq);
 }
