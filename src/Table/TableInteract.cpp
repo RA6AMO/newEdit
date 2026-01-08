@@ -331,11 +331,24 @@ void TableInteract::createNewRowforCurrentTable()
         }
         initial.Name = row.NameOpt.value(col.dbName);
         initial.Link = row.LinkOpt.value(col.dbName);
+        initial.itsNullable = col.isNullable;
+        initial.itsNull = col.isNullable && (!initialValue.isValid() || initialValue.isNull());
         return initial;
     };
 
     auto commitEdit = [&](const ColumnDescriptor& col, const EditResult& tempResult) -> bool {
         const bool isImageCol = (col.type == TableColumnType::Image || col.type == TableColumnType::ImageWithLink);
+
+        // NULL (для nullable-полей): отправляем QVariant() => JSON null на сервер.
+        if (col.isNullable && tempResult.itsNull) {
+            row.fields[col.dbName] = QVariant(); // ключ оставляем, чтобы draft.fields не стал пустым
+            row.additionalFields.remove(col.dbName);
+            if (col.type == TableColumnType::ImageWithLink) {
+                row.NameOpt.remove(col.dbName);
+                row.LinkOpt.remove(col.dbName);
+            }
+            return true;
+        }
 
         // Для изображений разрешаем “пустое значение” (это значит: не добавлять/очистить изображение).
         if (isImageCol && (!tempResult.value || !tempResult.value->isValid() || tempResult.value->isNull())) {
@@ -512,7 +525,7 @@ void TableInteract::handleTableDataReceived(int nodeId, const QByteArray &payloa
         // Устаревший ответ - игнорируем
         return;
     }
-
+    // По твоей просьбе: пока не парсим, просто логируем (потом заменишь на заполнение модели)
     // Ожидаем JSON вида:
     // { "totalCount": 123, "rows": [...] }  (формат можно будет уточнить)
     const QJsonDocument doc = QJsonDocument::fromJson(payload);

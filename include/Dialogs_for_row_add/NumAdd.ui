@@ -7,40 +7,17 @@
     <x>0</x>
     <y>0</y>
     <width>312</width>
-    <height>99</height>
+    <height>126</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>Добавить число</string>
   </property>
-  <widget class="QLineEdit" name="lineEditWhole">
-   <property name="geometry">
-    <rect>
-     <x>16</x>
-     <y>30</y>
-     <width>201</width>
-     <height>21</height>
-    </rect>
-   </property>
-  </widget>
-  <widget class="QLabel" name="label">
-   <property name="geometry">
-    <rect>
-     <x>16</x>
-     <y>10</y>
-     <width>81</width>
-     <height>16</height>
-    </rect>
-   </property>
-   <property name="text">
-    <string>Целое число</string>
-   </property>
-  </widget>
   <widget class="QWidget" name="horizontalLayoutWidget">
    <property name="geometry">
     <rect>
      <x>15</x>
-     <y>60</y>
+     <y>80</y>
      <width>281</width>
      <height>31</height>
     </rect>
@@ -90,6 +67,35 @@
      <widget class="QPushButton" name="NextBTN">
       <property name="text">
        <string>Добавить</string>
+      </property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="">
+   <property name="geometry">
+    <rect>
+     <x>16</x>
+     <y>10</y>
+     <width>221</width>
+     <height>72</height>
+    </rect>
+   </property>
+   <layout class="QVBoxLayout" name="verticalLayout">
+    <item>
+     <widget class="QLabel" name="label">
+      <property name="text">
+       <string>Целое число</string>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLineEdit" name="lineEditWhole"/>
+    </item>
+    <item>
+     <widget class="QCheckBox" name="checkBox_Nullble">
+      <property name="text">
+       <string>Значение не существует</string>
       </property>
      </widget>
     </item>

@@ -1,5 +1,6 @@
 #include "Dialogs_for_row_add/ImageWithLinkAdd.h"
 #include "Dialogs_for_row_add/DialogUiUtils.h"
+#include <QCheckBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QImageReader>
@@ -69,6 +70,12 @@ void ImageWithLinkAddDialog::onCancelClicked()
 
 void ImageWithLinkAddDialog::onNextClicked()
 {
+    // NULL (nullable): пропускаем подтверждения и просто выходим
+    if (checkBox_Nullble->isVisible() && checkBox_Nullble->isChecked()) {
+        done(ResultNext);
+        return;
+    }
+
     if (!m_hasValidImage) {
         QMessageBox mb(
             QMessageBox::Question,
@@ -183,6 +190,10 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
     ImageWithLinkAddDialog dlg(parent, mode);
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
+    // Nullable/NULL UI
+    dlg.checkBox_Nullble->setVisible(initial.itsNullable);
+    dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
+
     // восстановление состояния при возврате назад
     if (!initial.Name.isEmpty()) {
         dlg.lineEdit_2->setText(initial.Name);
@@ -201,25 +212,104 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
         }
     }
 
+    struct Cache {
+        QString path;
+        QString name;
+        QString link;
+        QImage image;
+        bool hasValidImage = false;
+        QString imagePath;
+    };
+    Cache cache;
+    bool hasCache = false;
+    auto applyNullState = [&]() {
+        const bool isNull = dlg.checkBox_Nullble->isChecked();
+
+        // Виджеты ввода/действий, которые надо блокировать при NULL
+        auto setInputsEnabled = [&](bool enabled) {
+            dlg.lineEditPath->setEnabled(enabled);
+            dlg.ImageAdd->setEnabled(enabled);
+            dlg.lineEdit_2->setEnabled(enabled);
+            if (mode == ImageMode::ImageWithLink) {
+                dlg.lineEdit_3->setEnabled(enabled);
+                dlg.LinkAdd->setEnabled(enabled);
+            }
+            dlg.ShowImage->setEnabled(enabled);
+        };
+
+        if (isNull) {
+            if (!hasCache) {
+                cache.path = dlg.lineEditPath->text();
+                cache.name = dlg.lineEdit_2->text();
+                cache.link = (mode == ImageMode::ImageWithLink) ? dlg.lineEdit_3->text() : QString();
+                cache.image = dlg.m_image;
+                cache.hasValidImage = dlg.m_hasValidImage;
+                cache.imagePath = dlg.m_imagePath;
+                hasCache = true;
+            }
+
+            dlg.lineEditPath->clear();
+            dlg.lineEdit_2->clear();
+            if (mode == ImageMode::ImageWithLink) {
+                dlg.lineEdit_3->clear();
+            }
+
+            dlg.m_image = QImage();
+            dlg.m_imagePath.clear();
+            dlg.m_hasValidImage = false;
+            dlg.clearError();
+            dlg.clearPreview();
+
+            setInputsEnabled(false);
+        } else {
+            setInputsEnabled(true);
+            if (hasCache) {
+                dlg.lineEditPath->setText(cache.path);
+                dlg.lineEdit_2->setText(cache.name);
+                if (mode == ImageMode::ImageWithLink) {
+                    dlg.lineEdit_3->setText(cache.link);
+                }
+                dlg.m_image = cache.image;
+                dlg.m_imagePath = cache.imagePath;
+                dlg.m_hasValidImage = cache.hasValidImage && !dlg.m_image.isNull();
+                if (dlg.m_hasValidImage) {
+                    dlg.updatePreview();
+                } else {
+                    dlg.clearPreview();
+                }
+            }
+        }
+    };
+    QObject::connect(dlg.checkBox_Nullble, &QCheckBox::toggled, &dlg, [&]() { applyNullState(); });
+    applyNullState();
+
     DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
 
     const int result = dlg.exec();
 
     EditResult editResult;
+    editResult.itsNullable = initial.itsNullable;
+    editResult.itsNull = initial.itsNullable && dlg.checkBox_Nullble->isChecked();
     if (result == ResultPrev) {
         editResult.nav = EditNav::Prev;
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
-        if (dlg.m_hasValidImage && !dlg.m_image.isNull()) {
-            editResult.value = QVariant::fromValue(dlg.m_image);
-            editResult.additionalValue = QVariant::fromValue(makeDemoImage(dlg.m_image));
-        } // иначе: оставляем value/additionalValue пустыми => “не добавлять изображение”
-        editResult.Name = dlg.lineEdit_2->text();
-        // Возвращаем ссылку только в режиме ImageWithLink
-        if (mode == ImageMode::ImageWithLink) {
-            editResult.Link = dlg.lineEdit_3->text();
+        if (!editResult.itsNull) {
+            if (dlg.m_hasValidImage && !dlg.m_image.isNull()) {
+                editResult.value = QVariant::fromValue(dlg.m_image);
+                editResult.additionalValue = QVariant::fromValue(makeDemoImage(dlg.m_image));
+            } // иначе: оставляем value/additionalValue пустыми => “не добавлять изображение”
+
+            editResult.Name = dlg.lineEdit_2->text();
+            // Возвращаем ссылку только в режиме ImageWithLink
+            if (mode == ImageMode::ImageWithLink) {
+                editResult.Link = dlg.lineEdit_3->text();
+            } else {
+                editResult.Link = QString();
+            }
         } else {
-            editResult.Link = QString();
+            editResult.Name.clear();
+            editResult.Link.clear();
         }
     } else {
         editResult.nav = EditNav::Cancel;

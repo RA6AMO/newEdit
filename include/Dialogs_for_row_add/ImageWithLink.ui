@@ -85,19 +85,6 @@
     </item>
    </layout>
   </widget>
-  <widget class="QPushButton" name="ShowImage">
-   <property name="geometry">
-    <rect>
-     <x>10</x>
-     <y>230</y>
-     <width>141</width>
-     <height>24</height>
-    </rect>
-   </property>
-   <property name="text">
-    <string>Показать изображение</string>
-   </property>
-  </widget>
   <widget class="QLabel" name="ShowErorr">
    <property name="geometry">
     <rect>
@@ -173,6 +160,32 @@
        </widget>
       </item>
      </layout>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="">
+   <property name="geometry">
+    <rect>
+     <x>10</x>
+     <y>230</y>
+     <width>301</width>
+     <height>26</height>
+    </rect>
+   </property>
+   <layout class="QHBoxLayout" name="horizontalLayout_4">
+    <item>
+     <widget class="QPushButton" name="ShowImage">
+      <property name="text">
+       <string>Показать изображение</string>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QCheckBox" name="checkBox_Nullble">
+      <property name="text">
+       <string>Значение не существует</string>
+      </property>
+     </widget>
     </item>
    </layout>
   </widget>

@@ -31,11 +31,19 @@ public:
         Range,  // для Integer/Double (min/max)
     };
 
+    enum class NullMode
+    {
+        Any,     // показывать всё (не фильтровать по NULL)
+        NotNull, // показывать только NOT NULL
+        IsNull,  // показывать только NULL
+    };
+
     struct FilterSpec
     {
         QString dbName;
         TableColumnType type = TableColumnType::String;
         FilterOp op = FilterOp::Equals;
+        NullMode nullMode = NullMode::Any;
         QVariant v1; // для Equals: значение; для Range: min (может быть invalid)
         QVariant v2; // для Range: max (может быть invalid)
     };
@@ -63,6 +71,7 @@ private:
         QPointer<QLineEdit> minEdit;
         QPointer<QLineEdit> maxEdit;
         QPointer<QComboBox> boolCombo;
+        QPointer<QComboBox> nullCombo;
     };
 
     using CreatorFn = std::function<void(const ColumnDescriptor &)>;
@@ -72,6 +81,7 @@ private:
     void addIntegerRange(const ColumnDescriptor &col);
     void addDoubleRange(const ColumnDescriptor &col);
     void addBooleanTriState(const ColumnDescriptor &col);
+    QComboBox *createNullModeCombo(QWidget *parent) const;
 
     QVector<FilterSpec> collectFiltersImpl() const;
     // Если clearInvalid == false: при первой ошибке вернёт false, заполнит errorTextOut и focusOut.

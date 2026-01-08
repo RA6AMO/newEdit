@@ -2,6 +2,7 @@
 #include "Dialogs_for_row_add/NumAdd.h"
 #include "Dialogs_for_row_add/DialogUiUtils.h"
 #include <QDoubleValidator>
+#include <QCheckBox>
 #include <QLocale>
 #include <QMetaType>
 
@@ -82,6 +83,12 @@ void NumAddDialog::onCancelClicked()
 
 void NumAddDialog::onNextClicked()
 {
+    // NULL (nullable): пропускаем валидацию и выходим
+    if (checkBox_Nullble->isVisible() && checkBox_Nullble->isChecked()) {
+        done(ResultNext);
+        return;
+    }
+
     // Валидация только при нажатии "Далее"
     if (m_mode == NumberMode::Integer) {
         const auto v = value();
@@ -130,25 +137,54 @@ EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& f
         }
     }
 
+    // Nullable/NULL UI
+    dlg.checkBox_Nullble->setVisible(initial.itsNullable);
+    dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
+
+    QString cachedText;
+    bool hasCache = false;
+    auto applyNullState = [&]() {
+        const bool isNull = dlg.checkBox_Nullble->isChecked();
+        if (isNull) {
+            if (!hasCache) {
+                cachedText = dlg.lineEditWhole->text();
+                hasCache = true;
+            }
+            dlg.lineEditWhole->clear();
+            dlg.lineEditWhole->setEnabled(false);
+        } else {
+            dlg.lineEditWhole->setEnabled(true);
+            if (hasCache) {
+                dlg.lineEditWhole->setText(cachedText);
+            }
+        }
+    };
+    QObject::connect(dlg.checkBox_Nullble, &QCheckBox::toggled, &dlg, [&]() { applyNullState(); });
+    applyNullState();
+
     DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
 
     // Выполнение диалога
     const int result = dlg.exec();
 
     EditResult editResult;
+    editResult.itsNullable = initial.itsNullable;
+    editResult.itsNull = initial.itsNullable && dlg.checkBox_Nullble->isChecked();
 
     if (result == ResultPrev) {
         editResult.nav = EditNav::Prev;
         // При "Назад" значение игнорируем (невалидный ввод не тащим никуда)
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
-        // При "Далее" значение уже проверено в onNextClicked
-        if (mode == NumberMode::Integer) {
-            const auto v = dlg.value();
-            if (v) editResult.value = QVariant::fromValue(*v);
-        } else {
-            const auto v = dlg.valueDouble();
-            if (v) editResult.value = QVariant::fromValue(*v);
+        if (!editResult.itsNull) {
+            // При "Далее" значение уже проверено в onNextClicked
+            if (mode == NumberMode::Integer) {
+                const auto v = dlg.value();
+                if (v) editResult.value = QVariant::fromValue(*v);
+            } else {
+                const auto v = dlg.valueDouble();
+                if (v) editResult.value = QVariant::fromValue(*v);
+            }
         }
         // Если невалидно (не должно случиться, но на всякий случай)
         // value останется nullopt, цикл останется на текущей колонке

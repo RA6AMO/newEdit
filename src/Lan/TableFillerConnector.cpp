@@ -192,6 +192,9 @@ void TableFillerConnector::ReplyAboutTable()
         ColumnDescriptor d;
         d.dbName = dbName;  // Сохраняем исходное имя из DB
         d.title = displayTitleForColumn(table, dbName);
+        // Сервер отдаёт булево: true если поле допускает NULL.
+        // По умолчанию (если ключа нет) считаем nullable, чтобы не ужесточать поведение клиента.
+        d.isNullable = colO.value(QStringLiteral("is_nullable")).toBool(true);
 
         // Приоритет важен: *_link_ должен победить *_.
         if (dbName.startsWith(QStringLiteral("image_link_"), Qt::CaseInsensitive)) {

@@ -1,6 +1,7 @@
 // BoolAdd.cpp
 #include "Dialogs_for_row_add/BoolAdd.h"
 #include "Dialogs_for_row_add/DialogUiUtils.h"
+#include <QCheckBox>
 
 BoolAddDialog::BoolAddDialog(QWidget* parent)
     : QDialog(parent)
@@ -48,16 +49,45 @@ EditResult BoolAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
         dlg.setValue(initial.value->toBool());
     }
 
+    // Nullable/NULL UI
+    dlg.checkBox_Nullble->setVisible(initial.itsNullable);
+    dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
+
+    bool cachedValue = false;
+    bool hasCache = false;
+    auto applyNullState = [&]() {
+        const bool isNull = dlg.checkBox_Nullble->isChecked();
+        if (isNull) {
+            if (!hasCache) {
+                cachedValue = dlg.checkBox->isChecked();
+                hasCache = true;
+            }
+            dlg.checkBox->setChecked(false);
+            dlg.checkBox->setEnabled(false);
+        } else {
+            dlg.checkBox->setEnabled(true);
+            if (hasCache) {
+                dlg.checkBox->setChecked(cachedValue);
+            }
+        }
+    };
+    QObject::connect(dlg.checkBox_Nullble, &QCheckBox::toggled, &dlg, [&]() { applyNullState(); });
+    applyNullState();
+
     DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
 
     const int result = dlg.exec();
 
     EditResult editResult;
+    editResult.itsNullable = initial.itsNullable;
+    editResult.itsNull = initial.itsNullable && dlg.checkBox_Nullble->isChecked();
     if (result == ResultPrev) {
         editResult.nav = EditNav::Prev;
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
-        editResult.value = QVariant::fromValue(dlg.value());
+        if (!editResult.itsNull) {
+            editResult.value = QVariant::fromValue(dlg.value());
+        }
     } else {
         editResult.nav = EditNav::Cancel;
     }

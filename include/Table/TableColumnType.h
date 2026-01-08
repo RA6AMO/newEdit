@@ -25,5 +25,6 @@ struct ColumnDescriptor
     QString title;
     QString dbName;  // Исходное имя столбца из DB/сервера
     TableColumnType type = TableColumnType::String;
+    bool isNullable = false; // Сервер: columns[].is_nullable (true если поле допускает NULL)
     QVariant defaultValue;
 };

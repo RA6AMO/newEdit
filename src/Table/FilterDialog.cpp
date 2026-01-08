@@ -62,6 +62,15 @@ FilterDialog::~FilterDialog()
     delete ui;
 }
 
+QComboBox *FilterDialog::createNullModeCombo(QWidget *parent) const
+{
+    auto *combo = new QComboBox(parent);
+    combo->addItem(tr("Показывать всё"), static_cast<int>(NullMode::Any));
+    combo->addItem(tr("Только NOT NULL"), static_cast<int>(NullMode::NotNull));
+    combo->addItem(tr("Только NULL"), static_cast<int>(NullMode::IsNull));
+    return combo;
+}
+
 void FilterDialog::ensureFactory()
 {
     if (!m_creators.isEmpty()) {
@@ -157,12 +166,19 @@ void FilterDialog::addIntegerRange(const ColumnDescriptor &col)
     minEdit->setValidator(vMin);
     maxEdit->setValidator(vMax);
 
+    QComboBox *nullCombo = nullptr;
+    if (col.isNullable) {
+        nullCombo = createNullModeCombo(editor);
+        editor->layout()->addWidget(nullCombo);
+    }
+
     m_form->addRow(col.title + ":", editor);
 
     FieldBinding b;
     b.col = col;
     b.minEdit = minEdit;
     b.maxEdit = maxEdit;
+    b.nullCombo = nullCombo;
     m_bindings.push_back(b);
 }
 
@@ -189,27 +205,48 @@ void FilterDialog::addDoubleRange(const ColumnDescriptor &col)
     minEdit->setValidator(vMin);
     maxEdit->setValidator(vMax);
 
+    QComboBox *nullCombo = nullptr;
+    if (col.isNullable) {
+        nullCombo = createNullModeCombo(editor);
+        editor->layout()->addWidget(nullCombo);
+    }
+
     m_form->addRow(col.title + ":", editor);
 
     FieldBinding b;
     b.col = col;
     b.minEdit = minEdit;
     b.maxEdit = maxEdit;
+    b.nullCombo = nullCombo;
     m_bindings.push_back(b);
 }
 
 void FilterDialog::addBooleanTriState(const ColumnDescriptor &col)
 {
-    auto *combo = new QComboBox(ui->scrollAreaWidgetContents);
-    combo->addItem(tr("Любой"), QVariant());          // invalid => Any (не фильтруем)
+    auto *editor = new QWidget(ui->scrollAreaWidgetContents);
+    auto *h = new QHBoxLayout(editor);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(6);
+
+    auto *combo = new QComboBox(editor);
+    combo->addItem(tr("Любой"), QVariant()); // invalid => Any (не фильтруем)
     combo->addItem(tr("Да"), QVariant(true));
     combo->addItem(tr("Нет"), QVariant(false));
 
-    m_form->addRow(col.title + ":", combo);
+    h->addWidget(combo);
+
+    QComboBox *nullCombo = nullptr;
+    if (col.isNullable) {
+        nullCombo = createNullModeCombo(editor);
+        h->addWidget(nullCombo);
+    }
+
+    m_form->addRow(col.title + ":", editor);
 
     FieldBinding b;
     b.col = col;
     b.boolCombo = combo;
+    b.nullCombo = nullCombo;
     m_bindings.push_back(b);
 }
 
@@ -221,20 +258,48 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
     const QLocale loc;
 
     for (const FieldBinding &b : m_bindings) {
+        NullMode nullMode = NullMode::Any;
+        if (b.nullCombo) {
+            bool ok = false;
+            const int v = b.nullCombo->currentData().toInt(&ok);
+            if (ok) {
+                nullMode = static_cast<NullMode>(v);
+            }
+        }
+
         switch (b.col.type) {
         case TableColumnType::Boolean: {
             if (!b.boolCombo) {
                 break;
             }
+
+            // NULL-only: игнорируем значение bool и отправляем только nullMode.
+            if (nullMode == NullMode::IsNull) {
+                FilterSpec s;
+                s.dbName = b.col.dbName;
+                s.type = b.col.type;
+                s.op = FilterOp::Equals;
+                s.nullMode = nullMode;
+                out.push_back(s);
+                break;
+            }
+
             const QVariant v = b.boolCombo->currentData();
-            if (!v.isValid()) {
+            const bool hasBoolValue = v.isValid();
+
+            // Если нет значения и нет NOT NULL режима — фильтр не добавляем.
+            if (!hasBoolValue && (nullMode == NullMode::Any)) {
                 break; // Any
             }
+
             FilterSpec s;
             s.dbName = b.col.dbName;
             s.type = b.col.type;
             s.op = FilterOp::Equals;
-            s.v1 = v;
+            s.nullMode = nullMode;
+            if (hasBoolValue) {
+                s.v1 = v;
+            }
             out.push_back(s);
             break;
         }
@@ -242,9 +307,21 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
             if (!b.minEdit || !b.maxEdit) {
                 break;
             }
+
+            // NULL-only: игнорируем диапазон и отправляем только nullMode.
+            if (nullMode == NullMode::IsNull) {
+                FilterSpec s;
+                s.dbName = b.col.dbName;
+                s.type = b.col.type;
+                s.op = FilterOp::Range;
+                s.nullMode = nullMode;
+                out.push_back(s);
+                break;
+            }
+
             const QString minText = b.minEdit->text().trimmed();
             const QString maxText = b.maxEdit->text().trimmed();
-            if (minText.isEmpty() && maxText.isEmpty()) {
+            if (minText.isEmpty() && maxText.isEmpty() && (nullMode == NullMode::Any)) {
                 break;
             }
 
@@ -265,7 +342,7 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
                 }
             }
 
-            if (!v1.isValid() && !v2.isValid()) {
+            if (!v1.isValid() && !v2.isValid() && (nullMode == NullMode::Any)) {
                 break;
             }
 
@@ -273,6 +350,7 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
             s.dbName = b.col.dbName;
             s.type = b.col.type;
             s.op = FilterOp::Range;
+            s.nullMode = nullMode;
             s.v1 = v1;
             s.v2 = v2;
             out.push_back(s);
@@ -282,9 +360,21 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
             if (!b.minEdit || !b.maxEdit) {
                 break;
             }
+
+            // NULL-only: игнорируем диапазон и отправляем только nullMode.
+            if (nullMode == NullMode::IsNull) {
+                FilterSpec s;
+                s.dbName = b.col.dbName;
+                s.type = b.col.type;
+                s.op = FilterOp::Range;
+                s.nullMode = nullMode;
+                out.push_back(s);
+                break;
+            }
+
             const QString minText = b.minEdit->text().trimmed();
             const QString maxText = b.maxEdit->text().trimmed();
-            if (minText.isEmpty() && maxText.isEmpty()) {
+            if (minText.isEmpty() && maxText.isEmpty() && (nullMode == NullMode::Any)) {
                 break;
             }
 
@@ -305,7 +395,7 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
                 }
             }
 
-            if (!v1.isValid() && !v2.isValid()) {
+            if (!v1.isValid() && !v2.isValid() && (nullMode == NullMode::Any)) {
                 break;
             }
 
@@ -313,6 +403,7 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
             s.dbName = b.col.dbName;
             s.type = b.col.type;
             s.op = FilterOp::Range;
+            s.nullMode = nullMode;
             s.v1 = v1;
             s.v2 = v2;
             out.push_back(s);
@@ -344,6 +435,18 @@ bool FilterDialog::validateRangeFields(bool clearInvalid, QString *errorTextOut,
         }
         if (!b.minEdit || !b.maxEdit) {
             continue;
+        }
+
+        // Если выбран "только NULL", то диапазон игнорируем и не валидируем.
+        if (b.nullCombo) {
+            bool ok = false;
+            const int v = b.nullCombo->currentData().toInt(&ok);
+            if (ok) {
+                const NullMode nm = static_cast<NullMode>(v);
+                if (nm == NullMode::IsNull) {
+                    continue;
+                }
+            }
         }
 
         const QString minText = b.minEdit->text().trimmed();

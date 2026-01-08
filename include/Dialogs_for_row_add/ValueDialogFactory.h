@@ -11,7 +11,8 @@ struct EditResult {
     std::optional<QVariant> additionalValue; // имеет смысл в основном для Next
     QString Name;
     QString Link;
-
+    bool itsNullable{false};
+    bool itsNull{false};
 };
 
 class QWidget;

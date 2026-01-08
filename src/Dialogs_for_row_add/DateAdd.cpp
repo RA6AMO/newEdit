@@ -1,6 +1,7 @@
 // DateAdd.cpp
 #include "Dialogs_for_row_add/DateAdd.h"
 #include "Dialogs_for_row_add/DialogUiUtils.h"
+#include <QCheckBox>
 #include <QMetaType>
 
 DateAddDialog::DateAddDialog(QWidget* parent)
@@ -79,20 +80,51 @@ EditResult DateAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
         }
     }
 
+    // Nullable/NULL UI
+    dlg.checkBox_Nullble->setVisible(initial.itsNullable);
+    dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
+
+    QDateTime cachedDt;
+    bool hasCache = false;
+    auto applyNullState = [&]() {
+        const bool isNull = dlg.checkBox_Nullble->isChecked();
+        if (isNull) {
+            if (!hasCache) {
+                cachedDt = dlg.dateTimeEdit->dateTime();
+                hasCache = true;
+            }
+            // По твоему решению: сбросить на текущую дату/время, запретить редактирование,
+            // а в результат отправлять NULL.
+            dlg.dateTimeEdit->setDateTime(QDateTime::currentDateTime());
+            dlg.dateTimeEdit->setEnabled(false);
+        } else {
+            dlg.dateTimeEdit->setEnabled(true);
+            if (hasCache && cachedDt.isValid()) {
+                dlg.dateTimeEdit->setDateTime(cachedDt);
+            }
+        }
+    };
+    QObject::connect(dlg.checkBox_Nullble, &QCheckBox::toggled, &dlg, [&]() { applyNullState(); });
+    applyNullState();
+
     DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
 
     // Выполнение диалога
     const int result = dlg.exec();
 
     EditResult editResult;
+    editResult.itsNullable = initial.itsNullable;
+    editResult.itsNull = initial.itsNullable && dlg.checkBox_Nullble->isChecked();
 
     if (result == ResultPrev) {
         editResult.nav = EditNav::Prev;
         // При "Назад" значение игнорируем
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
-        // При "Далее" возвращаем QDateTime
-        editResult.value = QVariant::fromValue(dlg.dateTime());
+        if (!editResult.itsNull) {
+            // При "Далее" возвращаем QDateTime
+            editResult.value = QVariant::fromValue(dlg.dateTime());
+        }
     } else {
         // Cancel или любое другое закрытие = отмена
         editResult.nav = EditNav::Cancel;

@@ -158,9 +158,24 @@ void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
         return;
     }
 
+    // NULL support: если вызывающая сторона не положила ключи в draft.fields для части колонок,
+    // то считаем это "null" (серверный NULL), чтобы buildPlanOrThrow мог корректно сериализовать.
+    // Важно: не модифицируем исходный draft (const&), а работаем с копией.
+    NewRowDraft normalized = draft;
+    for (auto it = normalized.Types.constBegin(); it != normalized.Types.constEnd(); ++it) {
+        const QString dbName = it.key();
+        const TableColumnType type = it.value();
+        if (dbName == QStringLiteral("id")) continue;
+        if (type == TableColumnType::ButtonDelegate) continue;
+        if (type == TableColumnType::CustomDelegate) continue;
+        if (!normalized.fields.contains(dbName)) {
+            normalized.fields.insert(dbName, QVariant());
+        }
+    }
+
     RowSendPlan plan;
     try {
-        plan = buildPlanOrThrow(draft);
+        plan = buildPlanOrThrow(normalized);
     } catch (const std::exception &e) {
         emit rowAddError
         (QStringLiteral("validation: %1").arg(QString::fromUtf8(e.what())));
@@ -203,6 +218,19 @@ void RowFillerConnector::requestDataAboutData(int nodeId,
                 break;
             case FilterDialog::FilterOp::Range:
                 filterObject.insert(QStringLiteral("op"), QStringLiteral("range"));
+                break;
+            }
+
+            // nullable-фильтр: any / not_null / null
+            switch (filterSpec.nullMode) {
+            case FilterDialog::NullMode::Any:
+                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("any"));
+                break;
+            case FilterDialog::NullMode::NotNull:
+                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("not_null"));
+                break;
+            case FilterDialog::NullMode::IsNull:
+                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("null"));
                 break;
             }
 
@@ -398,7 +426,6 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
                 break;
             }
 
-            // Вложения отправляем во 2-й запрос (upload).
             Attachment aBig;
             aBig.dbName = dbName;
             aBig.role = QStringLiteral("image");
