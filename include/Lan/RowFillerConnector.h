@@ -51,6 +51,10 @@ public:
     // Устанавливает parent-виджет для диалогов ошибок (QMessageBox).
     void setDialogParent(QWidget *parent);
 
+    // Передаём ожидаемый порядок колонок (по dbName) для сборки строк из JSON rows.
+    // Также сохраняем ожидаемые nodeId/tableName для проверки совместимости ответа.
+    void setExpectedColumns(int nodeId, const QVector<ColumnDescriptor> &columns);
+
 public slots:
     // Главный метод: провалидирует NewRowDraft, затем отправит 2 запросами:
     // 1) create (JSON) -> rowId
@@ -68,7 +72,13 @@ signals:
     // Полный успех
     void rowAdd(quint64 rowId);
 
-    void tableDataReceived(int nodeId, const QByteArray &payload, quint64 requestSeq);
+    // Готовые строки в порядке columns(dbName), total/offset/limit из ответа сервера.
+    void tableDataReceived(int nodeId,
+                           const QVector<QVector<QVariant>> &rows,
+                           qint64 total,
+                           int offset,
+                           int limit,
+                           quint64 requestSeq);
     void tableDataError(const QString &message);
 
 public:
@@ -117,5 +127,10 @@ private:
 
     // Parent-виджет для диалогов ошибок (QMessageBox).
     QPointer<QWidget> m_dialogParent;
+
+    // Контекст для парсинга /table/data/get
+    int m_expectedNodeId = -1;
+    QString m_expectedTableName;
+    QVector<QString> m_dbNameOrder;
 
 };

@@ -471,6 +471,11 @@ void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table,
     }
     lock.unlock();
 
+    // Передаём порядок колонок для сборки строк из JSON rows (в RowFillerConnector).
+    if (rowFillerConnector) {
+        rowFillerConnector->setExpectedColumns(m_currentNodeId, columns);
+    }
+
     tableDataInitializer();
 }
 
@@ -517,7 +522,12 @@ void TableInteract::handleDataRequest(QVector<FilterDialog::FilterSpec> filters)
 
 }
 
-void TableInteract::handleTableDataReceived(int nodeId, const QByteArray &payload, quint64 requestSeq)
+void TableInteract::handleTableDataReceived(int nodeId,
+                                            const QVector<QVector<QVariant>> &rows,
+                                            qint64 total,
+                                            int offset,
+                                            int limit,
+                                            quint64 requestSeq)
 {
     Q_UNUSED(nodeId);
 
@@ -525,20 +535,18 @@ void TableInteract::handleTableDataReceived(int nodeId, const QByteArray &payloa
         // Устаревший ответ - игнорируем
         return;
     }
-    // По твоей просьбе: пока не парсим, просто логируем (потом заменишь на заполнение модели)
-    // Ожидаем JSON вида:
-    // { "totalCount": 123, "rows": [...] }  (формат можно будет уточнить)
-    const QJsonDocument doc = QJsonDocument::fromJson(payload);
-    if (doc.isObject()) {
-        const QJsonObject obj = doc.object();
-        const QJsonValue totalV = obj.value(QStringLiteral("totalCount"));
-        if (totalV.isDouble()) {
-            emit totalCountChanged(qint64(totalV.toDouble()));
-        }
+
+    emit totalCountChanged(total);
+
+    Q_UNUSED(offset);
+    Q_UNUSED(limit);
+
+    if (!tableModel) {
+        return;
     }
 
-    // TODO: заполнение модели rows...
-    qDebug() << "tableDataReceived payload bytes =" << payload.size();
+    // Заполняем ТОЛЬКО строки (колонки не пересоздаём).
+    tableModel->setRowsPage(rows);
 }
 
 void TableInteract::handleTableDataError(const QString &message)

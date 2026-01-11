@@ -59,7 +59,12 @@ private slots:
     void handleButtonDelegateClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
 
     void handleDataRequest(QVector<FilterDialog::FilterSpec> filters);
-    void handleTableDataReceived(int nodeId, const QByteArray &payload, quint64 requestSeq);
+    void handleTableDataReceived(int nodeId,
+                                 const QVector<QVector<QVariant>> &rows,
+                                 qint64 total,
+                                 int offset,
+                                 int limit,
+                                 quint64 requestSeq);
     void handleTableDataError(const QString &message);
 
 private:
@@ -75,6 +80,8 @@ private:
     void tableDataInitializer();
 
     std::pair<QString,QVector<ColumnDescriptor>> currentTableData;
+
+
     quint64 m_requestSeq = 0;
     quint64 m_dataRequestSeq = 0;
     int m_currentNodeId = -1;

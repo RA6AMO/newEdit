@@ -18,6 +18,12 @@ public:
 
     void clear();
 
+    // Очищает ТОЛЬКО строки (m_data/m_rowCount). Структуру колонок (m_columns/m_columnCount) не трогает.
+    void clearRows();
+
+    // Заменяет текущие строки на пришедшую страницу данных. Колонки не трогаем.
+    void setRowsPage(const QVector<QVector<QVariant>> &rows);
+
 
     bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole);
 

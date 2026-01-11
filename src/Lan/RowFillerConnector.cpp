@@ -1,6 +1,7 @@
 #include "Lan/RowFillerConnector.h"
 
 #include "adressConfig.h"
+#include "Helps/msgDialog.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -144,6 +145,23 @@ void RowFillerConnector::setAddEndpointPath(QString path)
 void RowFillerConnector::setDialogParent(QWidget *parent)
 {
     m_dialogParent = parent;
+}
+
+void RowFillerConnector::setExpectedColumns(int nodeId, const QVector<ColumnDescriptor> &columns)
+{
+    m_expectedNodeId = nodeId;
+    m_dbNameOrder.clear();
+    m_dbNameOrder.reserve(columns.size());
+    for (const auto &c : columns) {
+        m_dbNameOrder.push_back(c.dbName);
+    }
+
+    // Ожидаемое имя таблицы по nodeId (как на сервере: nodeId 1-based -> kTableNames[nodeId-1])
+    if (nodeId > 0 && static_cast<size_t>(nodeId - 1) < kTableNames.size()) {
+        m_expectedTableName = QString::fromStdString(kTableNames[static_cast<size_t>(nodeId - 1)]);
+    } else {
+        m_expectedTableName.clear();
+    }
 }
 
 
@@ -698,13 +716,164 @@ void RowFillerConnector::ReplyAboutData()
     }
     reply->deleteLater();
 
+    const int nodeId = reply->property("nodeId").toInt();
+    const quint64 requestSeq = reply->property("requestSeq").toULongLong();
+
+    auto fail = [&](const QString &debugText, const QString &releaseText = QString()) {
+        const QString msg = releaseText.isEmpty() ? debugText : releaseText;
+        emit tableDataError(msg);
+        qWarning() << "[RowFillerConnector] tableData:" << debugText;
+        MsgDialog::show(debugText, releaseText, MsgDialog::Type::Error);
+    };
+
+    // 1) Сетевая ошибка
     if (reply->error() != QNetworkReply::NoError) {
-        emit tableDataError(QStringLiteral("network: %1").arg(reply->errorString()));
+        fail(QStringLiteral("Ошибка сети: %1").arg(reply->errorString()),
+             QStringLiteral("Ошибка сети"));
         return;
     }
 
+    // 2) HTTP код (если есть)
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300)) {
+        const QString reasonPhrase = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
+        const QByteArray body = reply->readAll();
+        QString bodyText;
+        if (!body.isEmpty() && body.size() < 1024) {
+            bodyText = QString::fromUtf8(body).trimmed();
+        }
+        const QString dbg = bodyText.isEmpty()
+                                ? QStringLiteral("HTTP %1: %2").arg(httpStatus).arg(reasonPhrase)
+                                : QStringLiteral("HTTP %1: %2\n%3").arg(httpStatus).arg(reasonPhrase, bodyText);
+        fail(dbg, QStringLiteral("Ошибка сервера"));
+        return;
+    }
+
+    // 3) Читаем payload
     const QByteArray payload = reply->readAll();
-    const int nodeId = reply->property("nodeId").toInt();
-    const quint64 requestSeq = reply->property("requestSeq").toULongLong();
-    emit tableDataReceived(nodeId, payload, requestSeq);
+    if (payload.isEmpty()) {
+        fail(QStringLiteral("Пустой ответ от сервера"), QStringLiteral("Пустой ответ от сервера"));
+        return;
+    }
+
+    // 4) Парсим JSON
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        fail(QStringLiteral("Ошибка JSON: %1 (offset %2)")
+                 .arg(parseError.errorString())
+                 .arg(parseError.offset),
+             QStringLiteral("Некорректный ответ сервера"));
+        return;
+    }
+    if (!doc.isObject()) {
+        fail(QStringLiteral("Ошибка JSON: ожидался объект"), QStringLiteral("Некорректный ответ сервера"));
+        return;
+    }
+
+    const QJsonObject root = doc.object();
+
+    // 5) Единый формат ошибок LAN: { ok:false, error:{code,message,details?} }
+    if (root.contains(QStringLiteral("ok")) && !root.value(QStringLiteral("ok")).toBool(true)) {
+        const QJsonObject errObj = root.value(QStringLiteral("error")).toObject();
+        const QString code = errObj.value(QStringLiteral("code")).toString();
+        const QString message = errObj.value(QStringLiteral("message")).toString();
+        const QJsonValue detailsV = errObj.value(QStringLiteral("details"));
+        QString details;
+        if (!detailsV.isUndefined() && !detailsV.isNull()) {
+            if (detailsV.isObject() || detailsV.isArray()) {
+                details = QString::fromUtf8(QJsonDocument(detailsV.toObject()).toJson(QJsonDocument::Compact));
+                if (details.isEmpty() && detailsV.isArray()) {
+                    details = QString::fromUtf8(QJsonDocument(detailsV.toArray()).toJson(QJsonDocument::Compact));
+                }
+            } else {
+                details = detailsV.toVariant().toString();
+            }
+        }
+
+        QString dbg = QStringLiteral("server error");
+        if (!code.isEmpty()) dbg += QStringLiteral(" [%1]").arg(code);
+        if (!message.isEmpty()) dbg += QStringLiteral(": %1").arg(message);
+        if (!details.isEmpty()) dbg += QStringLiteral("\n%1").arg(details);
+        fail(dbg, QStringLiteral("Ошибка сервера"));
+        return;
+    }
+
+    if (!root.contains(QStringLiteral("ok"))) {
+        fail(QStringLiteral("Ответ сервера без поля ok"), QStringLiteral("Некорректный ответ сервера"));
+        return;
+    }
+
+    const QJsonObject dataObj = root.value(QStringLiteral("data")).toObject();
+    if (dataObj.isEmpty()) {
+        fail(QStringLiteral("Ответ сервера: отсутствует объект data"), QStringLiteral("Некорректный ответ сервера"));
+        return;
+    }
+
+    const int dataNodeId = dataObj.value(QStringLiteral("nodeId")).toInt(0);
+    const QString dataTable = dataObj.value(QStringLiteral("table")).toString();
+
+    // expectedTable по nodeId (как в include/Table/TableColumnType.h::kTableNames)
+    QString expectedTable;
+    if (nodeId > 0 && static_cast<size_t>(nodeId - 1) < kTableNames.size()) {
+        expectedTable = QString::fromStdString(kTableNames[static_cast<size_t>(nodeId - 1)]);
+    }
+
+    // 6) Проверка совместимости nodeId/table
+    if (dataNodeId != 0 && dataNodeId != nodeId) {
+        fail(QStringLiteral("Несовпадение nodeId: запрос=%1, ответ=%2").arg(nodeId).arg(dataNodeId),
+             QStringLiteral("Ошибка сервера"));
+        return;
+    }
+    if (!expectedTable.isEmpty() && !dataTable.isEmpty() && dataTable != expectedTable) {
+        fail(QStringLiteral("Несовпадение table: ожидалось=%1, пришло=%2").arg(expectedTable, dataTable),
+             QStringLiteral("Ошибка сервера"));
+        return;
+    }
+    if (!m_expectedTableName.isEmpty() && !dataTable.isEmpty() && dataTable != m_expectedTableName) {
+        fail(QStringLiteral("Несовпадение table (клиентский контекст): ожидалось=%1, пришло=%2")
+                 .arg(m_expectedTableName, dataTable),
+             QStringLiteral("Ошибка сервера"));
+        return;
+    }
+
+    // 7) Метаданные страницы
+    const qint64 total = static_cast<qint64>(dataObj.value(QStringLiteral("total")).toDouble(0.0));
+    const int offset = dataObj.value(QStringLiteral("offset")).toInt(0);
+    const int limit = dataObj.value(QStringLiteral("limit")).toInt(0);
+
+    // 8) rows -> QVector<QVector<QVariant>>
+    if (m_dbNameOrder.isEmpty()) {
+        fail(QStringLiteral("RowFillerConnector: порядок колонок не задан (setExpectedColumns)"),
+             QStringLiteral("Ошибка клиента: не заданы колонки"));
+        return;
+    }
+
+    const QJsonValue rowsV = dataObj.value(QStringLiteral("rows"));
+    if (!rowsV.isArray()) {
+        fail(QStringLiteral("Ответ сервера: data.rows не массив"), QStringLiteral("Некорректный ответ сервера"));
+        return;
+    }
+
+    const QJsonArray rowsA = rowsV.toArray();
+    QVector<QVector<QVariant>> rows;
+    rows.reserve(rowsA.size());
+
+    for (const QJsonValue &rv : rowsA) {
+        if (!rv.isObject()) {
+            fail(QStringLiteral("Ответ сервера: элемент rows не объект"), QStringLiteral("Некорректный ответ сервера"));
+            return;
+        }
+        const QJsonObject rowObj = rv.toObject();
+
+        QVector<QVariant> row;
+        row.reserve(m_dbNameOrder.size());
+        for (const QString &dbName : m_dbNameOrder) {
+            const QJsonValue v = rowObj.value(dbName);
+            row.push_back(v.isUndefined() ? QVariant() : v.toVariant());
+        }
+        rows.push_back(std::move(row));
+    }
+
+    emit tableDataReceived(nodeId, rows, total, offset, limit, requestSeq);
 }

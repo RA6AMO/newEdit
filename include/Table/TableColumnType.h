@@ -28,3 +28,7 @@ struct ColumnDescriptor
     bool isNullable = false; // Сервер: columns[].is_nullable (true если поле допускает NULL)
     QVariant defaultValue;
 };
+
+inline const std::vector<std::string> kTableNames = {
+    "milling_tool_catalog",
+};

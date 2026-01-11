@@ -31,6 +31,45 @@ void TableDataModel::clear()
     endResetModel();
 }
 
+void TableDataModel::clearRows()
+{
+    if (m_rowCount <= 0) {
+        m_data.clear();
+        m_rowCount = 0;
+        return;
+    }
+
+    beginRemoveRows(QModelIndex(), 0, m_rowCount - 1);
+    m_data.clear();
+    m_rowCount = 0;
+    endRemoveRows();
+}
+
+void TableDataModel::setRowsPage(const QVector<QVector<QVariant>> &rows)
+{
+    // Колонки/заголовки не трогаем — только строки.
+    clearRows();
+
+    const int newCount = rows.size();
+    if (newCount <= 0) {
+        return; // пустая страница -> 0 строк
+    }
+
+    beginInsertRows(QModelIndex(), 0, newCount - 1);
+
+    m_data = rows;
+    m_rowCount = newCount;
+
+    // Нормализуем ширину строк под текущее число колонок модели
+    for (auto &r : m_data) {
+        if (r.size() != m_columnCount) {
+            r.resize(m_columnCount);
+        }
+    }
+
+    endInsertRows();
+}
+
 
 
 bool TableDataModel::removeRows(int row, int count, const QModelIndex &parent)
@@ -217,7 +256,43 @@ QVariant TableDataModel::data(const QModelIndex &index, int role) const
     if (index.row() >= m_rowCount || index.column() >= m_columnCount)
         return QVariant();
 
-    return m_data[index.row()][index.column()];  // Возвращаем данныея из m_data
+    const QVariant v = m_data[index.row()][index.column()];
+    if (!v.isValid() || v.isNull()) {
+        return QVariant();
+    }
+
+    const TableColumnType t = (index.column() < m_columns.size())
+                                  ? m_columns[index.column()].type
+                                  : TableColumnType::String;
+
+    switch (t) {
+    case TableColumnType::Boolean:
+        return v.toBool() ? QStringLiteral("Да") : QStringLiteral("Нет");
+
+    case TableColumnType::Date:
+        return QVariant(); // пока не показываем даты
+
+    case TableColumnType::Integer: {
+        bool ok = false;
+        const qint64 n = v.toLongLong(&ok);
+        if (ok) return n;
+        return v.toString();
+    }
+
+    case TableColumnType::Double: {
+        bool ok = false;
+        const double d = v.toDouble(&ok);
+        if (ok) return d;
+        return v.toString();
+    }
+
+    case TableColumnType::String:
+        return v.toString();
+
+    default:
+        // Все остальные (сложные) типы пока не показываем
+        return QVariant();
+    }
 }
 
 QVariant TableDataModel::headerData(int section, Qt::Orientation orientation, int role) const
