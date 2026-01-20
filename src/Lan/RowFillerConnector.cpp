@@ -2,6 +2,7 @@
 
 #include "adressConfig.h"
 #include "Helps/msgDialog.h"
+#include "Helps/JsonFileLogger.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -770,6 +771,8 @@ void RowFillerConnector::ReplyAboutData()
         fail(QStringLiteral("Ошибка JSON: ожидался объект"), QStringLiteral("Некорректный ответ сервера"));
         return;
     }
+
+    //JsonFileLogger::write(doc, QStringLiteral("ReplyAboutData"));
 
     const QJsonObject root = doc.object();
 

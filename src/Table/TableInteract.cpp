@@ -560,3 +560,8 @@ void TableInteract::handleTableDataError(const QString &message)
         QMessageBox::Ok
     );
 }
+
+void TableInteract::notSimleTipeCheckForRequest(const QVector<QVector<QVariant>> rows)
+{
+
+}
