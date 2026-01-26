@@ -2,6 +2,7 @@
 
 #include "DelegatsTable.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Lan/ImageRecipientConnector.h"
 #include "Lan/RowFillerConnector.h"
 #include "Lan/TableFillerConnector.h"
 #include "Table/HeaderTable.h"
@@ -29,6 +30,7 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     tableFillerConnector = new TableFillerConnector(this);
     rowFillerConnector = new RowFillerConnector(this);
     rowFillerConnector->setDialogParent(tableView);
+    imageRecipientConnector = new ImageRecipientConnector(this);
 
     filterDialog = new FilterDialog(tableView);
 
@@ -166,6 +168,12 @@ void TableInteract::setupConnections()
                 this, &TableInteract::handleTableDataReceived);
         connect(rowFillerConnector, &RowFillerConnector::tableDataError,
                 this, &TableInteract::handleTableDataError);
+    }
+
+    if (imageRecipientConnector) {
+        connect(imageRecipientConnector, &ImageRecipientConnector::imagesError, this, [](const QString &message) {
+            qWarning() << "imagesError:" << message;
+        });
     }
 
     if (filterDialog) {
@@ -529,8 +537,6 @@ void TableInteract::handleTableDataReceived(int nodeId,
                                             int limit,
                                             quint64 requestSeq)
 {
-    Q_UNUSED(nodeId);
-
     if (requestSeq != m_dataRequestSeq) {
         // Устаревший ответ - игнорируем
         return;
@@ -547,6 +553,67 @@ void TableInteract::handleTableDataReceived(int nodeId,
 
     // Заполняем ТОЛЬКО строки (колонки не пересоздаём).
     tableModel->setRowsPage(rows);
+
+    // Если в текущей таблице есть Image/ImageWithLink колонки и значение в строке не null,
+    // отправляем на сервер ids этих строк + nodeId + small=true.
+    if (!imageRecipientConnector || nodeId <= 0) {
+        return;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+        columns = currentTableData.second;
+    }
+
+    int idColIdx = -1;
+    QVector<int> imageColIdx;
+    imageColIdx.reserve(columns.size());
+
+    for (int i = 0; i < columns.size(); ++i) {
+        const auto &c = columns[i];
+        if (idColIdx < 0 && c.dbName == QStringLiteral("id")) {
+            idColIdx = i;
+        }
+        if (c.type == TableColumnType::Image || c.type == TableColumnType::ImageWithLink) {
+            imageColIdx.push_back(i);
+        }
+    }
+
+    if (idColIdx < 0 || imageColIdx.isEmpty()) {
+        return;
+    }
+
+    QVector<quint64> idsToFetch;
+    idsToFetch.reserve(rows.size());
+
+    for (const auto &row : rows) {
+        if (idColIdx >= row.size()) continue;
+
+        bool hasImageVal = false;
+        for (const int ci : imageColIdx) {
+            if (ci >= row.size()) continue;
+            const QVariant &v = row[ci];
+            if (v.isValid() && !v.isNull()) {
+                hasImageVal = true;
+                break;
+            }
+        }
+        if (!hasImageVal) continue;
+
+        const QVariant &idV = row[idColIdx];
+        if (!idV.isValid() || idV.isNull()) continue;
+
+        bool ok = false;
+        const quint64 id = idV.toULongLong(&ok);
+        if (!ok) continue;
+
+        idsToFetch.push_back(id);
+    }
+
+    if (!idsToFetch.isEmpty()) {
+        imageRecipientConnector->requestImages(nodeId, idsToFetch, /*small=*/true);
+    }
 }
 
 void TableInteract::handleTableDataError(const QString &message)
@@ -559,9 +626,4 @@ void TableInteract::handleTableDataError(const QString &message)
         QStringLiteral("Повторите позже, ошибка сервера."),
         QMessageBox::Ok
     );
-}
-
-void TableInteract::notSimleTipeCheckForRequest(const QVector<QVector<QVariant>> rows)
-{
-
 }

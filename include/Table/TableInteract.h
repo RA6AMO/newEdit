@@ -16,6 +16,7 @@ class MainTable;
 class TableDataModel;
 class TableFillerConnector;
 class RowFillerConnector;
+class ImageRecipientConnector;
 
 /*
 QVector<QString> tableNames = {
@@ -72,6 +73,7 @@ private:
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
     RowFillerConnector *rowFillerConnector;
+    ImageRecipientConnector *imageRecipientConnector;
     FilterDialog *filterDialog;
     std::shared_mutex mut_for_current_table;
 

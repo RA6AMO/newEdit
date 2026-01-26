@@ -1,0 +1,54 @@
+#pragma once
+
+#include <QObject>
+#include <QHash>
+#include <QSet>
+#include <QString>
+#include <QVector>
+
+class QNetworkAccessManager;
+class QNetworkReply;
+
+class ImageRecipientConnector : public QObject
+{
+    Q_OBJECT
+
+public:
+    // Удобный конструктор: сам соберёт serverBaseUrl из SERVER_ADDRESS/SERVER_PORT и прочитает token из QSettings(TOKEN_KEY).
+    explicit ImageRecipientConnector(QObject *parent = nullptr);
+    ImageRecipientConnector(QString serverBaseUrl, QObject *parent = nullptr);
+    ~ImageRecipientConnector() override;
+
+    // Можно переопределить путь эндпоинта без пересборки клиента.
+    // По умолчанию: "/table/images/get"
+    void setEndpointPath(QString path);
+
+public slots:
+    // Запрашивает изображения для строк ids.
+    // small: параметр, который приходит из места вызова (в вашем случае: true).
+    void requestImages(int nodeId, const QVector<quint64> &ids, bool small);
+
+signals:
+    // Пока результат никуда не кладём — это “крючок” для будущей обработки.
+    void imagesReceived(int nodeId, bool small, quint64 requestSeq);
+    void imagesError(const QString &message);
+
+private slots:
+    void onFinished();
+
+private:
+    QString m_serverBaseUrl;
+    QString m_token;
+    QString m_path = QStringLiteral("/table/images/get");
+
+    QNetworkAccessManager *m_networkManager = nullptr;
+
+    // requestSeq: защита от “устаревших” ответов при быстрой пагинации.
+    quint64 m_requestSeq = 0;
+
+    // In-flight дедупликация: если тот же запрос уже выполняется — второй не шлём.
+    QSet<QString> m_inFlightKeys;
+
+    // Привязка reply -> key (чтобы убирать ключ из in-flight на finished).
+    QHash<QNetworkReply*, QString> m_keyByReply;
+};
