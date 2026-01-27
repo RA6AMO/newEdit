@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QHash>
 #include <QSet>
+#include <QImage>
 #include <QString>
 #include <QVector>
 
@@ -30,8 +31,20 @@ public slots:
 
 signals:
     // Пока результат никуда не кладём — это “крючок” для будущей обработки.
+    void imageReceived(int nodeId, quint64 rowId, bool small, quint64 requestSeq);
     void imagesReceived(int nodeId, bool small, quint64 requestSeq);
     void imagesError(const QString &message);
+
+    // Основной сигнал: одна бинарная часть (одно изображение из image_* слота).
+    // dbName — имя колонки (image_...)
+    void imagePartReceived(int nodeId,
+                           quint64 rowId,
+                           bool small,
+                           const QString &dbName,
+                           const QImage &image,
+                           const QString &linkName,
+                           const QString &linkUrl,
+                           quint64 requestSeq);
 
 private slots:
     void onFinished();
@@ -51,4 +64,7 @@ private:
 
     // Привязка reply -> key (чтобы убирать ключ из in-flight на finished).
     QHash<QNetworkReply*, QString> m_keyByReply;
+
+    // Последний seq для конкретного key (nodeId+small+rowId). Нужен, чтобы не отбрасывать ответы других rowId.
+    QHash<QString, quint64> m_latestSeqByKey;
 };

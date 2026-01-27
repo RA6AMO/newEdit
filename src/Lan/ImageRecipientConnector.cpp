@@ -5,11 +5,16 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSettings>
 #include <QUrl>
+#include <QVariant>
+#include <QRegularExpression>
+#include <QImage>
 
 #include <algorithm>
 
@@ -32,20 +37,67 @@ QJsonValue toJsonIntegerLossy(quint64 v)
     return QJsonValue(QString::number(v));
 }
 
-QString makeKey(int nodeId, bool small, const QVector<quint64> &idsSortedUnique)
+QString makeKeySingle(int nodeId, bool small, quint64 rowId)
 {
     QString key;
-    key.reserve(32 + idsSortedUnique.size() * 12);
+    key.reserve(48);
     key += QString::number(nodeId);
     key += QLatin1Char('|');
     key += (small ? QLatin1Char('1') : QLatin1Char('0'));
     key += QLatin1Char('|');
-
-    for (int i = 0; i < idsSortedUnique.size(); ++i) {
-        if (i) key += QLatin1Char(',');
-        key += QString::number(idsSortedUnique[i]);
-    }
+    key += QString::number(rowId);
     return key;
+}
+
+QByteArray extractBoundary(const QByteArray &contentType)
+{
+    // ожидаем: multipart/mixed; boundary=boundary_xxx
+    // boundary может быть в кавычках.
+    // Делаем простую, но устойчивую выборку.
+    const QByteArray ctLower = contentType.toLower();
+    const int bPos = ctLower.indexOf("boundary=");
+    if (bPos < 0) {
+        return QByteArray();
+    }
+    QByteArray b = contentType.mid(bPos + 9).trimmed();
+    const int semi = b.indexOf(';');
+    if (semi >= 0) {
+        b = b.left(semi).trimmed();
+    }
+    if (b.size() >= 2 && ((b.front() == '"' && b.back() == '"') || (b.front() == '\'' && b.back() == '\''))) {
+        b = b.mid(1, b.size() - 2);
+    }
+    return b.trimmed();
+}
+
+QHash<QByteArray, QByteArray> parseHeaders(const QByteArray &headerBlock)
+{
+    QHash<QByteArray, QByteArray> out;
+    const QList<QByteArray> lines = headerBlock.split('\n');
+    for (QByteArray line : lines) {
+        if (!line.isEmpty() && line.endsWith('\r')) {
+            line.chop(1);
+        }
+        const int colon = line.indexOf(':');
+        if (colon <= 0) continue;
+        QByteArray key = line.left(colon).trimmed().toLower();
+        QByteArray val = line.mid(colon + 1).trimmed();
+        if (!key.isEmpty()) {
+            out.insert(std::move(key), std::move(val));
+        }
+    }
+    return out;
+}
+
+QByteArray trimTrailingCrlf(QByteArray b)
+{
+    while (b.endsWith("\r\n")) {
+        b.chop(2);
+    }
+    while (b.endsWith('\n') || b.endsWith('\r')) {
+        b.chop(1);
+    }
+    return b;
 }
 } // namespace
 
@@ -97,37 +149,41 @@ void ImageRecipientConnector::requestImages(int nodeId, const QVector<quint64> &
     std::sort(normalized.begin(), normalized.end());
     normalized.erase(std::unique(normalized.begin(), normalized.end()), normalized.end());
 
-    const QString key = makeKey(nodeId, small, normalized);
-    if (m_inFlightKeys.contains(key)) {
-        return; // дедуп: такой запрос уже выполняется
+    // По требованию: отправляем запрос на КАЖДОЕ изображение по отдельности.
+    // Совместимость с сервером сохраняем через ids:[id] (один элемент), так как эндпоинт ожидает массив.
+    for (const quint64 rowId : normalized) {
+        const QString key = makeKeySingle(nodeId, small, rowId);
+        if (m_inFlightKeys.contains(key)) {
+            continue; // дедуп: такой запрос уже выполняется
+        }
+
+        const quint64 seq = ++m_requestSeq;
+        m_latestSeqByKey.insert(key, seq);
+
+        QJsonObject body;
+        // TODO: если на сервере другие названия ключей (rowIds вместо ids и т.п.) — поменять здесь.
+        body.insert(QStringLiteral("nodeId"), nodeId);
+        body.insert(QStringLiteral("small"), small);
+        QJsonArray idsA;
+        idsA.append(toJsonIntegerLossy(rowId));
+        body.insert(QStringLiteral("ids"), idsA);
+
+        QNetworkRequest request(QUrl(m_serverBaseUrl + m_path));
+        request.setRawHeader("token", m_token.toUtf8());
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
+
+        const QByteArray payload = QJsonDocument(body).toJson(QJsonDocument::Compact);
+        QNetworkReply *reply = m_networkManager->post(request, payload);
+        reply->setProperty("requestSeq", QVariant::fromValue(seq));
+        reply->setProperty("nodeId", nodeId);
+        reply->setProperty("small", small);
+        reply->setProperty("rowId", QVariant::fromValue(static_cast<qulonglong>(rowId)));
+
+        m_inFlightKeys.insert(key);
+        m_keyByReply.insert(reply, key);
+
+        connect(reply, &QNetworkReply::finished, this, &ImageRecipientConnector::onFinished);
     }
-
-    const quint64 seq = ++m_requestSeq;
-
-    QJsonObject body;
-    // TODO: если на сервере другие названия ключей (rowIds вместо ids и т.п.) — поменять здесь.
-    body.insert(QStringLiteral("nodeId"), nodeId);
-    body.insert(QStringLiteral("small"), small);
-    QJsonArray idsA;
-    for (const quint64 id : normalized) {
-        idsA.append(toJsonIntegerLossy(id));
-    }
-    body.insert(QStringLiteral("ids"), idsA);
-
-    QNetworkRequest request(QUrl(m_serverBaseUrl + m_path));
-    request.setRawHeader("token", m_token.toUtf8());
-    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
-
-    const QByteArray payload = QJsonDocument(body).toJson(QJsonDocument::Compact);
-    QNetworkReply *reply = m_networkManager->post(request, payload);
-    reply->setProperty("requestSeq", QVariant::fromValue(seq));
-    reply->setProperty("nodeId", nodeId);
-    reply->setProperty("small", small);
-
-    m_inFlightKeys.insert(key);
-    m_keyByReply.insert(reply, key);
-
-    connect(reply, &QNetworkReply::finished, this, &ImageRecipientConnector::onFinished);
 }
 
 void ImageRecipientConnector::onFinished()
@@ -145,12 +201,16 @@ void ImageRecipientConnector::onFinished()
     const quint64 seq = reply->property("requestSeq").toULongLong();
     const int nodeId = reply->property("nodeId").toInt();
     const bool small = reply->property("small").toBool();
+    const quint64 rowId = reply->property("rowId").toULongLong();
 
-    reply->deleteLater();
-
-    // Устаревший ответ — игнорируем (защита от быстрой пагинации).
-    if (seq != m_requestSeq) {
-        return;
+    // Устаревший ответ — игнорируем (защита от быстрой пагинации), но ВАЖНО:
+    // т.к. запросы теперь по одному rowId, сравниваем “актуальность” по key, а не по глобальному m_requestSeq.
+    if (!key.isEmpty()) {
+        const quint64 latestForKey = m_latestSeqByKey.value(key, 0);
+        if (latestForKey != 0 && seq != latestForKey) {
+            reply->deleteLater();
+            return;
+        }
     }
 
     auto fail = [&](const QString &msg) {
@@ -160,9 +220,11 @@ void ImageRecipientConnector::onFinished()
     if (reply->error() != QNetworkReply::NoError) {
         // Мы не abort() по дизайну, но на всякий случай не считаем отмену “ошибкой”.
         if (reply->error() == QNetworkReply::OperationCanceledError) {
+            reply->deleteLater();
             return;
         }
         fail(QStringLiteral("Ошибка сети: %1").arg(reply->errorString()));
+        reply->deleteLater();
         return;
     }
 
@@ -170,16 +232,172 @@ void ImageRecipientConnector::onFinished()
     if (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300)) {
         const QString reason = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
         fail(QStringLiteral("Ошибка сервера (HTTP %1): %2").arg(httpStatus).arg(reason));
+        reply->deleteLater();
         return;
     }
 
-    // TODO: тут должен быть разбор multipart-ответа /table/images/get и сопоставление:
-    // - rowId
-    // - dbName (image-поле)
-    // - bytes/mime/filename
-    // После этого можно обновлять кэш или модель.
-    //
-    // Сейчас по требованиям результат никуда не кладём.
+    // Разбор multipart/mixed ответа:
+    // - бинарные части: изображения с заголовками X-Row-Id / X-Db-Name / X-Link-*
+    // - финальная JSON часть: { ok:true, errors:[...] }
+    const QByteArray contentType =
+        reply->header(QNetworkRequest::ContentTypeHeader).toByteArray().isEmpty()
+            ? reply->rawHeader("Content-Type")
+            : reply->header(QNetworkRequest::ContentTypeHeader).toByteArray();
 
+    const QByteArray boundary = extractBoundary(contentType);
+    const QByteArray payload = reply->readAll();
+
+    if (boundary.isEmpty() || payload.isEmpty()) {
+        // Сервер может вернуть JSON-ошибку вместо multipart.
+        QJsonParseError pe;
+        const QJsonDocument doc = QJsonDocument::fromJson(payload, &pe);
+        if (pe.error == QJsonParseError::NoError && doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            if (obj.contains(QStringLiteral("ok")) && !obj.value(QStringLiteral("ok")).toBool(true)) {
+                const QJsonObject err = obj.value(QStringLiteral("error")).toObject();
+                const QString msg = err.value(QStringLiteral("message")).toString();
+                fail(msg.isEmpty() ? QStringLiteral("Ошибка сервера") : msg);
+            } else {
+                fail(QStringLiteral("Ожидался multipart, получен JSON"));
+            }
+        } else {
+            fail(QStringLiteral("Ожидался multipart/mixed, но Content-Type/тело некорректны"));
+        }
+
+        reply->deleteLater();
+        return;
+    }
+
+    const QByteArray delim = QByteArray("--") + boundary;
+    const QByteArray delimCrlf = QByteArray("\r\n") + delim;
+
+    int pos = payload.indexOf(delim);
+    if (pos < 0) {
+        fail(QStringLiteral("multipart: boundary не найден в теле ответа"));
+        reply->deleteLater();
+        return;
+    }
+
+    // Первая граница может быть в начале без \r\n
+    pos += delim.size();
+
+    QString aggregatedErrors;
+
+    while (pos >= 0 && pos < payload.size()) {
+        // Закрывающая граница
+        if (payload.mid(pos, 2) == "--") {
+            break;
+        }
+        // Ожидаемый перенос строки после границы
+        if (payload.mid(pos, 2) == "\r\n") {
+            pos += 2;
+        } else if (payload.mid(pos, 1) == "\n") {
+            pos += 1;
+        }
+
+        const int headerEnd = payload.indexOf("\r\n\r\n", pos);
+        if (headerEnd < 0) {
+            break;
+        }
+        const QByteArray headerBlock = payload.mid(pos, headerEnd - pos);
+        const QHash<QByteArray, QByteArray> headers = parseHeaders(headerBlock);
+        pos = headerEnd + 4;
+
+        // Ищем следующую границу. У drogon части заканчиваются \r\n перед "--boundary".
+        int next = payload.indexOf(delimCrlf, pos);
+        if (next < 0) {
+            // fallback: на случай нестандартного переноса
+            next = payload.indexOf(delim, pos);
+        }
+        if (next < 0) {
+            next = payload.size();
+        }
+
+        QByteArray bodyBytes = payload.mid(pos, next - pos);
+        bodyBytes = trimTrailingCrlf(std::move(bodyBytes));
+        pos = next;
+
+        // Сдвигаем pos на следующую границу, если нашли её в режиме delimCrlf
+        if (pos < payload.size() && payload.mid(pos, delimCrlf.size()) == delimCrlf) {
+            pos += delimCrlf.size();
+        } else if (pos < payload.size() && payload.mid(pos, delim.size()) == delim) {
+            pos += delim.size();
+        }
+
+        const QByteArray ct = headers.value("content-type").toLower();
+        if (ct.contains("application/json")) {
+            QJsonParseError pe;
+            const QJsonDocument doc = QJsonDocument::fromJson(bodyBytes, &pe);
+            if (pe.error == QJsonParseError::NoError && doc.isObject()) {
+                const QJsonObject obj = doc.object();
+                if (obj.contains(QStringLiteral("ok")) && obj.value(QStringLiteral("ok")).toBool(true)) {
+                    const QJsonArray errArr = obj.value(QStringLiteral("errors")).toArray();
+                    if (!errArr.isEmpty()) {
+                        QStringList lines;
+                        lines.reserve(errArr.size());
+                        for (const QJsonValue &v : errArr) {
+                            const QJsonObject e = v.toObject();
+                            const QString rid = e.value(QStringLiteral("rowId")).toVariant().toString();
+                            const QString db = e.value(QStringLiteral("dbName")).toString();
+                            const QString code = e.value(QStringLiteral("code")).toString();
+                            const QString msg = e.value(QStringLiteral("message")).toString();
+                            QString line = QStringLiteral("rowId=%1").arg(rid);
+                            if (!db.isEmpty()) line += QStringLiteral(" dbName=%1").arg(db);
+                            if (!code.isEmpty()) line += QStringLiteral(" code=%1").arg(code);
+                            if (!msg.isEmpty()) line += QStringLiteral(" msg=%1").arg(msg);
+                            lines.push_back(line);
+                        }
+                        aggregatedErrors = lines.join(QStringLiteral("\n"));
+                    }
+                } else if (obj.contains(QStringLiteral("ok")) && !obj.value(QStringLiteral("ok")).toBool(true)) {
+                    const QJsonObject err = obj.value(QStringLiteral("error")).toObject();
+                    const QString msg = err.value(QStringLiteral("message")).toString();
+                    aggregatedErrors = msg.isEmpty() ? QStringLiteral("Ошибка сервера") : msg;
+                }
+            }
+            continue;
+        }
+
+        // Бинарная часть (изображение)
+        const QByteArray rowIdH = headers.value("x-row-id");
+        const QByteArray dbNameH = headers.value("x-db-name");
+        if (rowIdH.isEmpty() || dbNameH.isEmpty()) {
+            // Это может быть не-изображение или неконсистентная часть — пропускаем.
+            continue;
+        }
+
+        bool okRid = false;
+        const quint64 partRowId = QString::fromUtf8(rowIdH).toULongLong(&okRid);
+        if (!okRid || partRowId == 0) {
+            continue;
+        }
+
+        const QString dbName = QString::fromUtf8(dbNameH);
+        const QString linkName = QString::fromUtf8(headers.value("x-link-name"));
+        const QString linkUrl = QString::fromUtf8(headers.value("x-link-url"));
+
+        QImage img = QImage::fromData(bodyBytes);
+        if (img.isNull()) {
+            // Не удалось распознать как изображение
+            continue;
+        }
+
+        // Нормализация: максимум 256px по большей стороне (если сервер вдруг вернул больше).
+        static constexpr int kMaxSide = 256;
+        const int maxSide = qMax(img.width(), img.height());
+        if (maxSide > kMaxSide) {
+            img = img.scaled(kMaxSide, kMaxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+
+        emit imagePartReceived(nodeId, partRowId, small, dbName, img, linkName, linkUrl, seq);
+    }
+
+    if (!aggregatedErrors.isEmpty()) {
+        fail(aggregatedErrors);
+    }
+
+    emit imageReceived(nodeId, rowId, small, seq);
     emit imagesReceived(nodeId, small, seq);
+
+    reply->deleteLater();
 }

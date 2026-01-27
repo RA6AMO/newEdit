@@ -6,8 +6,11 @@
 #include "Lan/RowFillerConnector.h"
 #include "Lan/TableFillerConnector.h"
 #include "Table/HeaderTable.h"
+#include "Table/ImageCellDelegate.h"
 #include "Table/MainTable.h"
+#include "Table/TableCellImage.h"
 #include "TableDataModel.h"
+#include "ImageView/ImgView.h"
 
 #include <QDateTime>
 #include <QImage>
@@ -97,6 +100,31 @@ void TableInteract::tableDataInitializer()
 
             // Назначаем делегат для колонки
             tableView->setItemDelegateForColumn(col, delegate);
+        } else if (descriptor.type == TableColumnType::Image || descriptor.type == TableColumnType::ImageWithLink) {
+            // Делегат для изображения: рисует превью и по double-click открывает ImgView.
+            ImageCellDelegate *delegate = new ImageCellDelegate(tableView);
+            connect(delegate, &ImageCellDelegate::openRequested, this, [this, descriptor](const QModelIndex &index) {
+                if (!tableModel || !index.isValid()) {
+                    return;
+                }
+                const QVariant v = tableModel->data(index, Qt::EditRole);
+                if (!v.isValid() || v.isNull()) {
+                    return;
+                }
+                if (!v.canConvert<TableCellImage>()) {
+                    return;
+                }
+                const TableCellImage cell = qvariant_cast<TableCellImage>(v);
+                if (cell.image.isNull()) {
+                    return;
+                }
+                const QString title = descriptor.title.isEmpty()
+                                          ? QStringLiteral("Просмотр изображения")
+                                          : descriptor.title;
+                ImgView::showModal(tableView, cell.image, title);
+            });
+
+            tableView->setItemDelegateForColumn(col, delegate);
         }
     }
     // Пустые фильтры = запросить все данные (по требованиям).
@@ -174,6 +202,73 @@ void TableInteract::setupConnections()
         connect(imageRecipientConnector, &ImageRecipientConnector::imagesError, this, [](const QString &message) {
             qWarning() << "imagesError:" << message;
         });
+
+        connect(imageRecipientConnector,
+                &ImageRecipientConnector::imagePartReceived,
+                this,
+                [this](int nodeId,
+                       quint64 rowId,
+                       bool /*small*/,
+                       const QString &dbName,
+                       const QImage &image,
+                       const QString &linkName,
+                       const QString &linkUrl,
+                       quint64 /*requestSeq*/) {
+                    if (!tableModel || nodeId != m_currentNodeId) {
+                        return;
+                    }
+
+                    // Берём снимок колонок, чтобы сопоставить dbName -> column index
+                    QVector<ColumnDescriptor> columns;
+                    {
+                        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+                        columns = currentTableData.second;
+                    }
+
+                    int idColIdx = -1;
+                    int targetColIdx = -1;
+                    for (int i = 0; i < columns.size(); ++i) {
+                        const auto &c = columns[i];
+                        if (idColIdx < 0 && c.dbName == QStringLiteral("id")) {
+                            idColIdx = i;
+                        }
+                        if (targetColIdx < 0 && c.dbName == dbName) {
+                            targetColIdx = i;
+                        }
+                        if (idColIdx >= 0 && targetColIdx >= 0) {
+                            break;
+                        }
+                    }
+                    if (idColIdx < 0 || targetColIdx < 0) {
+                        return;
+                    }
+
+                    // Находим строку текущей страницы по rowId (значение в колонке id)
+                    int foundRow = -1;
+                    const int rc = tableModel->rowCount();
+                    for (int r = 0; r < rc; ++r) {
+                        const QModelIndex idIndex = tableModel->index(r, idColIdx);
+                        const QVariant idV = tableModel->data(idIndex, Qt::EditRole);
+                        bool ok = false;
+                        const quint64 rid = idV.toULongLong(&ok);
+                        if (ok && rid == rowId) {
+                            foundRow = r;
+                            break;
+                        }
+                    }
+                    if (foundRow < 0) {
+                        // Ответ пришёл для строки вне текущей страницы (например, пагинация) — игнорируем.
+                        return;
+                    }
+
+                    TableCellImage cell;
+                    cell.image = image;
+                    cell.linkName = linkName;
+                    cell.linkUrl = linkUrl;
+
+                    const QModelIndex cellIndex = tableModel->index(foundRow, targetColIdx);
+                    tableModel->setData(cellIndex, QVariant::fromValue(cell), Qt::EditRole);
+                });
     }
 
     if (filterDialog) {
@@ -590,16 +685,25 @@ void TableInteract::handleTableDataReceived(int nodeId,
     for (const auto &row : rows) {
         if (idColIdx >= row.size()) continue;
 
-        bool hasImageVal = false;
+        bool needFetch = false;
         for (const int ci : imageColIdx) {
             if (ci >= row.size()) continue;
             const QVariant &v = row[ci];
-            if (v.isValid() && !v.isNull()) {
-                hasImageVal = true;
-                break;
+            if (!v.isValid() || v.isNull()) continue;
+
+            // Если уже лежит готовое изображение (TableCellImage), повторно не запрашиваем.
+            if (v.canConvert<TableCellImage>()) {
+                const TableCellImage cell = qvariant_cast<TableCellImage>(v);
+                if (!cell.image.isNull()) {
+                    continue;
+                }
             }
+
+            // Иначе (числовой id/строка/и т.п.) — нужно запросить изображения для строки.
+            needFetch = true;
+            break;
         }
-        if (!hasImageVal) continue;
+        if (!needFetch) continue;
 
         const QVariant &idV = row[idColIdx];
         if (!idV.isValid() || idV.isNull()) continue;

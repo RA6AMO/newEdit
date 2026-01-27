@@ -250,7 +250,7 @@ int TableDataModel::columnCount(const QModelIndex &parent) const
 
 QVariant TableDataModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || role != Qt::DisplayRole)
+    if (!index.isValid())
         return QVariant();
 
     if (index.row() >= m_rowCount || index.column() >= m_columnCount)
@@ -258,6 +258,17 @@ QVariant TableDataModel::data(const QModelIndex &index, int role) const
 
     const QVariant v = m_data[index.row()][index.column()];
     if (!v.isValid() || v.isNull()) {
+        return QVariant();
+    }
+
+    // Для делегатов/редактирования отдаём "сырой" QVariant без форматирования.
+    // Это важно, например, чтобы Image-делегат мог прочитать TableCellImage,
+    // а логика TableInteract могла находить строку по id.
+    if (role == Qt::EditRole) {
+        return v;
+    }
+
+    if (role != Qt::DisplayRole) {
         return QVariant();
     }
 
