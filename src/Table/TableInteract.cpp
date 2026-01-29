@@ -13,6 +13,8 @@
 #include "ImageView/ImgView.h"
 
 #include <QDateTime>
+#include <QFontMetrics>
+#include <QHeaderView>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -40,6 +42,7 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
 
     tableView->setModel(tableModel);
 
+    applyRowMinHeight();
     setupConnections();
 
     //tableInitializer(1);
@@ -234,6 +237,90 @@ void TableInteract::setupConnections()
     }
 }
 
+void TableInteract::applyInitialColumnSizing()
+{
+    if (!tableView || !tableModel) {
+        return;
+    }
+
+    QHeaderView *header = tableView->horizontalHeader();
+    if (!header) {
+        return;
+    }
+
+    header->setSectionResizeMode(QHeaderView::Interactive);
+
+    const int padding = 24;
+    const int minSize = header->minimumSectionSize();
+    const int columnCount = tableModel->columnCount();
+    for (int col = 0; col < columnCount; ++col) {
+        const QString title = tableModel->headerData(col, Qt::Horizontal, Qt::DisplayRole).toString();
+#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
+        const int textWidth = header->fontMetrics().horizontalAdvance(title);
+#else
+        const int textWidth = header->fontMetrics().width(title);
+#endif
+        const int width = qMax(minSize, textWidth + padding);
+        header->resizeSection(col, width);
+    }
+}
+
+void TableInteract::applyRowMinHeight()
+{
+    if (!tableView) {
+        return;
+    }
+
+    QHeaderView *header = tableView->verticalHeader();
+    if (!header) {
+        return;
+    }
+
+    header->setMinimumSectionSize(24);
+    header->setSectionResizeMode(QHeaderView::Interactive);
+}
+
+void TableInteract::recalculateRowHeights()
+{
+    if (!tableView || !tableModel) {
+        return;
+    }
+
+    QHeaderView *header = tableView->verticalHeader();
+    if (!header) {
+        return;
+    }
+
+    const int minSize = header->minimumSectionSize();
+    const QFontMetrics fm = tableView->fontMetrics();
+    const int columnCount = tableModel->columnCount();
+    const int rowCount = tableModel->rowCount();
+    for (int row = 0; row < rowCount; ++row) {
+        int maxHeight = minSize;
+        for (int col = 0; col < columnCount; ++col) {
+            const QModelIndex index = tableModel->index(row, col);
+            const QVariant value = tableModel->data(index, Qt::DisplayRole);
+            if (!value.isValid() || value.isNull()) {
+                continue;
+            }
+            if (value.canConvert<TableCellImage>()) {
+                continue;
+            }
+            const QString text = value.toString();
+            if (text.isEmpty()) {
+                continue;
+            }
+
+            const int columnWidth = qMax(1, tableView->columnWidth(col) - 8);
+            const QRect textRect = fm.boundingRect(QRect(0, 0, columnWidth, 10000),
+                                                   Qt::TextWordWrap, text);
+            maxHeight = qMax(maxHeight, textRect.height() + 8);
+        }
+
+        tableView->setRowHeight(row, maxHeight);
+    }
+}
+
 void TableInteract::onImagePartReceived(int nodeId,
                                         quint64 rowId,
                                         bool small,
@@ -301,6 +388,7 @@ void TableInteract::onImagePartReceived(int nodeId,
     const QModelIndex cellIndex = tableModel->index(foundRow, targetColIdx);
     tableModel->setData(cellIndex, QVariant::fromValue(cell), Qt::EditRole);
 
+    recalculateRowHeights();
 
 }
 
@@ -663,6 +751,8 @@ void TableInteract::handleTableColumnsReceived(int nodeId, const QString &table,
     }
     lock.unlock();
 
+    applyInitialColumnSizing();
+
     // Передаём порядок колонок для сборки строк из JSON rows (в RowFillerConnector).
     if (rowFillerConnector) {
         rowFillerConnector->setExpectedColumns(m_currentNodeId, columns);
@@ -732,6 +822,8 @@ void TableInteract::handleTableDataReceived(int nodeId,
 
     // Заполняем ТОЛЬКО строки (колонки не пересоздаём).
     tableModel->setRowsPage(rows);
+
+    recalculateRowHeights();
 
     // Если в текущей таблице есть Image/ImageWithLink колонки и значение в строке не null,
     // отправляем на сервер ids этих строк + nodeId + small=true.

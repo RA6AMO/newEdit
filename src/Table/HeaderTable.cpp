@@ -51,7 +51,7 @@ CustomHeaderView::CustomHeaderView(Qt::Orientation orientation, QWidget *parent)
     // Можно настроить поведение заголовка
     setSectionsClickable(false);  // Разрешить клики
     setSectionsMovable(false);    // Запретить перемещение столбцов
-    setStretchLastSection(true);  // Растянуть последний столбец
+    setStretchLastSection(false);  // Не растягивать последний столбец
 
     // Создаем контекстное меню
     m_contextMenu = new QMenu(this);
@@ -205,7 +205,7 @@ RowHeaderView::RowHeaderView(Qt::Orientation orientation, QWidget *parent)
 {
     setSectionsClickable(true);
     setSectionsMovable(false);
-    setStretchLastSection(true);
+    setStretchLastSection(false);
 
     m_contextMenu = new QMenu(this);
     m_addAction = m_contextMenu->addAction("Добавить");

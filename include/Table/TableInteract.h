@@ -96,6 +96,9 @@ private:
     void setupConnections();
     void createNewRowforCurrentTable();
     void tableDataInitializer();
+    void applyInitialColumnSizing();
+    void applyRowMinHeight();
+    void recalculateRowHeights();
 
     std::pair<QString,QVector<ColumnDescriptor>> currentTableData;
 
