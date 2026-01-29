@@ -34,6 +34,11 @@ public slots:
     void setPage(int page);
     void setRowsPerPage(int rowsPerPage);
 
+    // Форсирует page=1 и всегда эмитит rangeChanged (даже если уже page=1).
+    void resetToFirstPageAndEmitRange();
+    // Просто эмитит текущий rangeChanged (без изменения состояния).
+    void emitCurrentRange();
+
 private:
     void recalcAndSyncUi(bool resetPageTo1);
     void emitRange();

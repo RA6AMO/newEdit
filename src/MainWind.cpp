@@ -29,6 +29,12 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     connect(tableInteract, &TableInteract::totalCountChanged,
             pageTable, &PageTable::setTotalCount);
 
+    // TableInteract -> PageTable: управление эмиссией rangeChanged (вариант B).
+    connect(tableInteract, &TableInteract::requestResetToFirstPage,
+            pageTable, &PageTable::resetToFirstPageAndEmitRange);
+    connect(tableInteract, &TableInteract::requestEmitCurrentRange,
+            pageTable, &PageTable::emitCurrentRange);
+
 }
 
 void MainWindow::inicialiseTable()

@@ -17,6 +17,7 @@ class TableDataModel;
 class TableFillerConnector;
 class RowFillerConnector;
 class ImageRecipientConnector;
+class QImage;
 
 /*
 QVector<QString> tableNames = {
@@ -47,6 +48,12 @@ signals:
     // Передаём в PageTable количество подходящих строк (totalCount), пришедшее с сервера.
     void totalCountChanged(qint64 totalCount);
 
+    // Управление пагинацией (PageTable живёт в MainWindow, поэтому общаемся сигналами).
+    // Просим сброситься на 1 страницу и эмитнуть rangeChanged.
+    void requestResetToFirstPage();
+    // Просим просто эмитнуть текущий rangeChanged без изменения состояния.
+    void requestEmitCurrentRange();
+
 private slots:
     void determineCellType(const QModelIndex &index);
     void handleHeaderAddRequested(int logicalIndex, bool addToRight, TableColumnType columnType, const QString &columnName);
@@ -67,6 +74,15 @@ private slots:
                                  int limit,
                                  quint64 requestSeq);
     void handleTableDataError(const QString &message);
+
+    void onImagePartReceived(int nodeId,
+                             quint64 rowId,
+                             bool small,
+                             const QString &dbName,
+                             const QImage &image,
+                             const QString &linkName,
+                             const QString &linkUrl,
+                             quint64 requestSeq);
 
 private:
     TableDataModel *tableModel;
@@ -91,4 +107,16 @@ private:
     // Последние параметры выборки (для повторного запроса при смене фильтров).
     int m_offset = 0;
     int m_limit = 0;
+
+    // Последние применённые фильтры (для повторного запроса при смене страницы/лимита).
+    QVector<FilterDialog::FilterSpec> m_lastFilters;
+
+    // Если true — следующий rangeChanged обязан отправить запрос, даже если дедуп совпал.
+    bool m_forceNextDataRequest = false;
+
+    // Дедуп последнего фактически отправленного запроса /table/data/get.
+    int m_lastReqNodeId = -1;
+    int m_lastReqOffset = -1;
+    int m_lastReqLimit = -1;
+    QString m_lastReqFiltersKey;
 };

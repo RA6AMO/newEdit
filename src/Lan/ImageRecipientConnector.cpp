@@ -397,7 +397,7 @@ void ImageRecipientConnector::onFinished()
     }
 
     emit imageReceived(nodeId, rowId, small, seq);
-    emit imagesReceived(nodeId, small, seq);
+    //emit imagesReceived(nodeId, small, seq);
 
     reply->deleteLater();
 }

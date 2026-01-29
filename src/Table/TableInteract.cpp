@@ -14,6 +14,7 @@
 
 #include <QDateTime>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
@@ -41,7 +42,7 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
 
     setupConnections();
 
-    tableInitializer(1);
+    //tableInitializer(1);
 
 }
 
@@ -66,8 +67,25 @@ TableInteract::~TableInteract()
 
 void TableInteract::tableInitializer(int nodeId)
 {
+    if (!tableModel) {
+        return;
+    }
+
+    // Если пользователь кликнул ту же таблицу повторно — это "refresh":
+    // не трогаем колонки, просто заново запрашиваем текущий диапазон.
+    if (nodeId == m_currentNodeId) {
+        m_forceNextDataRequest = true;
+        emit requestEmitCurrentRange();
+        return;
+    }
+
     tableModel->clear();
     m_currentNodeId = nodeId;
+
+    // При смене таблицы сбрасываем фильтры (иначе старые фильтры могут не соответствовать колонкам).
+    m_lastFilters.clear();
+    m_forceNextDataRequest = true;
+
     const auto seq = ++m_requestSeq;
     tableFillerConnector->requestDataAboutTable(nodeId, seq);
 }
@@ -127,9 +145,10 @@ void TableInteract::tableDataInitializer()
             tableView->setItemDelegateForColumn(col, delegate);
         }
     }
-    // Пустые фильтры = запросить все данные (по требованиям).
-    handleDataRequest({});
-    //request
+    // Вариант B: TableInteract сам данные не запрашивает.
+    // Просим пагинацию сброситься на 1 страницу и эмитнуть rangeChanged,
+    // а реальный запрос уйдёт из onRangeChanged().
+    emit requestResetToFirstPage();
 }
 
 
@@ -206,75 +225,83 @@ void TableInteract::setupConnections()
         connect(imageRecipientConnector,
                 &ImageRecipientConnector::imagePartReceived,
                 this,
-                [this](int nodeId,
-                       quint64 rowId,
-                       bool /*small*/,
-                       const QString &dbName,
-                       const QImage &image,
-                       const QString &linkName,
-                       const QString &linkUrl,
-                       quint64 /*requestSeq*/) {
-                    if (!tableModel || nodeId != m_currentNodeId) {
-                        return;
-                    }
-
-                    // Берём снимок колонок, чтобы сопоставить dbName -> column index
-                    QVector<ColumnDescriptor> columns;
-                    {
-                        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
-                        columns = currentTableData.second;
-                    }
-
-                    int idColIdx = -1;
-                    int targetColIdx = -1;
-                    for (int i = 0; i < columns.size(); ++i) {
-                        const auto &c = columns[i];
-                        if (idColIdx < 0 && c.dbName == QStringLiteral("id")) {
-                            idColIdx = i;
-                        }
-                        if (targetColIdx < 0 && c.dbName == dbName) {
-                            targetColIdx = i;
-                        }
-                        if (idColIdx >= 0 && targetColIdx >= 0) {
-                            break;
-                        }
-                    }
-                    if (idColIdx < 0 || targetColIdx < 0) {
-                        return;
-                    }
-
-                    // Находим строку текущей страницы по rowId (значение в колонке id)
-                    int foundRow = -1;
-                    const int rc = tableModel->rowCount();
-                    for (int r = 0; r < rc; ++r) {
-                        const QModelIndex idIndex = tableModel->index(r, idColIdx);
-                        const QVariant idV = tableModel->data(idIndex, Qt::EditRole);
-                        bool ok = false;
-                        const quint64 rid = idV.toULongLong(&ok);
-                        if (ok && rid == rowId) {
-                            foundRow = r;
-                            break;
-                        }
-                    }
-                    if (foundRow < 0) {
-                        // Ответ пришёл для строки вне текущей страницы (например, пагинация) — игнорируем.
-                        return;
-                    }
-
-                    TableCellImage cell;
-                    cell.image = image;
-                    cell.linkName = linkName;
-                    cell.linkUrl = linkUrl;
-
-                    const QModelIndex cellIndex = tableModel->index(foundRow, targetColIdx);
-                    tableModel->setData(cellIndex, QVariant::fromValue(cell), Qt::EditRole);
-                });
+                &TableInteract::onImagePartReceived);
     }
 
     if (filterDialog) {
         connect(filterDialog, &FilterDialog::filtersAccepted,
                 this, &TableInteract::handleDataRequest);
     }
+}
+
+void TableInteract::onImagePartReceived(int nodeId,
+                                        quint64 rowId,
+                                        bool small,
+                                        const QString &dbName,
+                                        const QImage &image,
+                                        const QString &linkName,
+                                        const QString &linkUrl,
+                                        quint64 requestSeq)
+{
+    Q_UNUSED(small);
+    Q_UNUSED(requestSeq);
+
+    if (!tableModel || nodeId != m_currentNodeId) {
+        return;
+    }
+
+    // Берём снимок колонок, чтобы сопоставить dbName -> column index
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+        columns = currentTableData.second;
+    }
+
+    int idColIdx = -1;
+    int targetColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        const auto &c = columns[i];
+        if (idColIdx < 0 && c.dbName == QStringLiteral("id")) {
+            idColIdx = i;
+        }
+        if (targetColIdx < 0 && c.dbName == dbName) {
+            targetColIdx = i;
+        }
+        if (idColIdx >= 0 && targetColIdx >= 0) {
+            break;
+        }
+    }
+    if (idColIdx < 0 || targetColIdx < 0) {
+        return;
+    }
+
+    // Находим строку текущей страницы по rowId (значение в колонке id)
+    int foundRow = -1;
+    const int rc = tableModel->rowCount();
+    for (int r = 0; r < rc; ++r) {
+        const QModelIndex idIndex = tableModel->index(r, idColIdx);
+        const QVariant idV = tableModel->data(idIndex, Qt::EditRole);
+        bool ok = false;
+        const quint64 rid = idV.toULongLong(&ok);
+        if (ok && rid == rowId) {
+            foundRow = r;
+            break;
+        }
+    }
+    if (foundRow < 0) {
+        // Ответ пришёл для строки вне текущей страницы (например, пагинация) — игнорируем.
+        return;
+    }
+
+    TableCellImage cell;
+    cell.image = image;
+    cell.linkName = linkName;
+    cell.linkUrl = linkUrl;
+
+    const QModelIndex cellIndex = tableModel->index(foundRow, targetColIdx);
+    tableModel->setData(cellIndex, QVariant::fromValue(cell), Qt::EditRole);
+
+
 }
 
 void TableInteract::handleHeaderAddRequested(int logicalIndex, bool addToRight,
@@ -342,16 +369,78 @@ void TableInteract::showFiltersDlg()
 void TableInteract::onRangeChanged(int offset, int limit, int page, int rowsPerPage)
 {
     Q_UNUSED(page);
-    Q_UNUSED(rowsPerPage);
+    Q_UNUSED(limit);
 
     m_offset = qMax(0, offset);
-    m_limit = qMax(0, limit);
+    // Вариант B: limit берём из rowsPerPage (последняя страница может иметь меньше строк,
+    // но сервер спокойно вернёт меньше; главное — не провоцировать второй запрос при смене total).
+    m_limit = qMax(1, rowsPerPage);
 
-    // Повторяем запрос текущих данных с последними фильтрами/выбором таблицы.
-    // Сейчас фильтры живут только в FilterDialog, поэтому используем пустые (=все данные)
-    // и полагаемся на серверную сторону; когда появится хранение последних фильтров —
-    // подставим их сюда.
-    handleDataRequest({});
+    if (!rowFillerConnector) {
+        return;
+    }
+    if (m_currentNodeId < 0) {
+        qWarning() << "onRangeChanged: current nodeId is not set";
+        return;
+    }
+
+    // Стабильный ключ фильтров (как сериализация в RowFillerConnector::requestDataAboutData).
+    QString filtersKey;
+    if (!m_lastFilters.isEmpty()) {
+        QJsonArray filtersArray;
+        for (const auto &filterSpec : m_lastFilters) {
+            QJsonObject filterObject;
+            filterObject.insert(QStringLiteral("dbName"), filterSpec.dbName);
+            filterObject.insert(QStringLiteral("type"), static_cast<int>(filterSpec.type));
+
+            switch (filterSpec.op) {
+            case FilterDialog::FilterOp::Equals:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("equals"));
+                break;
+            case FilterDialog::FilterOp::Range:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("range"));
+                break;
+            }
+
+            switch (filterSpec.nullMode) {
+            case FilterDialog::NullMode::Any:
+                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("any"));
+                break;
+            case FilterDialog::NullMode::NotNull:
+                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("not_null"));
+                break;
+            case FilterDialog::NullMode::IsNull:
+                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("null"));
+                break;
+            }
+
+            if (filterSpec.v1.isValid()) {
+                filterObject.insert(QStringLiteral("v1"), QJsonValue::fromVariant(filterSpec.v1));
+            }
+            if (filterSpec.v2.isValid()) {
+                filterObject.insert(QStringLiteral("v2"), QJsonValue::fromVariant(filterSpec.v2));
+            }
+            filtersArray.append(filterObject);
+        }
+        filtersKey = QString::fromUtf8(QJsonDocument(filtersArray).toJson(QJsonDocument::Compact));
+    }
+
+    // Дедуп: если PageTable эмитит rangeChanged повторно из-за setTotalCount() — не шлём второй запрос.
+    if (!m_forceNextDataRequest &&
+        m_lastReqNodeId == m_currentNodeId &&
+        m_lastReqOffset == m_offset &&
+        m_lastReqLimit == m_limit &&
+        m_lastReqFiltersKey == filtersKey) {
+        return;
+    }
+    m_lastReqNodeId = m_currentNodeId;
+    m_lastReqOffset = m_offset;
+    m_lastReqLimit = m_limit;
+    m_lastReqFiltersKey = filtersKey;
+    m_forceNextDataRequest = false;
+
+    const auto seq = ++m_dataRequestSeq;
+    rowFillerConnector->requestDataAboutData(m_currentNodeId, m_lastFilters, m_offset, m_limit, seq);
 }
 
 void TableInteract::createNewRowforCurrentTable()
@@ -611,17 +700,12 @@ void TableInteract::handleButtonDelegateClick(const QString &tableName, const QS
 
 void TableInteract::handleDataRequest(QVector<FilterDialog::FilterSpec> filters)
 {
-    if (!rowFillerConnector) {
-        return;
-    }
-    if (m_currentNodeId < 0) {
-        qWarning() << "handleDataRequest: current nodeId is not set";
-        return;
-    }
-
-    // Пустые фильтры = запросить все данные (по требованиям).
-    const auto seq = ++m_dataRequestSeq;
-    rowFillerConnector->requestDataAboutData(m_currentNodeId, filters, m_offset, m_limit, seq);
+    // Вариант B: этот слот больше не отправляет запрос напрямую.
+    // Он только сохраняет фильтры и просит пагинацию пересчитать диапазон (обычно сброс на page=1),
+    // после чего onRangeChanged() сделает реальный запрос.
+    m_lastFilters = std::move(filters);
+    m_forceNextDataRequest = true;
+    emit requestResetToFirstPage();
 
 }
 
@@ -714,6 +798,8 @@ void TableInteract::handleTableDataReceived(int nodeId,
 
         idsToFetch.push_back(id);
     }
+
+
 
     if (!idsToFetch.isEmpty()) {
         imageRecipientConnector->requestImages(nodeId, idsToFetch, /*small=*/true);

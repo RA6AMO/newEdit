@@ -117,6 +117,17 @@ void PageTable::setRowsPerPage(int rowsPerPage)
     recalcAndSyncUi(/*resetPageTo1*/ false);
 }
 
+void PageTable::resetToFirstPageAndEmitRange()
+{
+    // Нужен форс, потому что setPage(1) может early-return, если уже page==1.
+    recalcAndSyncUi(/*resetPageTo1*/ true);
+}
+
+void PageTable::emitCurrentRange()
+{
+    emitRange();
+}
+
 void PageTable::recalcAndSyncUi(bool resetPageTo1)
 {
     m_maxPages = ceilDiv(m_totalCount, m_rowsPerPage);
