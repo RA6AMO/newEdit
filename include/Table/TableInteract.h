@@ -4,6 +4,7 @@
 #include <QByteArray>
 #include <QString>
 #include <QVector>
+#include <QPoint>
 #include <QtGlobal>
 
 #include <shared_mutex>
@@ -56,6 +57,9 @@ signals:
 
 private slots:
     void determineCellType(const QModelIndex &index);
+    void handleCellLeftClick(const QModelIndex &index);
+    void handleCellLeftDoubleClick(const QModelIndex &index);
+    void handleCellRightClick(const QModelIndex &index, const QPoint &globalPos);
     void handleHeaderAddRequested(int logicalIndex, bool addToRight, TableColumnType columnType, const QString &columnName);
     void handleHeaderDeleteRequested(int logicalIndex);
     void handleHeaderRenameRequested(int logicalIndex, const QString &newName);
@@ -99,6 +103,7 @@ private:
     void applyInitialColumnSizing();
     void applyRowMinHeight();
     void recalculateRowHeights();
+    bool getColumnTypeForIndex(const QModelIndex &index, TableColumnType &outType, ColumnDescriptor *outDesc = nullptr);
 
     std::pair<QString,QVector<ColumnDescriptor>> currentTableData;
 

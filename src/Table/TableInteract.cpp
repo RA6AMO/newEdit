@@ -181,6 +181,133 @@ void TableInteract::determineCellType(const QModelIndex &index)
              << ":" << (cellValue.isNull() ? "Null" : typeName);
 }
 
+bool TableInteract::getColumnTypeForIndex(const QModelIndex &index,
+                                          TableColumnType &outType,
+                                          ColumnDescriptor *outDesc)
+{
+    if (!tableModel || !index.isValid()) {
+        return false;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+        columns = currentTableData.second;
+    }
+
+    const int col = index.column();
+    if (col < 0 || col >= columns.size()) {
+        return false;
+    }
+
+    const ColumnDescriptor &desc = columns[col];
+    outType = desc.type;
+    if (outDesc) {
+        *outDesc = desc;
+    }
+    return true;
+}
+
+void TableInteract::handleCellLeftClick(const QModelIndex &index)
+{
+    TableColumnType type{};
+    ColumnDescriptor desc;
+    if (!getColumnTypeForIndex(index, type, &desc)) {
+        return;
+    }
+
+    switch (type) {
+    case TableColumnType::Image:
+    case TableColumnType::ImageWithLink:
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
+    case TableColumnType::Integer:
+    case TableColumnType::Double:
+    case TableColumnType::Boolean:
+    case TableColumnType::Date:
+    case TableColumnType::String:
+    case TableColumnType::File:
+    case TableColumnType::FileWithLink:
+    case TableColumnType::Folder:
+    case TableColumnType::Link:
+    default:
+        break;
+    }
+
+    qDebug() << "LMB click on cell"
+             << "row:" << index.row()
+             << "col:" << index.column()
+             << "dbName:" << desc.dbName
+             << "type:" << static_cast<int>(type);
+}
+
+void TableInteract::handleCellLeftDoubleClick(const QModelIndex &index)
+{
+    TableColumnType type{};
+    ColumnDescriptor desc;
+    if (!getColumnTypeForIndex(index, type, &desc)) {
+        return;
+    }
+
+    switch (type) {
+    case TableColumnType::Image:
+    case TableColumnType::ImageWithLink:
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
+    case TableColumnType::Integer:
+    case TableColumnType::Double:
+    case TableColumnType::Boolean:
+    case TableColumnType::Date:
+    case TableColumnType::String:
+    case TableColumnType::File:
+    case TableColumnType::FileWithLink:
+    case TableColumnType::Folder:
+    case TableColumnType::Link:
+    default:
+        break;
+    }
+
+    qDebug() << "LMB double click on cell"
+             << "row:" << index.row()
+             << "col:" << index.column()
+             << "dbName:" << desc.dbName
+             << "type:" << static_cast<int>(type);
+}
+
+void TableInteract::handleCellRightClick(const QModelIndex &index, const QPoint &globalPos)
+{
+    TableColumnType type{};
+    ColumnDescriptor desc;
+    if (!getColumnTypeForIndex(index, type, &desc)) {
+        return;
+    }
+
+    switch (type) {
+    case TableColumnType::Image:
+    case TableColumnType::ImageWithLink:
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
+    case TableColumnType::Integer:
+    case TableColumnType::Double:
+    case TableColumnType::Boolean:
+    case TableColumnType::Date:
+    case TableColumnType::String:
+    case TableColumnType::File:
+    case TableColumnType::FileWithLink:
+    case TableColumnType::Folder:
+    case TableColumnType::Link:
+    default:
+        break;
+    }
+
+    qDebug() << "RMB click on cell"
+             << "row:" << index.row()
+             << "col:" << index.column()
+             << "dbName:" << desc.dbName
+             << "type:" << static_cast<int>(type)
+             << "pos:" << globalPos;
+}
+
 void TableInteract::setupConnections()
 {
     if (!tableView) {
@@ -205,6 +332,12 @@ void TableInteract::setupConnections()
 
     connect(tableView, &MainTable::editCellRequested,
             this, &TableInteract::determineCellType);
+    connect(tableView, &MainTable::cellLeftClicked,
+            this, &TableInteract::handleCellLeftClick);
+    connect(tableView, &MainTable::cellLeftDoubleClicked,
+            this, &TableInteract::handleCellLeftDoubleClick);
+    connect(tableView, &MainTable::cellRightClicked,
+            this, &TableInteract::handleCellRightClick);
 
     if (tableFillerConnector) {
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,

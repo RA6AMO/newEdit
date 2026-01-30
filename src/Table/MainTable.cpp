@@ -6,6 +6,7 @@
 #include <QContextMenuEvent>
 #include <QItemSelectionModel>
 #include <QMenu>
+#include <QMouseEvent>
 
 MainTable::MainTable(QWidget *parent) : QTableView(parent)
 {
@@ -35,6 +36,8 @@ void MainTable::contextMenuEvent(QContextMenuEvent *event)
         return;
     }
 
+    emit cellRightClicked(index, event->globalPos());
+
     QMenu menu(this);
     QAction *editAction = menu.addAction(tr("Изменить"));
 
@@ -47,4 +50,38 @@ void MainTable::contextMenuEvent(QContextMenuEvent *event)
         }
         emit editCellRequested(index);
     }
+}
+
+void MainTable::mousePressEvent(QMouseEvent *event)
+{
+    if (!event) {
+        QTableView::mousePressEvent(event);
+        return;
+    }
+
+    if (event->button() == Qt::LeftButton) {
+        const QModelIndex index = indexAt(event->pos());
+        if (index.isValid()) {
+            emit cellLeftClicked(index);
+        }
+    }
+
+    QTableView::mousePressEvent(event);
+}
+
+void MainTable::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (!event) {
+        QTableView::mouseDoubleClickEvent(event);
+        return;
+    }
+
+    if (event->button() == Qt::LeftButton) {
+        const QModelIndex index = indexAt(event->pos());
+        if (index.isValid()) {
+            emit cellLeftDoubleClicked(index);
+        }
+    }
+
+    QTableView::mouseDoubleClickEvent(event);
 }

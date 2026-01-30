@@ -1,8 +1,10 @@
 #pragma once
 #include <QTableView>
 #include <QModelIndex>
+#include <QPoint>
 
 class QContextMenuEvent;
+class QMouseEvent;
 class CustomHeaderView;
 class RowHeaderView;
 
@@ -19,9 +21,14 @@ public:
 
 signals:
     void editCellRequested(QModelIndex index);
+    void cellLeftClicked(QModelIndex index);
+    void cellLeftDoubleClicked(QModelIndex index);
+    void cellRightClicked(QModelIndex index, QPoint globalPos);
 
 protected:
     void contextMenuEvent(QContextMenuEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 private:
     CustomHeaderView *m_customHeader;
