@@ -375,6 +375,7 @@ void TableInteract::onImagePartReceived(int nodeId,
             break;
         }
     }
+
     if (foundRow < 0) {
         // Ответ пришёл для строки вне текущей страницы (например, пагинация) — игнорируем.
         return;
