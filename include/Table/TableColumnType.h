@@ -20,6 +20,12 @@ enum class TableColumnType
     CustomDelegate,
 };
 
+enum class ImageRequestReason
+{
+    ForDrawingInTable,
+    ForDrawForModalWindow,
+};
+
 struct ColumnDescriptor
 {
     QString title;

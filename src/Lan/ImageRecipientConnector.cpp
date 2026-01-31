@@ -37,16 +37,35 @@ QJsonValue toJsonIntegerLossy(quint64 v)
     return QJsonValue(QString::number(v));
 }
 
-QString makeKeySingle(int nodeId, bool small, quint64 rowId)
+QString makeKeySingle(int nodeId,
+                      bool small,
+                      quint64 rowId,
+                      const QString &dbName,
+                      const QString &reason)
 {
     QString key;
-    key.reserve(48);
+    key.reserve(96);
     key += QString::number(nodeId);
     key += QLatin1Char('|');
     key += (small ? QLatin1Char('1') : QLatin1Char('0'));
     key += QLatin1Char('|');
     key += QString::number(rowId);
+    key += QLatin1Char('|');
+    key += dbName;
+    key += QLatin1Char('|');
+    key += reason;
     return key;
+}
+
+QString reasonToString(ImageRequestReason reason)
+{
+    switch (reason) {
+    case ImageRequestReason::ForDrawingInTable:
+        return QStringLiteral("for_drawing_in_a_table");
+    case ImageRequestReason::ForDrawForModalWindow:
+        return QStringLiteral("for_draw_for_modal_window");
+    }
+    return QStringLiteral("unknown");
 }
 
 QByteArray extractBoundary(const QByteArray &contentType)
@@ -128,7 +147,11 @@ void ImageRecipientConnector::setEndpointPath(QString path)
     m_path = std::move(path);
 }
 
-void ImageRecipientConnector::requestImages(int nodeId, const QVector<quint64> &ids, bool small)
+void ImageRecipientConnector::requestImage(int nodeId,
+                                           quint64 rowId,
+                                           const QString &dbName,
+                                           ImageRequestReason reason,
+                                           bool small)
 {
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
@@ -141,49 +164,46 @@ void ImageRecipientConnector::requestImages(int nodeId, const QVector<quint64> &
         emit imagesError(QStringLiteral("validation: nodeId must be > 0"));
         return;
     }
-    if (ids.isEmpty()) {
-        return; // нечего запрашивать
+    if (rowId == 0) {
+        emit imagesError(QStringLiteral("validation: rowId must be > 0"));
+        return;
+    }
+    if (dbName.isEmpty()) {
+        emit imagesError(QStringLiteral("validation: dbName must not be empty"));
+        return;
     }
 
-    QVector<quint64> normalized = ids;
-    std::sort(normalized.begin(), normalized.end());
-    normalized.erase(std::unique(normalized.begin(), normalized.end()), normalized.end());
-
-    // По требованию: отправляем запрос на КАЖДОЕ изображение по отдельности.
-    // Совместимость с сервером сохраняем через ids:[id] (один элемент), так как эндпоинт ожидает массив.
-    for (const quint64 rowId : normalized) {
-        const QString key = makeKeySingle(nodeId, small, rowId);
-        if (m_inFlightKeys.contains(key)) {
-            continue; // дедуп: такой запрос уже выполняется
-        }
-
-        const quint64 seq = ++m_requestSeq;
-        m_latestSeqByKey.insert(key, seq);
-
-        QJsonObject body;
-        // TODO: если на сервере другие названия ключей (rowIds вместо ids и т.п.) — поменять здесь.
-        body.insert(QStringLiteral("nodeId"), nodeId);
-        body.insert(QStringLiteral("small"), small);
-        QJsonArray idsA;
-        idsA.append(toJsonIntegerLossy(rowId));
-        body.insert(QStringLiteral("ids"), idsA);
-
-        QNetworkRequest request(QUrl(m_serverBaseUrl + m_path));
-        request.setRawHeader("token", m_token.toUtf8());
-        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
-
-        const QByteArray payload = QJsonDocument(body).toJson(QJsonDocument::Compact);
-        QNetworkReply *reply = m_networkManager->post(request, payload);
-        reply->setProperty("requestSeq", QVariant::fromValue(seq));
-        reply->setProperty("nodeId", nodeId);
-        reply->setProperty("small", small);
-        reply->setProperty("rowId", QVariant::fromValue(static_cast<qulonglong>(rowId)));
-
-        m_inFlightKeys.insert(key);
-        m_keyByReply.insert(reply, key);
-
-        connect(reply, &QNetworkReply::finished, this, &ImageRecipientConnector::onFinished);
+    const QString reasonName = reasonToString(reason);
+    const QString key = makeKeySingle(nodeId, small, rowId, dbName, reasonName);
+    if (m_inFlightKeys.contains(key)) {
+        return; // дедуп: такой запрос уже выполняется
     }
+
+    const quint64 seq = ++m_requestSeq;
+    m_latestSeqByKey.insert(key, seq);
+
+    QJsonObject body;
+    body.insert(QStringLiteral("nodeId"), nodeId);
+    body.insert(QStringLiteral("small"), small);
+    body.insert(QStringLiteral("rowId"), toJsonIntegerLossy(rowId));
+    body.insert(QStringLiteral("dbName"), dbName);
+    body.insert(QStringLiteral("reason"), reasonName);
+
+    QNetworkRequest request(QUrl(m_serverBaseUrl + m_path));
+    request.setRawHeader("token", m_token.toUtf8());
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
+
+    const QByteArray payload = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    QNetworkReply *reply = m_networkManager->post(request, payload);
+    reply->setProperty("requestSeq", QVariant::fromValue(seq));
+    reply->setProperty("nodeId", nodeId);
+    reply->setProperty("small", small);
+    reply->setProperty("rowId", QVariant::fromValue(static_cast<qulonglong>(rowId)));
+
+    m_inFlightKeys.insert(key);
+    m_keyByReply.insert(reply, key);
+
+    connect(reply, &QNetworkReply::finished, this, &ImageRecipientConnector::onFinished);
 }
 
 void ImageRecipientConnector::onFinished()
@@ -373,6 +393,7 @@ void ImageRecipientConnector::onFinished()
         }
 
         const QString dbName = QString::fromUtf8(dbNameH);
+        const QString reason = QString::fromUtf8(headers.value("x-reason"));
         const QString linkName = QString::fromUtf8(headers.value("x-link-name"));
         const QString linkUrl = QString::fromUtf8(headers.value("x-link-url"));
 
@@ -382,14 +403,16 @@ void ImageRecipientConnector::onFinished()
             continue;
         }
 
-        // Нормализация: максимум 256px по большей стороне (если сервер вдруг вернул больше).
-        static constexpr int kMaxSide = 256;
-        const int maxSide = qMax(img.width(), img.height());
-        if (maxSide > kMaxSide) {
-            img = img.scaled(kMaxSide, kMaxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        if (small) {
+            // Нормализация: максимум 256px по большей стороне (если сервер вдруг вернул больше).
+            static constexpr int kMaxSide = 256;
+            const int maxSide = qMax(img.width(), img.height());
+            if (maxSide > kMaxSide) {
+                img = img.scaled(kMaxSide, kMaxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            }
         }
 
-        emit imagePartReceived(nodeId, partRowId, small, dbName, img, linkName, linkUrl, seq);
+        emit imagePartReceived(nodeId, partRowId, small, dbName, reason, img, linkName, linkUrl, seq);
     }
 
     if (!aggregatedErrors.isEmpty()) {

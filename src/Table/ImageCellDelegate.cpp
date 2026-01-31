@@ -3,8 +3,6 @@
 #include "Table/TableCellImage.h"
 
 #include <QAbstractItemModel>
-#include <QEvent>
-#include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
 #include <QApplication>
@@ -89,24 +87,4 @@ void ImageCellDelegate::paint(QPainter *painter,
     painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
     painter->drawImage(dst, toDraw);
     painter->restore();
-}
-
-bool ImageCellDelegate::editorEvent(QEvent *event,
-                                   QAbstractItemModel * /*model*/,
-                                   const QStyleOptionViewItem &option,
-                                   const QModelIndex &index)
-{
-    if (!event || !index.isValid()) {
-        return false;
-    }
-
-    if (event->type() == QEvent::MouseButtonDblClick) {
-        auto *me = static_cast<QMouseEvent *>(event);
-        if (me->button() == Qt::LeftButton && option.rect.contains(me->pos())) {
-            emit openRequested(index);
-            return true;
-        }
-    }
-
-    return false;
 }

@@ -83,6 +83,7 @@ private slots:
                              quint64 rowId,
                              bool small,
                              const QString &dbName,
+                             const QString &reason,
                              const QImage &image,
                              const QString &linkName,
                              const QString &linkUrl,

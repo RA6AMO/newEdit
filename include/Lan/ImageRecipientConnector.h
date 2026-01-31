@@ -7,6 +7,8 @@
 #include <QString>
 #include <QVector>
 
+#include "Table/TableColumnType.h"
+
 class QNetworkAccessManager;
 class QNetworkReply;
 
@@ -25,9 +27,9 @@ public:
     void setEndpointPath(QString path);
 
 public slots:
-    // Запрашивает изображения для строк ids.
+    // Запрашивает одно изображение: rowId + dbName.
     // small: параметр, который приходит из места вызова (в вашем случае: true).
-    void requestImages(int nodeId, const QVector<quint64> &ids, bool small);
+    void requestImage(int nodeId, quint64 rowId, const QString &dbName, ImageRequestReason reason, bool small);
 
 signals:
     // Пока результат никуда не кладём — это “крючок” для будущей обработки.
@@ -41,6 +43,7 @@ signals:
                            quint64 rowId,
                            bool small,
                            const QString &dbName,
+                           const QString &reason,
                            const QImage &image,
                            const QString &linkName,
                            const QString &linkUrl,
@@ -65,6 +68,6 @@ private:
     // Привязка reply -> key (чтобы убирать ключ из in-flight на finished).
     QHash<QNetworkReply*, QString> m_keyByReply;
 
-    // Последний seq для конкретного key (nodeId+small+rowId). Нужен, чтобы не отбрасывать ответы других rowId.
+    // Последний seq для конкретного key (nodeId+small+rowId+dbName+reason).
     QHash<QString, quint64> m_latestSeqByKey;
 };

@@ -122,29 +122,8 @@ void TableInteract::tableDataInitializer()
             // Назначаем делегат для колонки
             tableView->setItemDelegateForColumn(col, delegate);
         } else if (descriptor.type == TableColumnType::Image || descriptor.type == TableColumnType::ImageWithLink) {
-            // Делегат для изображения: рисует превью и по double-click открывает ImgView.
+            // Делегат для изображения: рисует превью.
             ImageCellDelegate *delegate = new ImageCellDelegate(tableView);
-            connect(delegate, &ImageCellDelegate::openRequested, this, [this, descriptor](const QModelIndex &index) {
-                if (!tableModel || !index.isValid()) {
-                    return;
-                }
-                const QVariant v = tableModel->data(index, Qt::EditRole);
-                if (!v.isValid() || v.isNull()) {
-                    return;
-                }
-                if (!v.canConvert<TableCellImage>()) {
-                    return;
-                }
-                const TableCellImage cell = qvariant_cast<TableCellImage>(v);
-                if (cell.image.isNull()) {
-                    return;
-                }
-                const QString title = descriptor.title.isEmpty()
-                                          ? QStringLiteral("Просмотр изображения")
-                                          : descriptor.title;
-                ImgView::showModal(tableView, cell.image, title);
-            });
-
             tableView->setItemDelegateForColumn(col, delegate);
         }
     }
@@ -218,7 +197,9 @@ void TableInteract::handleCellLeftClick(const QModelIndex &index)
 
     switch (type) {
     case TableColumnType::Image:
+        break;
     case TableColumnType::ImageWithLink:
+        break;
     case TableColumnType::ButtonDelegate:
     case TableColumnType::CustomDelegate:
     case TableColumnType::Integer:
@@ -252,6 +233,50 @@ void TableInteract::handleCellLeftDoubleClick(const QModelIndex &index)
     switch (type) {
     case TableColumnType::Image:
     case TableColumnType::ImageWithLink:
+        if (!imageRecipientConnector || !tableModel) {
+            break;
+        }
+        if (m_currentNodeId < 0) {
+            break;
+        }
+        if (desc.dbName.isEmpty()) {
+            break;
+        }
+        {
+            QVector<ColumnDescriptor> columns;
+            {
+                std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+                columns = currentTableData.second;
+            }
+
+            int idColIdx = -1;
+            for (int i = 0; i < columns.size(); ++i) {
+                if (columns[i].dbName == QStringLiteral("id")) {
+                    idColIdx = i;
+                    break;
+                }
+            }
+            if (idColIdx < 0) {
+                break;
+            }
+
+            const QModelIndex idIndex = tableModel->index(index.row(), idColIdx);
+            const QVariant idV = tableModel->data(idIndex, Qt::EditRole);
+            bool ok = false;
+            const quint64 rowId = idV.toULongLong(&ok);
+            if (!ok || rowId == 0) {
+                break;
+            }
+
+            imageRecipientConnector->requestImage(
+                m_currentNodeId,
+                rowId,
+                desc.dbName,
+                ImageRequestReason::ForDrawForModalWindow,
+                false
+            );
+        }
+        break;
     case TableColumnType::ButtonDelegate:
     case TableColumnType::CustomDelegate:
     case TableColumnType::Integer:
@@ -458,6 +483,7 @@ void TableInteract::onImagePartReceived(int nodeId,
                                         quint64 rowId,
                                         bool small,
                                         const QString &dbName,
+                                        const QString &reason,
                                         const QImage &image,
                                         const QString &linkName,
                                         const QString &linkUrl,
@@ -511,6 +537,14 @@ void TableInteract::onImagePartReceived(int nodeId,
 
     if (foundRow < 0) {
         // Ответ пришёл для строки вне текущей страницы (например, пагинация) — игнорируем.
+        return;
+    }
+
+    if (reason == QStringLiteral("for_draw_for_modal_window")) {
+        const QString title = columns[targetColIdx].title.isEmpty()
+                                  ? dbName
+                                  : columns[targetColIdx].title;
+        ImgView::showModal(tableView, image, title);
         return;
     }
 
@@ -989,15 +1023,21 @@ void TableInteract::handleTableDataReceived(int nodeId,
         return;
     }
 
-    QVector<quint64> idsToFetch;
-    idsToFetch.reserve(rows.size());
-
     for (const auto &row : rows) {
         if (idColIdx >= row.size()) continue;
 
-        bool needFetch = false;
+        const QVariant &idV = row[idColIdx];
+        if (!idV.isValid() || idV.isNull()) continue;
+
+        bool ok = false;
+        const quint64 id = idV.toULongLong(&ok);
+        if (!ok || id == 0) continue;
+
         for (const int ci : imageColIdx) {
             if (ci >= row.size()) continue;
+            const ColumnDescriptor &colDesc = columns[ci];
+            if (colDesc.dbName.isEmpty()) continue;
+
             const QVariant &v = row[ci];
             if (!v.isValid() || v.isNull()) continue;
 
@@ -1009,26 +1049,12 @@ void TableInteract::handleTableDataReceived(int nodeId,
                 }
             }
 
-            // Иначе (числовой id/строка/и т.п.) — нужно запросить изображения для строки.
-            needFetch = true;
-            break;
+            imageRecipientConnector->requestImage(nodeId,
+                                                  id,
+                                                  colDesc.dbName,
+                                                  ImageRequestReason::ForDrawingInTable,
+                                                  /*small=*/true);
         }
-        if (!needFetch) continue;
-
-        const QVariant &idV = row[idColIdx];
-        if (!idV.isValid() || idV.isNull()) continue;
-
-        bool ok = false;
-        const quint64 id = idV.toULongLong(&ok);
-        if (!ok) continue;
-
-        idsToFetch.push_back(id);
-    }
-
-
-
-    if (!idsToFetch.isEmpty()) {
-        imageRecipientConnector->requestImages(nodeId, idsToFetch, /*small=*/true);
     }
 }
 
