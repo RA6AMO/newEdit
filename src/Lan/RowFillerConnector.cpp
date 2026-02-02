@@ -157,9 +157,10 @@ void RowFillerConnector::setExpectedColumns(int nodeId, const QVector<ColumnDesc
         m_dbNameOrder.push_back(c.dbName);
     }
 
-    // Ожидаемое имя таблицы по nodeId (как на сервере: nodeId 1-based -> kTableNames[nodeId-1])
-    if (nodeId > 0 && static_cast<size_t>(nodeId - 1) < kTableNames.size()) {
-        m_expectedTableName = QString::fromStdString(kTableNames[static_cast<size_t>(nodeId - 1)]);
+    // Ожидаемое имя таблицы по nodeId (как на сервере)
+    const auto it = kTableNames.find(nodeId);
+    if (it != kTableNames.end()) {
+        m_expectedTableName = QString::fromStdString(it->second);
     } else {
         m_expectedTableName.clear();
     }
@@ -818,8 +819,9 @@ void RowFillerConnector::ReplyAboutData()
 
     // expectedTable по nodeId (как в include/Table/TableColumnType.h::kTableNames)
     QString expectedTable;
-    if (nodeId > 0 && static_cast<size_t>(nodeId - 1) < kTableNames.size()) {
-        expectedTable = QString::fromStdString(kTableNames[static_cast<size_t>(nodeId - 1)]);
+    const auto it = kTableNames.find(nodeId);
+    if (it != kTableNames.end()) {
+        expectedTable = QString::fromStdString(it->second);
     }
 
     // 6) Проверка совместимости nodeId/table

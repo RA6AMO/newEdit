@@ -765,7 +765,7 @@ void TableInteract::createNewRowforCurrentTable()
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
         const auto &c = columns[i];
-        if (c.dbName == QStringLiteral("id")) continue;
+        if (c.dbName == QStringLiteral("id")||c.dbName == QStringLiteral("tool_type_id")) continue;
         if (c.type == TableColumnType::ButtonDelegate) continue;
         if (c.type == TableColumnType::CustomDelegate) continue;
         editableColumnIdx.push_back(i);

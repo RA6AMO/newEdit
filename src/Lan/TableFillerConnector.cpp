@@ -55,26 +55,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
     const auto it = ru.constFind(key);
     return (it == ru.cend()) ? dbName : *it;
 }
-/*
-QString toString(TableColumnType t)
-{
-    switch (t) {
-    case TableColumnType::Integer:        return QStringLiteral("Integer");
-    case TableColumnType::String:         return QStringLiteral("String");
-    case TableColumnType::Double:         return QStringLiteral("Double");
-    case TableColumnType::Date:           return QStringLiteral("Date");
-    case TableColumnType::Image:          return QStringLiteral("Image");
-    case TableColumnType::ImageWithLink:  return QStringLiteral("ImageWithLink");
-    case TableColumnType::File:           return QStringLiteral("File");
-    case TableColumnType::FileWithLink:   return QStringLiteral("FileWithLink");
-    case TableColumnType::Folder:         return QStringLiteral("Folder");
-    case TableColumnType::Link:           return QStringLiteral("Link");
-    case TableColumnType::ButtonDelegate: return QStringLiteral("ButtonDelegate");
-    case TableColumnType::CustomDelegate: return QStringLiteral("CustomDelegate");
-    }
-    return QStringLiteral("Unknown");
-}
-*/
+
 } // namespace
 
 TableFillerConnector::TableFillerConnector(QObject *parent)

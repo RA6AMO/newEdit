@@ -3,6 +3,8 @@
 #include <QString>
 #include <QVariant>
 
+#include <unordered_map>
+
 enum class TableColumnType
 {
     Integer,
@@ -35,6 +37,7 @@ struct ColumnDescriptor
     QVariant defaultValue;
 };
 
-inline const std::vector<std::string> kTableNames = {
-    "milling_tool_catalog",
+inline const std::unordered_map<int, std::string> kTableNames = {
+    {1, "milling_tool_catalog"},
+    {1001, "mills_catalog"},
 };

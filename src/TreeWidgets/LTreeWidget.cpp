@@ -48,7 +48,9 @@ void LTreeWidget::iniTree()
     itemMap.clear();
 
     std::vector<TreeStruct> treeNodes = {
-        {"Инструменты", 0, 1}
+        {"Инструменты", 0, 1},
+        {"Фрезы", 1, 1001},
+        {"Оснастка", 0, 2},
     };
 
     int maxId = 0;
