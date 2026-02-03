@@ -16,8 +16,6 @@
 #include <QRegularExpression>
 #include <QImage>
 
-#include <algorithm>
-
 namespace {
 QString buildServerBaseUrl()
 {
@@ -64,6 +62,8 @@ QString reasonToString(ImageRequestReason reason)
         return QStringLiteral("for_drawing_in_a_table");
     case ImageRequestReason::ForDrawForModalWindow:
         return QStringLiteral("for_draw_for_modal_window");
+    case ImageRequestReason::ForCopyToClipboard:
+        return QStringLiteral("for_copy_to_clipboard");
     }
     return QStringLiteral("unknown");
 }

@@ -13,12 +13,16 @@
 #include "ImageView/ImgView.h"
 
 #include <QDateTime>
+#include <QDate>
 #include <QFontMetrics>
 #include <QHeaderView>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QMenu>
 #include <QMessageBox>
 
 #include <mutex>
@@ -187,6 +191,40 @@ bool TableInteract::getColumnTypeForIndex(const QModelIndex &index,
     return true;
 }
 
+bool TableInteract::getRowIdForIndex(const QModelIndex &index, quint64 &outRowId)
+{
+    if (!tableModel || !index.isValid()) {
+        return false;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+        columns = currentTableData.second;
+    }
+
+    int idColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == QStringLiteral("id")) {
+            idColIdx = i;
+            break;
+        }
+    }
+    if (idColIdx < 0) {
+        return false;
+    }
+
+    const QModelIndex idIndex = tableModel->index(index.row(), idColIdx);
+    const QVariant idV = tableModel->data(idIndex, Qt::EditRole);
+    bool ok = false;
+    const quint64 rowId = idV.toULongLong(&ok);
+    if (!ok || rowId == 0) {
+        return false;
+    }
+    outRowId = rowId;
+    return true;
+}
+
 void TableInteract::handleCellLeftClick(const QModelIndex &index)
 {
     TableColumnType type{};
@@ -310,13 +348,142 @@ void TableInteract::handleCellRightClick(const QModelIndex &index, const QPoint 
     switch (type) {
     case TableColumnType::Image:
     case TableColumnType::ImageWithLink:
-    case TableColumnType::ButtonDelegate:
-    case TableColumnType::CustomDelegate:
     case TableColumnType::Integer:
     case TableColumnType::Double:
     case TableColumnType::Boolean:
     case TableColumnType::Date:
     case TableColumnType::String:
+    {
+        QMenu menu(tableView);
+        QAction *copyAction = menu.addAction(QStringLiteral("Копировать"));
+        QAction *editAction = menu.addAction(QStringLiteral("Изменить"));
+        QAction *deleteAction = menu.addAction(QStringLiteral("Удалить"));
+
+        QAction *picked = menu.exec(globalPos);
+        if (!picked) {
+            break;
+        }
+
+        if (picked == copyAction) {
+            if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+                if (!imageRecipientConnector) {
+                    QMessageBox::warning(tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось получить изображение с сервера"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+                if (m_currentNodeId <= 0) {
+                    QMessageBox::warning(tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось получить изображение с сервера"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+                if (desc.dbName.isEmpty()) {
+                    QMessageBox::warning(tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось получить изображение с сервера"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+                quint64 rowId = 0;
+                if (!getRowIdForIndex(index, rowId)) {
+                    QMessageBox::warning(tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось получить изображение с сервера"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+
+                if (m_copyImagePendingRowIds.isEmpty()) {
+                    QGuiApplication::setOverrideCursor(Qt::BusyCursor);
+                }
+                m_copyImagePendingRowIds.insert(rowId);
+
+                imageRecipientConnector->requestImage(
+                    m_currentNodeId,
+                    rowId,
+                    desc.dbName,
+                    ImageRequestReason::ForCopyToClipboard,
+                    false
+                );
+                break;
+            }
+
+            if (!tableModel) {
+                break;
+            }
+            const QVariant v = tableModel->data(index, Qt::EditRole);
+            QString text;
+            switch (type) {
+            case TableColumnType::Boolean:
+                text = v.toBool() ? QStringLiteral("Да") : QStringLiteral("Нет");
+                break;
+            case TableColumnType::Date:
+                if (v.canConvert<QDateTime>()) {
+                    text = v.toDateTime().toString(Qt::ISODate);
+                } else if (v.canConvert<QDate>()) {
+                    text = v.toDate().toString(Qt::ISODate);
+                } else {
+                    text = v.toString();
+                }
+                break;
+            default:
+                text = v.toString();
+                break;
+            }
+            QGuiApplication::clipboard()->setText(text);
+        } else if (picked == editAction) {
+            if (!tableModel) {
+                break;
+            }
+            EditResult initial;
+            const QVariant v = tableModel->data(index, Qt::EditRole);
+            initial.itsNullable = desc.isNullable;
+            initial.itsNull = desc.isNullable && (!v.isValid() || v.isNull());
+
+            if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+                if (v.canConvert<TableCellImage>()) {
+                    const TableCellImage cell = qvariant_cast<TableCellImage>(v);
+                    if (!cell.image.isNull()) {
+                        initial.value = QVariant::fromValue(cell.image);
+                    }
+                    initial.Name = cell.linkName;
+                    initial.Link = cell.linkUrl;
+                } else if (v.canConvert<QImage>()) {
+                    const QImage img = qvariant_cast<QImage>(v);
+                    if (!img.isNull()) {
+                        initial.value = QVariant::fromValue(img);
+                    }
+                }
+            } else if (v.isValid()) {
+                initial.value = v;
+            }
+
+            const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
+            ValueDialogFactory::edit(
+                tableView,
+                type,
+                title,
+                initial,
+                false,
+                true
+            );
+        } else if (picked == deleteAction) {
+            QMessageBox mb(QMessageBox::Question,
+                           QStringLiteral("Подтверждение"),
+                           QStringLiteral("Удалить?"),
+                           QMessageBox::Yes | QMessageBox::No,
+                           tableView);
+            mb.setButtonText(QMessageBox::Yes, QStringLiteral("Да"));
+            mb.setButtonText(QMessageBox::No, QStringLiteral("Нет"));
+            mb.exec();
+        }
+        break;
+    }
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
     case TableColumnType::File:
     case TableColumnType::FileWithLink:
     case TableColumnType::Folder:
@@ -379,14 +546,18 @@ void TableInteract::setupConnections()
     }
 
     if (imageRecipientConnector) {
-        connect(imageRecipientConnector, &ImageRecipientConnector::imagesError, this, [](const QString &message) {
-            qWarning() << "imagesError:" << message;
-        });
+        connect(imageRecipientConnector, &ImageRecipientConnector::imagesError,
+                this, &TableInteract::handleImagesError);
 
         connect(imageRecipientConnector,
                 &ImageRecipientConnector::imagePartReceived,
                 this,
                 &TableInteract::onImagePartReceived);
+
+        connect(imageRecipientConnector,
+                &ImageRecipientConnector::imageReceived,
+                this,
+                &TableInteract::onImageReceived);
     }
 
     if (filterDialog) {
@@ -548,6 +719,23 @@ void TableInteract::onImagePartReceived(int nodeId,
         return;
     }
 
+    if (reason == QStringLiteral("for_copy_to_clipboard")) {
+        if (image.isNull()) {
+            QMessageBox::warning(tableView,
+                                 QStringLiteral("Ошибка"),
+                                 QStringLiteral("Не удалось получить изображение с сервера"),
+                                 QMessageBox::Ok);
+        } else {
+            QGuiApplication::clipboard()->setImage(image);
+        }
+
+        m_copyImagePendingRowIds.remove(rowId);
+        if (m_copyImagePendingRowIds.isEmpty()) {
+            QGuiApplication::restoreOverrideCursor();
+        }
+        return;
+    }
+
     TableCellImage cell;
     cell.image = image;
     cell.linkName = linkName;
@@ -558,6 +746,43 @@ void TableInteract::onImagePartReceived(int nodeId,
 
     recalculateRowHeights();
 
+}
+
+void TableInteract::onImageReceived(int nodeId, quint64 rowId, bool small, quint64 requestSeq)
+{
+    Q_UNUSED(nodeId);
+    Q_UNUSED(requestSeq);
+
+    if (small) {
+        return;
+    }
+
+    if (m_copyImagePendingRowIds.contains(rowId)) {
+        m_copyImagePendingRowIds.remove(rowId);
+        QMessageBox::warning(tableView,
+                             QStringLiteral("Ошибка"),
+                             QStringLiteral("Не удалось получить изображение с сервера"),
+                             QMessageBox::Ok);
+        if (m_copyImagePendingRowIds.isEmpty()) {
+            QGuiApplication::restoreOverrideCursor();
+        }
+    }
+}
+
+void TableInteract::handleImagesError(const QString &message)
+{
+    qWarning() << "imagesError:" << message;
+
+    if (m_copyImagePendingRowIds.isEmpty()) {
+        return;
+    }
+
+    m_copyImagePendingRowIds.clear();
+    QMessageBox::warning(tableView,
+                         QStringLiteral("Ошибка"),
+                         QStringLiteral("Не удалось получить изображение с сервера"),
+                         QMessageBox::Ok);
+    QGuiApplication::restoreOverrideCursor();
 }
 
 void TableInteract::handleHeaderAddRequested(int logicalIndex, bool addToRight,
@@ -765,7 +990,7 @@ void TableInteract::createNewRowforCurrentTable()
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
         const auto &c = columns[i];
-        if (c.dbName == QStringLiteral("id")||c.dbName == QStringLiteral("tool_type_id")) continue;
+        if (c.dbName == QStringLiteral("id")||c.dbName == QStringLiteral("child_type_id")) continue;
         if (c.type == TableColumnType::ButtonDelegate) continue;
         if (c.type == TableColumnType::CustomDelegate) continue;
         editableColumnIdx.push_back(i);

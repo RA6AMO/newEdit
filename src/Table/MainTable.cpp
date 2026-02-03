@@ -37,19 +37,6 @@ void MainTable::contextMenuEvent(QContextMenuEvent *event)
     }
 
     emit cellRightClicked(index, event->globalPos());
-
-    QMenu menu(this);
-    QAction *editAction = menu.addAction(tr("Изменить"));
-
-    QAction *selectedAction = menu.exec(event->globalPos());
-    if (selectedAction == editAction)
-    {
-        if (selectionModel())
-        {
-            selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
-        }
-        emit editCellRequested(index);
-    }
 }
 
 void MainTable::mousePressEvent(QMouseEvent *event)

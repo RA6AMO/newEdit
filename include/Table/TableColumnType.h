@@ -26,6 +26,7 @@ enum class ImageRequestReason
 {
     ForDrawingInTable,
     ForDrawForModalWindow,
+    ForCopyToClipboard,
 };
 
 struct ColumnDescriptor

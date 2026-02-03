@@ -25,7 +25,9 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
     const QString t = table.toLower();
     const bool isMillingToolCatalog =
         (t == QStringLiteral("milling_tool_catalog")) ||
-        t.endsWith(QStringLiteral(".milling_tool_catalog"));
+        (t == QStringLiteral("mills_catalog")) ||
+        t.endsWith(QStringLiteral(".milling_tool_catalog")) ||
+        t.endsWith(QStringLiteral(".mills_catalog"));
 
     if (!isMillingToolCatalog) {
         return dbName;
@@ -35,7 +37,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
     static const QHash<QString, QString> ru = {
         { QStringLiteral("id"), QStringLiteral("ID") },
         { QStringLiteral("name"), QStringLiteral("Наименование") },
-        { QStringLiteral("tool_type_id"), QStringLiteral("Тип фрезы") },
+        { QStringLiteral("child_type_id"), QStringLiteral("Тип фрезы") },
         { QStringLiteral("brand_id"), QStringLiteral("Бренд") },
         { QStringLiteral("shank_type_id"), QStringLiteral("Тип хвостовика") },
         { QStringLiteral("coolant_through"), QStringLiteral("СОЖ через инструмент") },

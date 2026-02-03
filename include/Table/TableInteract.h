@@ -5,6 +5,7 @@
 #include <QString>
 #include <QVector>
 #include <QPoint>
+#include <QSet>
 #include <QtGlobal>
 
 #include <shared_mutex>
@@ -88,6 +89,8 @@ private slots:
                              const QString &linkName,
                              const QString &linkUrl,
                              quint64 requestSeq);
+    void onImageReceived(int nodeId, quint64 rowId, bool small, quint64 requestSeq);
+    void handleImagesError(const QString &message);
 
 private:
     TableDataModel *tableModel;
@@ -105,6 +108,7 @@ private:
     void applyRowMinHeight();
     void recalculateRowHeights();
     bool getColumnTypeForIndex(const QModelIndex &index, TableColumnType &outType, ColumnDescriptor *outDesc = nullptr);
+    bool getRowIdForIndex(const QModelIndex &index, quint64 &outRowId);
 
     std::pair<QString,QVector<ColumnDescriptor>> currentTableData;
 
@@ -128,4 +132,6 @@ private:
     int m_lastReqOffset = -1;
     int m_lastReqLimit = -1;
     QString m_lastReqFiltersKey;
+
+    QSet<quint64> m_copyImagePendingRowIds;
 };
