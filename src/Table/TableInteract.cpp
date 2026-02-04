@@ -2,6 +2,7 @@
 
 #include "DelegatsTable.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Lan/CellUpdateConnector.h"
 #include "Lan/ImageRecipientConnector.h"
 #include "Lan/RowFillerConnector.h"
 #include "Lan/TableFillerConnector.h"
@@ -39,7 +40,9 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
 
     tableFillerConnector = new TableFillerConnector(this);
     rowFillerConnector = new RowFillerConnector(this);
+    cellUpdateConnector = new CellUpdateConnector(this);
     rowFillerConnector->setDialogParent(tableView);
+    cellUpdateConnector->setDialogParent(tableView);
     imageRecipientConnector = new ImageRecipientConnector(this);
 
     filterDialog = new FilterDialog(tableView);
@@ -462,7 +465,7 @@ void TableInteract::handleCellRightClick(const QModelIndex &index, const QPoint 
             }
 
             const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
-            ValueDialogFactory::edit(
+            const EditResult result = ValueDialogFactory::edit(
                 tableView,
                 type,
                 title,
@@ -470,6 +473,70 @@ void TableInteract::handleCellRightClick(const QModelIndex &index, const QPoint 
                 false,
                 true
             );
+            if (result.nav != EditNav::Next) {
+                break;
+            }
+            if (!cellUpdateConnector) {
+                break;
+            }
+
+            QString tableName;
+            {
+                std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+                tableName = currentTableData.first;
+            }
+            if (tableName.isEmpty()) {
+                QMessageBox::warning(tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить таблицу"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            quint64 rowId = 0;
+            if (!getRowIdForIndex(index, rowId)) {
+                QMessageBox::warning(tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить строку"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            CellUpdateDraft draft;
+            draft.table = tableName;
+            draft.rowId = rowId;
+            draft.dbName = desc.dbName;
+            draft.type = type;
+            draft.isNullable = desc.isNullable;
+            draft.isNull = desc.isNullable && result.itsNull;
+
+            if (!draft.isNull) {
+                if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+                    if (result.value && result.value->isValid()) {
+                        draft.value = *result.value;
+                    } else {
+                        draft.value = QVariant();
+                    }
+                    if (result.additionalValue && result.additionalValue->isValid()) {
+                        draft.additionalValue = *result.additionalValue;
+                    }
+                    if (type == TableColumnType::ImageWithLink) {
+                        draft.Name = result.Name;
+                        draft.Link = result.Link;
+                    }
+                } else {
+                    if (!result.value || !result.value->isValid()) {
+                        QMessageBox::warning(tableView,
+                                             QStringLiteral("Ошибка"),
+                                             QStringLiteral("Невалидное значение"),
+                                             QMessageBox::Ok);
+                        break;
+                    }
+                    draft.value = *result.value;
+                }
+            }
+
+            cellUpdateConnector->updateCell(draft);
         } else if (picked == deleteAction) {
             QMessageBox mb(QMessageBox::Question,
                            QStringLiteral("Подтверждение"),
@@ -543,6 +610,12 @@ void TableInteract::setupConnections()
                 this, &TableInteract::handleTableDataReceived);
         connect(rowFillerConnector, &RowFillerConnector::tableDataError,
                 this, &TableInteract::handleTableDataError);
+    }
+    if (cellUpdateConnector) {
+        connect(cellUpdateConnector, &CellUpdateConnector::cellUpdateOk,
+                this, &TableInteract::handleCellUpdateOk);
+        connect(cellUpdateConnector, &CellUpdateConnector::cellUpdateError,
+                this, &TableInteract::handleCellUpdateError);
     }
 
     if (imageRecipientConnector) {
@@ -1293,4 +1366,32 @@ void TableInteract::handleTableDataError(const QString &message)
         QStringLiteral("Повторите позже, ошибка сервера."),
         QMessageBox::Ok
     );
+}
+
+void TableInteract::handleCellUpdateOk(quint64 rowId, const QString &dbName)
+{
+    Q_UNUSED(rowId);
+    Q_UNUSED(dbName);
+
+    if (!rowFillerConnector) {
+        return;
+    }
+    if (m_currentNodeId < 0) {
+        qWarning() << "handleCellUpdateOk: current nodeId is not set";
+        return;
+    }
+
+    const auto seq = ++m_dataRequestSeq;
+    rowFillerConnector->requestDataAboutData(
+        m_currentNodeId,
+        m_lastFilters,
+        qMax(0, m_offset),
+        qMax(1, m_limit),
+        seq
+    );
+}
+
+void TableInteract::handleCellUpdateError(const QString &message)
+{
+    qWarning() << "cellUpdateError:" << message;
 }

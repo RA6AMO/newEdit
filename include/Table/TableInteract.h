@@ -18,6 +18,7 @@ class MainTable;
 class TableDataModel;
 class TableFillerConnector;
 class RowFillerConnector;
+class CellUpdateConnector;
 class ImageRecipientConnector;
 class QImage;
 
@@ -79,6 +80,8 @@ private slots:
                                  int limit,
                                  quint64 requestSeq);
     void handleTableDataError(const QString &message);
+    void handleCellUpdateOk(quint64 rowId, const QString &dbName);
+    void handleCellUpdateError(const QString &message);
 
     void onImagePartReceived(int nodeId,
                              quint64 rowId,
@@ -97,6 +100,7 @@ private:
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
     RowFillerConnector *rowFillerConnector;
+    CellUpdateConnector *cellUpdateConnector;
     ImageRecipientConnector *imageRecipientConnector;
     FilterDialog *filterDialog;
     std::shared_mutex mut_for_current_table;

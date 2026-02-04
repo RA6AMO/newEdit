@@ -29,6 +29,7 @@ struct NewRowDraft {
 
 };
 
+
 class RowFillerConnector : public QObject
 {
     Q_OBJECT
@@ -109,6 +110,7 @@ private:
 
         QVector<Attachment> attachments;
     };
+
 
 private:
     RowSendPlan buildPlanOrThrow(const NewRowDraft &draft);
