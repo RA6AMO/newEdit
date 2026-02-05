@@ -52,6 +52,9 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("qty_in_use"), QStringLiteral("Кол-во в работе, шт") },
         { QStringLiteral("notes"), QStringLiteral("Примечания") },
         { QStringLiteral("image_exists"), QStringLiteral("Изображение") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+
     };
 
     const auto it = ru.constFind(key);

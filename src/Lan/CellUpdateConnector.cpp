@@ -10,6 +10,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonParseError>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -449,12 +450,24 @@ void CellUpdateConnector::onUpdateCellFinished()
     }
 
     const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
     if (httpStatus < 200 || httpStatus >= 300) {
         const QString reasonPhrase = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
-        const QByteArray body = reply->readAll();
         QString serverMessage;
-        if (!body.isEmpty() && body.size() < 512) {
-            serverMessage = QString::fromUtf8(body).trimmed();
+        if (!body.isEmpty()) {
+            QJsonParseError parseError;
+            const QJsonDocument doc = QJsonDocument::fromJson(body, &parseError);
+            if (parseError.error == QJsonParseError::NoError && doc.isObject()) {
+                const QJsonObject root = doc.object();
+                const QJsonObject errObj = root.value(QStringLiteral("error")).toObject();
+                const QString msg = errObj.value(QStringLiteral("message")).toString();
+                if (!msg.isEmpty()) {
+                    serverMessage = msg;
+                }
+            }
+            if (serverMessage.isEmpty() && body.size() < 512) {
+                serverMessage = QString::fromUtf8(body).trimmed();
+            }
         }
         if (serverMessage.isEmpty()) {
             showError(QStringLiteral("Ошибка сервера (HTTP %1): %2")
@@ -469,5 +482,41 @@ void CellUpdateConnector::onUpdateCellFinished()
         return;
     }
 
-    emit cellUpdateOk(rowId, dbName);
+    quint64 responseRowId = rowId;
+    QString responseDbName = dbName;
+    if (!body.isEmpty()) {
+        QJsonParseError parseError;
+        const QJsonDocument doc = QJsonDocument::fromJson(body, &parseError);
+        if (parseError.error == QJsonParseError::NoError && doc.isObject()) {
+            const QJsonObject root = doc.object();
+            const bool ok = root.value(QStringLiteral("ok")).toBool(false);
+            if (!ok) {
+                const QJsonObject errObj = root.value(QStringLiteral("error")).toObject();
+                const QString msg = errObj.value(QStringLiteral("message")).toString();
+                if (!msg.isEmpty()) {
+                    showError(msg);
+                } else {
+                    showError(QStringLiteral("Ошибка сервера: неизвестная ошибка"));
+                }
+                return;
+            }
+            const QJsonObject dataObj = root.value(QStringLiteral("data")).toObject();
+            const QJsonValue rowIdValue = dataObj.value(QStringLiteral("rowId"));
+            if (rowIdValue.isString()) {
+                bool okNum = false;
+                const quint64 parsed = rowIdValue.toString().toULongLong(&okNum);
+                if (okNum) {
+                    responseRowId = parsed;
+                }
+            } else if (rowIdValue.isDouble()) {
+                responseRowId = static_cast<quint64>(rowIdValue.toDouble());
+            }
+            const QString parsedDbName = dataObj.value(QStringLiteral("dbName")).toString();
+            if (!parsedDbName.isEmpty()) {
+                responseDbName = parsedDbName;
+            }
+        }
+    }
+
+    emit cellUpdateOk(responseRowId, responseDbName);
 }

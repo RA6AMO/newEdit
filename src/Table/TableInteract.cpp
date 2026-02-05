@@ -4,6 +4,7 @@
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/ImageRecipientConnector.h"
+#include "Lan/RowDeleteConnector.h"
 #include "Lan/RowFillerConnector.h"
 #include "Lan/TableFillerConnector.h"
 #include "Table/HeaderTable.h"
@@ -41,8 +42,10 @@ TableInteract::TableInteract(MainTable *tableView,QObject *parent)
     tableFillerConnector = new TableFillerConnector(this);
     rowFillerConnector = new RowFillerConnector(this);
     cellUpdateConnector = new CellUpdateConnector(this);
+    rowDeleteConnector = new RowDeleteConnector(this);
     rowFillerConnector->setDialogParent(tableView);
     cellUpdateConnector->setDialogParent(tableView);
+    rowDeleteConnector->setDialogParent(tableView);
     imageRecipientConnector = new ImageRecipientConnector(this);
 
     filterDialog = new FilterDialog(tableView);
@@ -357,10 +360,38 @@ void TableInteract::handleCellRightClick(const QModelIndex &index, const QPoint 
     case TableColumnType::Date:
     case TableColumnType::String:
     {
+        bool rowIsDeleted = false;
+        if (tableModel) {
+            int isDeletedCol = -1;
+            {
+                std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+                const auto &columns = currentTableData.second;
+                for (int i = 0; i < columns.size(); ++i) {
+                    if (columns[i].dbName == QStringLiteral("is_deleted")) {
+                        isDeletedCol = i;
+                        break;
+                    }
+                }
+            }
+            if (isDeletedCol >= 0) {
+                const QModelIndex isDeletedIndex = tableModel->index(index.row(), isDeletedCol);
+                const QVariant isDeletedValue = tableModel->data(isDeletedIndex, Qt::EditRole);
+                if (isDeletedValue.isValid() && !isDeletedValue.isNull()) {
+                    rowIsDeleted = isDeletedValue.toBool();
+                }
+            }
+        }
+
         QMenu menu(tableView);
         QAction *copyAction = menu.addAction(QStringLiteral("Копировать"));
         QAction *editAction = menu.addAction(QStringLiteral("Изменить"));
-        QAction *deleteAction = menu.addAction(QStringLiteral("Удалить"));
+        QAction *deleteAction = nullptr;
+        QAction *restoreAction = nullptr;
+        if (rowIsDeleted) {
+            restoreAction = menu.addAction(QStringLiteral("Восстановить"));
+        } else {
+            deleteAction = menu.addAction(QStringLiteral("Удалить"));
+        }
 
         QAction *picked = menu.exec(globalPos);
         if (!picked) {
@@ -545,7 +576,64 @@ void TableInteract::handleCellRightClick(const QModelIndex &index, const QPoint 
                            tableView);
             mb.setButtonText(QMessageBox::Yes, QStringLiteral("Да"));
             mb.setButtonText(QMessageBox::No, QStringLiteral("Нет"));
-            mb.exec();
+            if (mb.exec() != QMessageBox::Yes) {
+                break;
+            }
+            if (!rowDeleteConnector) {
+                break;
+            }
+
+            QString tableName;
+            {
+                std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+                tableName = currentTableData.first;
+            }
+            if (tableName.isEmpty()) {
+                QMessageBox::warning(tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить таблицу"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            quint64 rowId = 0;
+            if (!getRowIdForIndex(index, rowId)) {
+                QMessageBox::warning(tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить строку"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            rowDeleteConnector->deleteRow(tableName, rowId);
+        } else if (picked == restoreAction) {
+            if (!rowDeleteConnector) {
+                break;
+            }
+
+            QString tableName;
+            {
+                std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+                tableName = currentTableData.first;
+            }
+            if (tableName.isEmpty()) {
+                QMessageBox::warning(tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить таблицу"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            quint64 rowId = 0;
+            if (!getRowIdForIndex(index, rowId)) {
+                QMessageBox::warning(tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить строку"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            rowDeleteConnector->restoreRow(tableName, rowId);
         }
         break;
     }
@@ -616,6 +704,16 @@ void TableInteract::setupConnections()
                 this, &TableInteract::handleCellUpdateOk);
         connect(cellUpdateConnector, &CellUpdateConnector::cellUpdateError,
                 this, &TableInteract::handleCellUpdateError);
+    }
+    if (rowDeleteConnector) {
+        connect(rowDeleteConnector, &RowDeleteConnector::rowDeleteOk,
+                this, &TableInteract::handleRowDeleteOk);
+        connect(rowDeleteConnector, &RowDeleteConnector::rowDeleteError,
+                this, &TableInteract::handleRowDeleteError);
+        connect(rowDeleteConnector, &RowDeleteConnector::rowRestoreOk,
+                this, &TableInteract::handleRowRestoreOk);
+        connect(rowDeleteConnector, &RowDeleteConnector::rowRestoreError,
+                this, &TableInteract::handleRowRestoreError);
     }
 
     if (imageRecipientConnector) {
@@ -938,11 +1036,41 @@ void TableInteract::onRangeChanged(int offset, int limit, int page, int rowsPerP
         return;
     }
 
+    QVector<FilterDialog::FilterSpec> effectiveFilters = m_lastFilters;
+    bool hasIsDeletedColumn = false;
+    {
+        std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+        for (const ColumnDescriptor &col : currentTableData.second) {
+            if (col.dbName == QStringLiteral("is_deleted")) {
+                hasIsDeletedColumn = true;
+                break;
+            }
+        }
+    }
+    if (hasIsDeletedColumn) {
+        bool hasIsDeletedFilter = false;
+        for (const auto &filterSpec : effectiveFilters) {
+            if (filterSpec.dbName == QStringLiteral("is_deleted")) {
+                hasIsDeletedFilter = true;
+                break;
+            }
+        }
+        if (!hasIsDeletedFilter) {
+            FilterDialog::FilterSpec s;
+            s.dbName = QStringLiteral("is_deleted");
+            s.type = TableColumnType::Boolean;
+            s.op = FilterDialog::FilterOp::Equals;
+            s.nullMode = FilterDialog::NullMode::Any;
+            s.v1 = false;
+            effectiveFilters.push_back(s);
+        }
+    }
+
     // Стабильный ключ фильтров (как сериализация в RowFillerConnector::requestDataAboutData).
     QString filtersKey;
-    if (!m_lastFilters.isEmpty()) {
+    if (!effectiveFilters.isEmpty()) {
         QJsonArray filtersArray;
-        for (const auto &filterSpec : m_lastFilters) {
+        for (const auto &filterSpec : effectiveFilters) {
             QJsonObject filterObject;
             filterObject.insert(QStringLiteral("dbName"), filterSpec.dbName);
             filterObject.insert(QStringLiteral("type"), static_cast<int>(filterSpec.type));
@@ -994,7 +1122,7 @@ void TableInteract::onRangeChanged(int offset, int limit, int page, int rowsPerP
     m_forceNextDataRequest = false;
 
     const auto seq = ++m_dataRequestSeq;
-    rowFillerConnector->requestDataAboutData(m_currentNodeId, m_lastFilters, m_offset, m_limit, seq);
+    rowFillerConnector->requestDataAboutData(m_currentNodeId, effectiveFilters, m_offset, m_limit, seq);
 }
 
 void TableInteract::createNewRowforCurrentTable()
@@ -1063,7 +1191,7 @@ void TableInteract::createNewRowforCurrentTable()
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
         const auto &c = columns[i];
-        if (c.dbName == QStringLiteral("id")||c.dbName == QStringLiteral("child_type_id")) continue;
+        if (c.dbName == QStringLiteral("id")||c.dbName == QStringLiteral("child_type_id") ||c.dbName == QStringLiteral("is_deleted")||c.dbName == QStringLiteral("deleted_at")) continue;
         if (c.type == TableColumnType::ButtonDelegate) continue;
         if (c.type == TableColumnType::CustomDelegate) continue;
         editableColumnIdx.push_back(i);
@@ -1373,25 +1501,52 @@ void TableInteract::handleCellUpdateOk(quint64 rowId, const QString &dbName)
     Q_UNUSED(rowId);
     Q_UNUSED(dbName);
 
-    if (!rowFillerConnector) {
-        return;
-    }
     if (m_currentNodeId < 0) {
         qWarning() << "handleCellUpdateOk: current nodeId is not set";
         return;
     }
 
-    const auto seq = ++m_dataRequestSeq;
-    rowFillerConnector->requestDataAboutData(
-        m_currentNodeId,
-        m_lastFilters,
-        qMax(0, m_offset),
-        qMax(1, m_limit),
-        seq
-    );
+    m_forceNextDataRequest = true;
+    emit requestEmitCurrentRange();
 }
 
 void TableInteract::handleCellUpdateError(const QString &message)
 {
     qWarning() << "cellUpdateError:" << message;
+}
+
+void TableInteract::handleRowDeleteOk(quint64 rowId)
+{
+    Q_UNUSED(rowId);
+
+    if (m_currentNodeId < 0) {
+        qWarning() << "handleRowDeleteOk: current nodeId is not set";
+        return;
+    }
+
+    m_forceNextDataRequest = true;
+    emit requestEmitCurrentRange();
+}
+
+void TableInteract::handleRowDeleteError(const QString &message)
+{
+    qWarning() << "rowDeleteError:" << message;
+}
+
+void TableInteract::handleRowRestoreOk(quint64 rowId)
+{
+    Q_UNUSED(rowId);
+
+    if (m_currentNodeId < 0) {
+        qWarning() << "handleRowRestoreOk: current nodeId is not set";
+        return;
+    }
+
+    m_forceNextDataRequest = true;
+    emit requestEmitCurrentRange();
+}
+
+void TableInteract::handleRowRestoreError(const QString &message)
+{
+    qWarning() << "rowRestoreError:" << message;
 }
