@@ -1,0 +1,58 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QVector>
+
+#include <shared_mutex>
+#include <utility>
+
+#include "Table/TableColumnType.h"
+
+class MainTable;
+class TableDataModel;
+class RowFillerConnector;
+class QModelIndex;
+
+class TableInteractTableStructureAndViewConfigurationController : public QObject
+{
+    Q_OBJECT
+public:
+    TableInteractTableStructureAndViewConfigurationController(
+        MainTable *tableView,
+        TableDataModel *tableModel,
+        RowFillerConnector *rowFillerConnector,
+        std::shared_mutex *currentTableMutex,
+        std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
+        int *currentNodeId,
+        quint64 *requestSeq,
+        QObject *parent = nullptr
+    );
+
+    void applyRowMinHeight();
+    void recalculateRowHeights();
+
+signals:
+    void requestResetToFirstPage();
+
+public slots:
+    void handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns, quint64 requestSeq);
+    void handleTableColumnsError(const QString &message);
+    void handleHeaderAddRequested(int logicalIndex, bool addToRight, TableColumnType columnType, const QString &columnName);
+    void handleHeaderDeleteRequested(int logicalIndex);
+    void handleHeaderRenameRequested(int logicalIndex, const QString &newName);
+    void handleRowDeleteRequested(int logicalIndex);
+
+private:
+    void tableDataInitializer();
+    void applyInitialColumnSizing();
+    void handleButtonDelegateClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
+
+    MainTable *m_tableView = nullptr;
+    TableDataModel *m_tableModel = nullptr;
+    RowFillerConnector *m_rowFillerConnector = nullptr;
+    std::shared_mutex *m_currentTableMutex = nullptr;
+    std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
+    int *m_currentNodeId = nullptr;
+    quint64 *m_requestSeq = nullptr;
+};

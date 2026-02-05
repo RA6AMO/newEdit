@@ -1,0 +1,568 @@
+#include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
+
+#include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Lan/CellUpdateConnector.h"
+#include "Lan/RowDeleteConnector.h"
+#include "Table/MainTable.h"
+#include "Table/TableCellImage.h"
+#include "Table/TableDataModel.h"
+#include "TableInteract/TableInteractImageRequestAndClipboardIntegrationController.h"
+
+#include <QClipboard>
+#include <QDate>
+#include <QDateTime>
+#include <QGuiApplication>
+#include <QMessageBox>
+#include <QMenu>
+
+TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditingAndContextMenuWorkflowController(
+    MainTable *tableView,
+    TableDataModel *tableModel,
+    CellUpdateConnector *cellUpdateConnector,
+    RowDeleteConnector *rowDeleteConnector,
+    TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
+    std::shared_mutex *currentTableMutex,
+    std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
+    int *currentNodeId,
+    bool *forceNextDataRequest,
+    QObject *parent
+)
+    : QObject(parent)
+    , m_tableView(tableView)
+    , m_tableModel(tableModel)
+    , m_cellUpdateConnector(cellUpdateConnector)
+    , m_rowDeleteConnector(rowDeleteConnector)
+    , m_imageRequestController(imageRequestController)
+    , m_currentTableMutex(currentTableMutex)
+    , m_currentTableData(currentTableData)
+    , m_currentNodeId(currentNodeId)
+    , m_forceNextDataRequest(forceNextDataRequest)
+{
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::determineCellType(const QModelIndex &index)
+{
+    if (!m_tableModel || !index.isValid()) {
+        return;
+    }
+
+    const QVariant cellValue = m_tableModel->data(index, Qt::DisplayRole);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const char *typeName = cellValue.isValid() ? cellValue.metaType().name() : "Invalid";
+#else
+    const char *typeName = cellValue.isValid() ? cellValue.typeName() : "Invalid";
+#endif
+
+    qDebug() << "Тип данных ячейки"
+             << QStringLiteral("[%1, %2]").arg(index.row()).arg(index.column())
+             << ":" << (cellValue.isNull() ? "Null" : typeName);
+}
+
+bool TableInteractCellEditingAndContextMenuWorkflowController::getColumnTypeForIndex(
+    const QModelIndex &index,
+    TableColumnType &outType,
+    ColumnDescriptor *outDesc
+)
+{
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return false;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        columns = m_currentTableData->second;
+    }
+
+    const int col = index.column();
+    if (col < 0 || col >= columns.size()) {
+        return false;
+    }
+
+    const ColumnDescriptor &desc = columns[col];
+    outType = desc.type;
+    if (outDesc) {
+        *outDesc = desc;
+    }
+    return true;
+}
+
+bool TableInteractCellEditingAndContextMenuWorkflowController::getRowIdForIndex(
+    const QModelIndex &index,
+    quint64 &outRowId
+)
+{
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return false;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        columns = m_currentTableData->second;
+    }
+
+    int idColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == QStringLiteral("id")) {
+            idColIdx = i;
+            break;
+        }
+    }
+    if (idColIdx < 0) {
+        return false;
+    }
+
+    const QModelIndex idIndex = m_tableModel->index(index.row(), idColIdx);
+    const QVariant idV = m_tableModel->data(idIndex, Qt::EditRole);
+    bool ok = false;
+    const quint64 rowId = idV.toULongLong(&ok);
+    if (!ok || rowId == 0) {
+        return false;
+    }
+    outRowId = rowId;
+    return true;
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleCellLeftClick(const QModelIndex &index)
+{
+    TableColumnType type{};
+    ColumnDescriptor desc;
+    if (!getColumnTypeForIndex(index, type, &desc)) {
+        return;
+    }
+
+    switch (type) {
+    case TableColumnType::Image:
+        break;
+    case TableColumnType::ImageWithLink:
+        break;
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
+    case TableColumnType::Integer:
+    case TableColumnType::Double:
+    case TableColumnType::Boolean:
+    case TableColumnType::Date:
+    case TableColumnType::String:
+    case TableColumnType::File:
+    case TableColumnType::FileWithLink:
+    case TableColumnType::Folder:
+    case TableColumnType::Link:
+    default:
+        break;
+    }
+
+    qDebug() << "LMB click on cell"
+             << "row:" << index.row()
+             << "col:" << index.column()
+             << "dbName:" << desc.dbName
+             << "type:" << static_cast<int>(type);
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleCellLeftDoubleClick(const QModelIndex &index)
+{
+    TableColumnType type{};
+    ColumnDescriptor desc;
+    if (!getColumnTypeForIndex(index, type, &desc)) {
+        return;
+    }
+
+    switch (type) {
+    case TableColumnType::Image:
+    case TableColumnType::ImageWithLink: {
+        if (!m_imageRequestController || !m_tableModel || !m_currentNodeId) {
+            break;
+        }
+        if (*m_currentNodeId < 0 || desc.dbName.isEmpty()) {
+            break;
+        }
+
+        quint64 rowId = 0;
+        if (!getRowIdForIndex(index, rowId)) {
+            break;
+        }
+
+        m_imageRequestController->requestImageForModalWindow(rowId, desc.dbName);
+        break;
+    }
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
+    case TableColumnType::Integer:
+    case TableColumnType::Double:
+    case TableColumnType::Boolean:
+    case TableColumnType::Date:
+    case TableColumnType::String:
+    case TableColumnType::File:
+    case TableColumnType::FileWithLink:
+    case TableColumnType::Folder:
+    case TableColumnType::Link:
+    default:
+        break;
+    }
+
+    qDebug() << "LMB double click on cell"
+             << "row:" << index.row()
+             << "col:" << index.column()
+             << "dbName:" << desc.dbName
+             << "type:" << static_cast<int>(type);
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightClick(
+    const QModelIndex &index,
+    const QPoint &globalPos
+)
+{
+    TableColumnType type{};
+    ColumnDescriptor desc;
+    if (!getColumnTypeForIndex(index, type, &desc)) {
+        return;
+    }
+
+    switch (type) {
+    case TableColumnType::Image:
+    case TableColumnType::ImageWithLink:
+    case TableColumnType::Integer:
+    case TableColumnType::Double:
+    case TableColumnType::Boolean:
+    case TableColumnType::Date:
+    case TableColumnType::String: {
+        bool rowIsDeleted = false;
+        if (m_tableModel && m_currentTableMutex && m_currentTableData) {
+            int isDeletedCol = -1;
+            {
+                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+                const auto &columns = m_currentTableData->second;
+                for (int i = 0; i < columns.size(); ++i) {
+                    if (columns[i].dbName == QStringLiteral("is_deleted")) {
+                        isDeletedCol = i;
+                        break;
+                    }
+                }
+            }
+            if (isDeletedCol >= 0) {
+                const QModelIndex isDeletedIndex = m_tableModel->index(index.row(), isDeletedCol);
+                const QVariant isDeletedValue = m_tableModel->data(isDeletedIndex, Qt::EditRole);
+                if (isDeletedValue.isValid() && !isDeletedValue.isNull()) {
+                    rowIsDeleted = isDeletedValue.toBool();
+                }
+            }
+        }
+
+        QMenu menu(m_tableView);
+        QAction *copyAction = menu.addAction(QStringLiteral("Копировать"));
+        QAction *editAction = menu.addAction(QStringLiteral("Изменить"));
+        QAction *deleteAction = nullptr;
+        QAction *restoreAction = nullptr;
+        if (rowIsDeleted) {
+            restoreAction = menu.addAction(QStringLiteral("Восстановить"));
+        } else {
+            deleteAction = menu.addAction(QStringLiteral("Удалить"));
+        }
+
+        QAction *picked = menu.exec(globalPos);
+        if (!picked) {
+            break;
+        }
+
+        if (picked == copyAction) {
+            if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+                if (!m_imageRequestController || !m_tableModel || !m_tableView) {
+                    QMessageBox::warning(m_tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось получить изображение с сервера"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+
+                quint64 rowId = 0;
+                if (!getRowIdForIndex(index, rowId)) {
+                    QMessageBox::warning(m_tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось получить изображение с сервера"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+
+                m_imageRequestController->requestImageForCopyToClipboard(rowId, desc.dbName);
+                break;
+            }
+
+            if (!m_tableModel) {
+                break;
+            }
+            const QVariant v = m_tableModel->data(index, Qt::EditRole);
+            QString text;
+            switch (type) {
+            case TableColumnType::Boolean:
+                text = v.toBool() ? QStringLiteral("Да") : QStringLiteral("Нет");
+                break;
+            case TableColumnType::Date:
+                if (v.canConvert<QDateTime>()) {
+                    text = v.toDateTime().toString(Qt::ISODate);
+                } else if (v.canConvert<QDate>()) {
+                    text = v.toDate().toString(Qt::ISODate);
+                } else {
+                    text = v.toString();
+                }
+                break;
+            default:
+                text = v.toString();
+                break;
+            }
+            QGuiApplication::clipboard()->setText(text);
+        } else if (picked == editAction) {
+            if (!m_tableModel) {
+                break;
+            }
+            EditResult initial;
+            const QVariant v = m_tableModel->data(index, Qt::EditRole);
+            initial.itsNullable = desc.isNullable;
+            initial.itsNull = desc.isNullable && (!v.isValid() || v.isNull());
+
+            if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+                if (v.canConvert<TableCellImage>()) {
+                    const TableCellImage cell = qvariant_cast<TableCellImage>(v);
+                    if (!cell.image.isNull()) {
+                        initial.value = QVariant::fromValue(cell.image);
+                    }
+                    initial.Name = cell.linkName;
+                    initial.Link = cell.linkUrl;
+                } else if (v.canConvert<QImage>()) {
+                    const QImage img = qvariant_cast<QImage>(v);
+                    if (!img.isNull()) {
+                        initial.value = QVariant::fromValue(img);
+                    }
+                }
+            } else if (v.isValid()) {
+                initial.value = v;
+            }
+
+            const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
+            const EditResult result = ValueDialogFactory::edit(
+                m_tableView,
+                type,
+                title,
+                initial,
+                false,
+                true
+            );
+            if (result.nav != EditNav::Next) {
+                break;
+            }
+            if (!m_cellUpdateConnector) {
+                break;
+            }
+
+            QString tableName;
+            if (m_currentTableMutex && m_currentTableData) {
+                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+                tableName = m_currentTableData->first;
+            }
+            if (tableName.isEmpty()) {
+                QMessageBox::warning(m_tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить таблицу"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            quint64 rowId = 0;
+            if (!getRowIdForIndex(index, rowId)) {
+                QMessageBox::warning(m_tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить строку"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            CellUpdateDraft draft;
+            draft.table = tableName;
+            draft.rowId = rowId;
+            draft.dbName = desc.dbName;
+            draft.type = type;
+            draft.isNullable = desc.isNullable;
+            draft.isNull = desc.isNullable && result.itsNull;
+
+            if (!draft.isNull) {
+                if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+                    if (result.value && result.value->isValid()) {
+                        draft.value = *result.value;
+                    } else {
+                        draft.value = QVariant();
+                    }
+                    if (result.additionalValue && result.additionalValue->isValid()) {
+                        draft.additionalValue = *result.additionalValue;
+                    }
+                    if (type == TableColumnType::ImageWithLink) {
+                        draft.Name = result.Name;
+                        draft.Link = result.Link;
+                    }
+                } else {
+                    if (!result.value || !result.value->isValid()) {
+                        QMessageBox::warning(m_tableView,
+                                             QStringLiteral("Ошибка"),
+                                             QStringLiteral("Невалидное значение"),
+                                             QMessageBox::Ok);
+                        break;
+                    }
+                    draft.value = *result.value;
+                }
+            }
+
+            m_cellUpdateConnector->updateCell(draft);
+        } else if (picked == deleteAction) {
+            QMessageBox mb(QMessageBox::Question,
+                           QStringLiteral("Подтверждение"),
+                           QStringLiteral("Удалить?"),
+                           QMessageBox::Yes | QMessageBox::No,
+                           m_tableView);
+            mb.setButtonText(QMessageBox::Yes, QStringLiteral("Да"));
+            mb.setButtonText(QMessageBox::No, QStringLiteral("Нет"));
+            if (mb.exec() != QMessageBox::Yes) {
+                break;
+            }
+            if (!m_rowDeleteConnector) {
+                break;
+            }
+
+            QString tableName;
+            if (m_currentTableMutex && m_currentTableData) {
+                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+                tableName = m_currentTableData->first;
+            }
+            if (tableName.isEmpty()) {
+                QMessageBox::warning(m_tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить таблицу"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            quint64 rowId = 0;
+            if (!getRowIdForIndex(index, rowId)) {
+                QMessageBox::warning(m_tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить строку"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            m_rowDeleteConnector->deleteRow(tableName, rowId);
+        } else if (picked == restoreAction) {
+            if (!m_rowDeleteConnector) {
+                break;
+            }
+
+            QString tableName;
+            if (m_currentTableMutex && m_currentTableData) {
+                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+                tableName = m_currentTableData->first;
+            }
+            if (tableName.isEmpty()) {
+                QMessageBox::warning(m_tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить таблицу"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            quint64 rowId = 0;
+            if (!getRowIdForIndex(index, rowId)) {
+                QMessageBox::warning(m_tableView,
+                                     QStringLiteral("Ошибка"),
+                                     QStringLiteral("Не удалось определить строку"),
+                                     QMessageBox::Ok);
+                break;
+            }
+
+            m_rowDeleteConnector->restoreRow(tableName, rowId);
+        }
+        break;
+    }
+    case TableColumnType::ButtonDelegate:
+    case TableColumnType::CustomDelegate:
+    case TableColumnType::File:
+    case TableColumnType::FileWithLink:
+    case TableColumnType::Folder:
+    case TableColumnType::Link:
+    default:
+        break;
+    }
+
+    qDebug() << "RMB click on cell"
+             << "row:" << index.row()
+             << "col:" << index.column()
+             << "dbName:" << desc.dbName
+             << "type:" << static_cast<int>(type)
+             << "pos:" << globalPos;
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleCellUpdateOk(quint64 rowId, const QString &dbName)
+{
+    Q_UNUSED(rowId);
+    Q_UNUSED(dbName);
+
+    if (!m_currentNodeId) {
+        return;
+    }
+    if (*m_currentNodeId < 0) {
+        qWarning() << "handleCellUpdateOk: current nodeId is not set";
+        return;
+    }
+
+    if (m_forceNextDataRequest) {
+        *m_forceNextDataRequest = true;
+    }
+    emit requestEmitCurrentRange();
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleCellUpdateError(const QString &message)
+{
+    qWarning() << "cellUpdateError:" << message;
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleRowDeleteOk(quint64 rowId)
+{
+    Q_UNUSED(rowId);
+
+    if (!m_currentNodeId) {
+        return;
+    }
+    if (*m_currentNodeId < 0) {
+        qWarning() << "handleRowDeleteOk: current nodeId is not set";
+        return;
+    }
+
+    if (m_forceNextDataRequest) {
+        *m_forceNextDataRequest = true;
+    }
+    emit requestEmitCurrentRange();
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleRowDeleteError(const QString &message)
+{
+    qWarning() << "rowDeleteError:" << message;
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleRowRestoreOk(quint64 rowId)
+{
+    Q_UNUSED(rowId);
+
+    if (!m_currentNodeId) {
+        return;
+    }
+    if (*m_currentNodeId < 0) {
+        qWarning() << "handleRowRestoreOk: current nodeId is not set";
+        return;
+    }
+
+    if (m_forceNextDataRequest) {
+        *m_forceNextDataRequest = true;
+    }
+    emit requestEmitCurrentRange();
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleRowRestoreError(const QString &message)
+{
+    qWarning() << "rowRestoreError:" << message;
+}

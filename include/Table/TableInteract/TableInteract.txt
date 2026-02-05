@@ -1,0 +1,49 @@
+TableInteract — фасад для взаимодействия с таблицей в UI.
+
+Назначение
+1) Снаружи предоставляет стабильный публичный API:
+   - tableInitializer(int nodeId)
+   - addRowFromButton()
+   - showFiltersDlg()
+   - onRangeChanged(int offset, int limit, int page, int rowsPerPage)
+   - сигналы: totalCountChanged, requestResetToFirstPage, requestEmitCurrentRange
+2) Внутри распределяет логику по контроллерам, сохраняя прежнее поведение.
+
+Кто взаимодействует с TableInteract
+- MainWindow:
+  - вызывает tableInitializer при клике по дереву
+  - вызывает addRowFromButton и showFiltersDlg по кнопкам
+  - подключает PageTable к onRangeChanged
+  - слушает totalCountChanged / requestResetToFirstPage / requestEmitCurrentRange
+- MainTable:
+  - эмитит события кликов по ячейкам
+  - отдаёт кастомные хедеры
+- Коннекторы:
+  - TableFillerConnector: описание колонок
+  - RowFillerConnector: данные строк
+  - CellUpdateConnector: изменение ячеек
+  - RowDeleteConnector: удаление/восстановление строк
+  - ImageRecipientConnector: изображения
+
+Внутренние контроллеры (3–5 классов)
+- TableInteractTableStructureAndViewConfigurationController
+  Ответственность: обработка колонок, делегаты, размеры строк/колонок.
+- TableInteractPaginationFilteringAndDataRequestController
+  Ответственность: фильтры, пагинация, запросы строк, дедуп запросов.
+- TableInteractCellEditingAndContextMenuWorkflowController
+  Ответственность: клики по ячейкам, контекстное меню, редактирование, delete/restore.
+- TableInteractImageRequestAndClipboardIntegrationController
+  Ответственность: запросы изображений, модальное окно, копирование в буфер.
+- TableInteractNewRowCreationWizardController
+  Ответственность: мастер добавления строки и отправка new row.
+
+Поток данных (упрощённо)
+1) tableInitializer(nodeId) → запрос колонок
+2) колонки получены → настройка делегатов → requestResetToFirstPage
+3) onRangeChanged(...) → запрос строк
+4) строки получены → setRowsPage(...) → пересчёт высот → запрос превью изображений (small)
+5) клики по ячейкам → редактирование/копирование/удаление/модалка изображения
+
+Гарантии совместимости
+- Внешний API и сигналы TableInteract не меняются.
+- Поведение фильтров, пагинации, изображений и редактирования совпадает с прежним.

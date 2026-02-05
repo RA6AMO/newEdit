@@ -46,6 +46,7 @@ public:
         NullMode nullMode = NullMode::Any;
         QVariant v1; // для Equals: значение; для Range: min (может быть invalid)
         QVariant v2; // для Range: max (может быть invalid)
+        bool isExplicitAny = false; // для UI: "Любой" выбран явно (не отправлять фильтр)
     };
 
     explicit FilterDialog(QWidget *parent = nullptr);

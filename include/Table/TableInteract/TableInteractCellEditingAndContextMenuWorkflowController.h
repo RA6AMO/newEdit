@@ -1,0 +1,64 @@
+#pragma once
+
+#include <QObject>
+#include <QPoint>
+#include <QVector>
+
+#include <shared_mutex>
+#include <utility>
+
+#include "Table/TableColumnType.h"
+
+class MainTable;
+class TableDataModel;
+class CellUpdateConnector;
+class RowDeleteConnector;
+class TableInteractImageRequestAndClipboardIntegrationController;
+class QModelIndex;
+
+class TableInteractCellEditingAndContextMenuWorkflowController : public QObject
+{
+    Q_OBJECT
+public:
+    TableInteractCellEditingAndContextMenuWorkflowController(
+        MainTable *tableView,
+        TableDataModel *tableModel,
+        CellUpdateConnector *cellUpdateConnector,
+        RowDeleteConnector *rowDeleteConnector,
+        TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
+        std::shared_mutex *currentTableMutex,
+        std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
+        int *currentNodeId,
+        bool *forceNextDataRequest,
+        QObject *parent = nullptr
+    );
+
+signals:
+    void requestEmitCurrentRange();
+
+public slots:
+    void determineCellType(const QModelIndex &index);
+    void handleCellLeftClick(const QModelIndex &index);
+    void handleCellLeftDoubleClick(const QModelIndex &index);
+    void handleCellRightClick(const QModelIndex &index, const QPoint &globalPos);
+    void handleCellUpdateOk(quint64 rowId, const QString &dbName);
+    void handleCellUpdateError(const QString &message);
+    void handleRowDeleteOk(quint64 rowId);
+    void handleRowDeleteError(const QString &message);
+    void handleRowRestoreOk(quint64 rowId);
+    void handleRowRestoreError(const QString &message);
+
+private:
+    bool getColumnTypeForIndex(const QModelIndex &index, TableColumnType &outType, ColumnDescriptor *outDesc = nullptr);
+    bool getRowIdForIndex(const QModelIndex &index, quint64 &outRowId);
+
+    MainTable *m_tableView = nullptr;
+    TableDataModel *m_tableModel = nullptr;
+    CellUpdateConnector *m_cellUpdateConnector = nullptr;
+    RowDeleteConnector *m_rowDeleteConnector = nullptr;
+    TableInteractImageRequestAndClipboardIntegrationController *m_imageRequestController = nullptr;
+    std::shared_mutex *m_currentTableMutex = nullptr;
+    std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
+    int *m_currentNodeId = nullptr;
+    bool *m_forceNextDataRequest = nullptr;
+};

@@ -1,0 +1,287 @@
+#include "TableInteract/TableInteractTableStructureAndViewConfigurationController.h"
+
+#include "DelegatsTable.h"
+#include "Lan/RowFillerConnector.h"
+#include "Table/HeaderTable.h"
+#include "Table/ImageCellDelegate.h"
+#include "Table/MainTable.h"
+#include "Table/TableCellImage.h"
+#include "Table/TableDataModel.h"
+
+#include <QFontMetrics>
+#include <QHeaderView>
+#include <QMessageBox>
+#include <mutex>
+
+#include <mutex>
+#include <shared_mutex>
+
+TableInteractTableStructureAndViewConfigurationController::TableInteractTableStructureAndViewConfigurationController(
+    MainTable *tableView,
+    TableDataModel *tableModel,
+    RowFillerConnector *rowFillerConnector,
+    std::shared_mutex *currentTableMutex,
+    std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
+    int *currentNodeId,
+    quint64 *requestSeq,
+    QObject *parent
+)
+    : QObject(parent)
+    , m_tableView(tableView)
+    , m_tableModel(tableModel)
+    , m_rowFillerConnector(rowFillerConnector)
+    , m_currentTableMutex(currentTableMutex)
+    , m_currentTableData(currentTableData)
+    , m_currentNodeId(currentNodeId)
+    , m_requestSeq(requestSeq)
+{
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleTableColumnsReceived(
+    int nodeId,
+    const QString &table,
+    const QVector<ColumnDescriptor> &columns,
+    quint64 requestSeq
+)
+{
+    Q_UNUSED(nodeId);
+    Q_UNUSED(table);
+
+    if (!m_requestSeq || requestSeq != *m_requestSeq) {
+        // Устаревший ответ - игнорируем
+        return;
+    }
+
+    if (!m_tableModel || !m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+
+    // по требованиям: полностью пересоздаём структуру таблицы, работа только со столбцами
+    m_tableModel->clear();
+
+    std::unique_lock<std::shared_mutex> lock(*m_currentTableMutex);
+    *m_currentTableData = std::make_pair(table, columns);
+
+    if (!m_tableModel->insertColumns(0, columns)) {
+        handleTableColumnsError(QStringLiteral("model: failed to create columns"));
+    }
+    lock.unlock();
+
+    applyInitialColumnSizing();
+
+    // Передаём порядок колонок для сборки строк из JSON rows (в RowFillerConnector).
+    if (m_rowFillerConnector && m_currentNodeId) {
+        m_rowFillerConnector->setExpectedColumns(*m_currentNodeId, columns);
+    }
+
+    tableDataInitializer();
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleTableColumnsError(const QString &message)
+{
+    qWarning() << "tableColumnsError:" << message;
+
+    if (!m_tableView) {
+        return;
+    }
+
+    QMessageBox::critical(
+        m_tableView,
+        QStringLiteral("Ошибка"),
+        QStringLiteral("Повторите позже, ошибка сервера."),
+        QMessageBox::Ok
+    );
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleHeaderAddRequested(
+    int logicalIndex,
+    bool addToRight,
+    TableColumnType columnType,
+    const QString &columnName
+)
+{
+    if (!m_tableModel) {
+        return;
+    }
+    if (!m_tableModel->onHeaderAddRequested(logicalIndex, addToRight, columnType, columnName)) {
+        qWarning() << "Не удалось добавить столбец" << logicalIndex
+                   << "addToRight:" << addToRight
+                   << "type:" << static_cast<int>(columnType)
+                   << "name:" << columnName;
+    }
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleHeaderDeleteRequested(int logicalIndex)
+{
+    if (!m_tableModel) {
+        return;
+    }
+    if (!m_tableModel->onHeaderDeleteRequested(logicalIndex)) {
+        qWarning() << "Не удалось удалить столбец" << logicalIndex;
+    }
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleHeaderRenameRequested(
+    int logicalIndex,
+    const QString &newName
+)
+{
+    if (!m_tableModel) {
+        return;
+    }
+    if (!m_tableModel->onHeaderRenameRequested(logicalIndex, newName)) {
+        qWarning() << "Не удалось переименовать столбец" << logicalIndex << "->" << newName;
+    }
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleRowDeleteRequested(int logicalIndex)
+{
+    if (!m_tableModel) {
+        return;
+    }
+    if (!m_tableModel->onRowDeleteRequested(logicalIndex)) {
+        qWarning() << "Не удалось удалить строку" << logicalIndex;
+    }
+}
+
+void TableInteractTableStructureAndViewConfigurationController::tableDataInitializer()
+{
+    if (!m_tableView || !m_tableModel || !m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+
+    // Берём копию данных под shared_lock
+    std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+    const QString tableName = m_currentTableData->first;
+    const QVector<ColumnDescriptor> &columns = m_currentTableData->second;
+    lock.unlock();
+
+    // Проходим по всем колонкам и назначаем делегаты для ButtonDelegate
+    for (int col = 0; col < columns.size() && col < m_tableModel->columnCount(); ++col) {
+        const ColumnDescriptor &descriptor = columns[col];
+
+        if (descriptor.type == TableColumnType::ButtonDelegate) {
+            // Создаём делегат для этой колонки
+            ButtonDelegate *delegate = new ButtonDelegate(m_tableView);
+
+            // Подключаем сигнал clicked к обработчику
+            connect(delegate, &ButtonDelegate::clicked, this, [this, tableName, descriptor](const QModelIndex &index) {
+                handleButtonDelegateClick(tableName, descriptor.dbName, index);
+            });
+
+            // Назначаем делегат для колонки
+            m_tableView->setItemDelegateForColumn(col, delegate);
+        } else if (descriptor.type == TableColumnType::Image || descriptor.type == TableColumnType::ImageWithLink) {
+            // Делегат для изображения: рисует превью.
+            ImageCellDelegate *delegate = new ImageCellDelegate(m_tableView);
+            m_tableView->setItemDelegateForColumn(col, delegate);
+        }
+    }
+
+    // Вариант B: TableInteract сам данные не запрашивает.
+    // Просим пагинацию сброситься на 1 страницу и эмитнуть rangeChanged,
+    // а реальный запрос уйдёт из onRangeChanged().
+    emit requestResetToFirstPage();
+}
+
+void TableInteractTableStructureAndViewConfigurationController::applyInitialColumnSizing()
+{
+    if (!m_tableView || !m_tableModel) {
+        return;
+    }
+
+    QHeaderView *header = m_tableView->horizontalHeader();
+    if (!header) {
+        return;
+    }
+
+    header->setSectionResizeMode(QHeaderView::Interactive);
+
+    const int padding = 24;
+    const int minSize = header->minimumSectionSize();
+    const int columnCount = m_tableModel->columnCount();
+    for (int col = 0; col < columnCount; ++col) {
+        const QString title = m_tableModel->headerData(col, Qt::Horizontal, Qt::DisplayRole).toString();
+#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
+        const int textWidth = header->fontMetrics().horizontalAdvance(title);
+#else
+        const int textWidth = header->fontMetrics().width(title);
+#endif
+        const int width = qMax(minSize, textWidth + padding);
+        header->resizeSection(col, width);
+    }
+}
+
+void TableInteractTableStructureAndViewConfigurationController::applyRowMinHeight()
+{
+    if (!m_tableView) {
+        return;
+    }
+
+    QHeaderView *header = m_tableView->verticalHeader();
+    if (!header) {
+        return;
+    }
+
+    header->setMinimumSectionSize(24);
+    header->setSectionResizeMode(QHeaderView::Interactive);
+}
+
+void TableInteractTableStructureAndViewConfigurationController::recalculateRowHeights()
+{
+    if (!m_tableView || !m_tableModel) {
+        return;
+    }
+
+    QHeaderView *header = m_tableView->verticalHeader();
+    if (!header) {
+        return;
+    }
+
+    const int minSize = header->minimumSectionSize();
+    const QFontMetrics fm = m_tableView->fontMetrics();
+    const int columnCount = m_tableModel->columnCount();
+    const int rowCount = m_tableModel->rowCount();
+    for (int row = 0; row < rowCount; ++row) {
+        int maxHeight = minSize;
+        for (int col = 0; col < columnCount; ++col) {
+            const QModelIndex index = m_tableModel->index(row, col);
+            const QVariant value = m_tableModel->data(index, Qt::DisplayRole);
+            if (!value.isValid() || value.isNull()) {
+                continue;
+            }
+            if (value.canConvert<TableCellImage>()) {
+                continue;
+            }
+            const QString text = value.toString();
+            if (text.isEmpty()) {
+                continue;
+            }
+
+            const int columnWidth = qMax(1, m_tableView->columnWidth(col) - 8);
+            const QRect textRect = fm.boundingRect(QRect(0, 0, columnWidth, 10000),
+                                                   Qt::TextWordWrap, text);
+            maxHeight = qMax(maxHeight, textRect.height() + 8);
+        }
+
+        m_tableView->setRowHeight(row, maxHeight);
+    }
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleButtonDelegateClick(
+    const QString &tableName,
+    const QString &dbName,
+    const QModelIndex &index
+)
+{
+    // Точка расширения для дальнейшей обработки клика по кнопке
+    // Здесь определяется таблица (tableName) и столбец (dbName)
+    // Можно использовать index.row() и index.column() для определения позиции
+    qDebug() << "ButtonDelegate clicked:"
+             << "tableName:" << tableName
+             << "dbName:" << dbName
+             << "row:" << index.row()
+             << "column:" << index.column();
+
+    // TODO: Здесь будет дальнейшая обработка в зависимости от tableName и dbName
+}

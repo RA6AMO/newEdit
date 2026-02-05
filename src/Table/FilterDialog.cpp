@@ -232,6 +232,12 @@ void FilterDialog::addBooleanTriState(const ColumnDescriptor &col)
     combo->addItem(tr("Любой"), QVariant()); // invalid => Any (не фильтруем)
     combo->addItem(tr("Да"), QVariant(true));
     combo->addItem(tr("Нет"), QVariant(false));
+    if (col.dbName == QStringLiteral("is_deleted")) {
+        const int idx = combo->findData(QVariant(false));
+        if (idx >= 0) {
+            combo->setCurrentIndex(idx);
+        }
+    }
 
     h->addWidget(combo);
 
@@ -289,6 +295,15 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
 
             // Если нет значения и нет NOT NULL режима — фильтр не добавляем.
             if (!hasBoolValue && (nullMode == NullMode::Any)) {
+                if (b.col.dbName == QStringLiteral("is_deleted")) {
+                    FilterSpec s;
+                    s.dbName = b.col.dbName;
+                    s.type = b.col.type;
+                    s.op = FilterOp::Equals;
+                    s.nullMode = nullMode;
+                    s.isExplicitAny = true;
+                    out.push_back(s);
+                }
                 break; // Any
             }
 
