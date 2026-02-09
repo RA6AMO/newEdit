@@ -2,6 +2,7 @@
 
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/ImageRecipientConnector.h"
+#include "Lan/FindByIdConnector.h"
 #include "Lan/RowDeleteConnector.h"
 #include "Lan/RowFillerConnector.h"
 #include "Lan/TableFillerConnector.h"
@@ -23,6 +24,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
 
     tableFillerConnector = new TableFillerConnector(this);
     rowFillerConnector = new RowFillerConnector(this);
+    findByIdConnector = new FindByIdConnector(this);
     cellUpdateConnector = new CellUpdateConnector(this);
     rowDeleteConnector = new RowDeleteConnector(this);
     rowFillerConnector->setDialogParent(tableView);
@@ -133,6 +135,23 @@ void TableInteract::addRowFromButton()
 void TableInteract::showFiltersDlg()
 {
     paginationFilteringController->showFiltersDlg();
+}
+
+void TableInteract::findByIdRequested(const QString &idText)
+{
+    if (!findByIdConnector) {
+        return;
+    }
+    const QString trimmed = idText.trimmed();
+    if (trimmed.isEmpty()) {
+        return;
+    }
+    bool ok = false;
+    const qint64 id = trimmed.toLongLong(&ok);
+    if (!ok) {
+        return;
+    }
+    findByIdConnector->requestFindById(id);
 }
 
 void TableInteract::onRangeChanged(int offset, int limit, int page, int rowsPerPage)

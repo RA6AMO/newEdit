@@ -16,6 +16,7 @@ class MainTable;
 class TableDataModel;
 class TableFillerConnector;
 class RowFillerConnector;
+class FindByIdConnector;
 class CellUpdateConnector;
 class RowDeleteConnector;
 class ImageRecipientConnector;
@@ -47,6 +48,7 @@ public slots:
     void tableInitializer(int nodeId);
     void addRowFromButton();
     void showFiltersDlg();
+    void findByIdRequested(const QString &idText);
 
     // Приходит из PageTable: уже готовые offset/limit для запроса.
     void onRangeChanged(int offset, int limit, int page, int rowsPerPage);
@@ -66,6 +68,7 @@ private:
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
     RowFillerConnector *rowFillerConnector;
+    FindByIdConnector *findByIdConnector;
     CellUpdateConnector *cellUpdateConnector;
     RowDeleteConnector *rowDeleteConnector;
     ImageRecipientConnector *imageRecipientConnector;

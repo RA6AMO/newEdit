@@ -67,6 +67,19 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
     }
     lock.unlock();
 
+    if (m_tableView) {
+        int idColIdx = -1;
+        for (int i = 0; i < columns.size(); ++i) {
+            if (columns[i].dbName == QStringLiteral("id")) {
+                idColIdx = i;
+                break;
+            }
+        }
+        if (idColIdx >= 0) {
+            m_tableView->setColumnHidden(idColIdx, true);
+        }
+    }
+
     applyInitialColumnSizing();
 
     // Передаём порядок колонок для сборки строк из JSON rows (в RowFillerConnector).

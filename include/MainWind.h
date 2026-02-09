@@ -8,6 +8,8 @@
 #include "TableInteract.h"
 #include "Lan/connectToServer.h"
 
+#define MAX_WINDOWS 4
+
 class PageTable;
 
 class MainWindow : public QMainWindow, private Ui::MainWindow
@@ -22,6 +24,10 @@ public:
     void inicialiseTable();
 
 private:
+    void openAdditionalWindow();
+
+    static int s_openWindows;
+    bool isPrimaryWindow = false;
 
     // `treeWidget` создаётся в `setupUi(this)` из `MainWindow.ui`.
     // Здесь мы храним просто указатель на уже существующий виджет (без владения),

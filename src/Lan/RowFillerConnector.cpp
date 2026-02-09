@@ -188,6 +188,16 @@ void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
         if (dbName == QStringLiteral("id")) continue;
         if (type == TableColumnType::ButtonDelegate) continue;
         if (type == TableColumnType::CustomDelegate) continue;
+        if (dbName == QStringLiteral("global_id") && normalized.fields.contains(dbName)) {
+            QVariant &v = normalized.fields[dbName];
+            if (v.isValid() && !v.isNull()) {
+                bool ok = false;
+                const qint64 gv = v.toLongLong(&ok);
+                if (ok && gv == 0) {
+                    v = QVariant(); // отправим NULL, чтобы триггер сгенерировал global_id
+                }
+            }
+        }
         if (!normalized.fields.contains(dbName)) {
             normalized.fields.insert(dbName, QVariant());
         }

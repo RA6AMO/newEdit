@@ -53,6 +53,12 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
 
     for (const ColumnDescriptor &c : columns) {
 
+        if (c.dbName == QStringLiteral("global_id")) {
+            row.fields.insert(c.dbName, QVariant()); // для INSERT отправляем NULL
+            row.Types.insert(c.dbName, c.type);
+            continue;
+        }
+
         auto put = [&](QVariant v) {
             row.fields.insert(c.dbName, c.defaultValue.isValid() ? c.defaultValue : v);
             row.Types.insert(c.dbName, c.type);
@@ -82,7 +88,8 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
         const auto &c = columns[i];
-        if (c.dbName == QStringLiteral("id") || c.dbName == QStringLiteral("child_type_id")
+        if (c.dbName == QStringLiteral("id") || c.dbName == QStringLiteral("global_id")
+            || c.dbName == QStringLiteral("child_type_id")
             || c.dbName == QStringLiteral("is_deleted") || c.dbName == QStringLiteral("deleted_at")) {
             continue;
         }

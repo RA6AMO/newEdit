@@ -95,6 +95,7 @@ void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
 
     for (const ColumnDescriptor &col : columns) {
         if (col.title == "ID") continue;
+        if (col.title == "Локальный ID") continue;
         const auto it = m_creators.constFind(static_cast<int>(col.type));
         if (it == m_creators.constEnd()) {
             continue;
@@ -113,6 +114,7 @@ void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
     for (const ColumnDescriptor &col : columns) {
         const auto it = m_creators.constFind(static_cast<int>(col.type));
         if(col.title == "ID") continue;
+        if(col.title == "Локальный ID") continue;
         if (it == m_creators.constEnd()) {
             continue; // пока игнорируем неподдерживаемые типы
         }

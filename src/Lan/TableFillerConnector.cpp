@@ -12,6 +12,7 @@
 #include <QSettings>
 #include <QUrl>
 #include "adressConfig.h"
+#include "Helps/JsonFileLogger.h"
 
 namespace {
 QString buildServerBaseUrl()
@@ -35,7 +36,8 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
 
     const QString key = dbName.toLower();
     static const QHash<QString, QString> ru = {
-        { QStringLiteral("id"), QStringLiteral("ID") },
+        { QStringLiteral("global_id"), QStringLiteral("ID") },
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
         { QStringLiteral("name"), QStringLiteral("Наименование") },
         { QStringLiteral("child_type_id"), QStringLiteral("Тип фрезы") },
         { QStringLiteral("brand_id"), QStringLiteral("Бренд") },
@@ -129,6 +131,8 @@ void TableFillerConnector::ReplyAboutTable()
         return;
     }
 
+    //JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
+
     const QJsonObject root = doc.object();
     const bool ok = root.value(QStringLiteral("ok")).toBool(false);
     if (!ok) {
@@ -159,12 +163,16 @@ void TableFillerConnector::ReplyAboutTable()
     QVector<ColumnDescriptor> columns;
     columns.reserve(colsA.size());
 
+    bool hasGlobalId = false;
     for (const auto &colV : colsA) {
         if (!colV.isObject()) {
             continue;
         }
         const QJsonObject colO = colV.toObject();
         const QString dbName = colO.value(QStringLiteral("name")).toString();
+        if (dbName == QStringLiteral("global_id")) {
+            hasGlobalId = true;
+        }
         /*
         if(dbName == QStringLiteral("id")) {
             continue;
@@ -217,39 +225,14 @@ void TableFillerConnector::ReplyAboutTable()
         columns.push_back(std::move(d));
     }
 
-/*
-    // DEBUG: вывести все данные по columns и наглядно сгруппировать по типам
-    {
-        QMap<QString, QVector<int>> groups; // typeName -> indices in columns
-        for (int i = 0; i < columns.size(); ++i) {
-            groups[toString(columns[i].type)].push_back(i);
-        }
-
-        qDebug().noquote() << QStringLiteral("\n==================== TABLE COLUMNS DUMP ====================");
-        qDebug().noquote() << QStringLiteral("nodeId=%1, table=\"%2\", columns=%3")
-                                  .arg(nodeId)
-                                  .arg(table)
-                                  .arg(columns.size());
-
-        for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
-            qDebug().noquote() << QStringLiteral("------------------------------------------------------------");
-            qDebug().noquote() << QStringLiteral("[%1] (%2)")
-                                      .arg(it.key())
-                                      .arg(it.value().size());
-            for (const int idx : it.value()) {
-                const ColumnDescriptor &c = columns[idx];
-                qDebug().noquote()
-                    << QStringLiteral("  #%1  db=\"%2\"  title=\"%3\"  default=%4")
-                           .arg(idx, 3)
-                           .arg(c.dbName)
-                           .arg(c.title)
-                           .arg(c.defaultValue.isValid() ? c.defaultValue.toString() : QStringLiteral("<invalid>"));
-            }
-        }
-        qDebug().noquote() << QStringLiteral("------------------------------------------------------------");
-        qDebug().noquote() << QStringLiteral("================== END TABLE COLUMNS DUMP ==================\n");
+    if (!hasGlobalId) {
+        ColumnDescriptor d;
+        d.dbName = QStringLiteral("global_id");
+        d.title = displayTitleForColumn(table, d.dbName);
+        d.type = TableColumnType::Integer;
+        d.isNullable = true;
+        columns.push_back(std::move(d));
     }
-*/
 
      const quint64 requestSeq = reply->property("requestSeq").toULongLong();
     emit tableColumnsReceived(nodeId, table, columns, requestSeq);
