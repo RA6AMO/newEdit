@@ -1,5 +1,6 @@
 #include "connectToServer.h"
 
+// #include "Helps/JsonFileLogger.h"
 #include "ServerStatusMonitor.h"
 
 #include <QDebug>
@@ -14,6 +15,18 @@
 #include <QThread>
 #include <QUrl>
 #include <QVBoxLayout>
+
+// namespace {
+// QString maskSecret(const QString &value)
+// {
+//     if (value.isEmpty()) {
+//         return QStringLiteral("empty");
+//     }
+//     const int len = value.size();
+//     const int keep = qMin(4, len);
+//     return QStringLiteral("***%1 (len=%2)").arg(value.right(keep)).arg(len);
+// }
+// } // namespace
 apiConnection::apiConnection(QString serverAddress, QString serverPort, QObject* parent)
     : QObject(parent)
 {
@@ -80,6 +93,13 @@ bool apiConnection::connectToServer(QString login, QString password){
 
     QNetworkReply *reply = networkManager->post(request, jsonData);
 
+    // QJsonObject logObject;
+    // logObject["endpoint"] = QStringLiteral("/login");
+    // logObject["login"] = login;
+    // logObject["password"] = maskSecret(password);
+    // logObject["serverBaseUrl"] = serverBaseUrl;
+    // JsonFileLogger::write(QJsonDocument(logObject), QStringLiteral("login_request"));
+
     // Подключаем обработчик ответа
     connect(reply, &QNetworkReply::finished, this, &apiConnection::loginResponseHandler);
 
@@ -91,16 +111,22 @@ void apiConnection::loginResponseHandler(){
     if (!reply)
         return;
 
+    // Читаем тело ответа один раз для логирования и парсинга
+    const QByteArray body = reply->readAll();
+    const int httpStatus = reply->attribute(
+        QNetworkRequest::HttpStatusCodeAttribute
+    ).toInt();
+
+    // QJsonObject logObject;
+    // logObject["endpoint"] = QStringLiteral("/login");
+    // logObject["httpStatus"] = httpStatus;
+    // logObject["error"] = reply->error();
+    // logObject["errorString"] = reply->errorString();
+    // logObject["responseBody"] = QString::fromUtf8(body);
+    // JsonFileLogger::write(QJsonDocument(logObject), QStringLiteral("login_response"));
+
     if (reply->error() == QNetworkReply::NoError) {
-        // Проверяем HTTP статус
-        int httpStatus = reply->attribute(
-            QNetworkRequest::HttpStatusCodeAttribute
-        ).toInt();
-
         if (httpStatus == 200) {
-            // Читаем тело ответа
-            QByteArray body = reply->readAll();
-
             // Парсим JSON ответ
             QJsonDocument jsonDoc = QJsonDocument::fromJson(body);
             QJsonObject jsonObj = jsonDoc.object();
@@ -108,10 +134,10 @@ void apiConnection::loginResponseHandler(){
             // Извлекаем токен
             if (jsonObj.contains("token")) {
                 serverToken = jsonObj["token"].toString();
+            }
 
             // Если токен получен, испускаем сигнал успеха
             if (!serverToken.isEmpty()) {
-
                 QSettings settings("App", "Client");
                 settings.setValue("auth/token", serverToken);
                 settings.sync();
@@ -130,7 +156,6 @@ void apiConnection::loginResponseHandler(){
     }
 
     reply->deleteLater();
-    }
 }
 
 
@@ -149,6 +174,13 @@ void apiConnection::registerUser(QString login, QString password){
 
     QNetworkReply *reply = networkManager->post(request, jsonData);
 
+    // QJsonObject logObject;
+    // logObject["endpoint"] = QStringLiteral("/register");
+    // logObject["login"] = login;
+    // logObject["password"] = maskSecret(password);
+    // logObject["serverBaseUrl"] = serverBaseUrl;
+    // JsonFileLogger::write(QJsonDocument(logObject), QStringLiteral("register_request"));
+
     // Подключаем обработчик ответа
     connect(reply, &QNetworkReply::finished, this, &apiConnection::registerResponseHandler);
 }
@@ -158,21 +190,26 @@ void apiConnection::registerResponseHandler(){
     if (!reply)
         return;
 
+    const QByteArray body = reply->readAll();
+    const int httpStatus = reply->attribute(
+        QNetworkRequest::HttpStatusCodeAttribute
+    ).toInt();
+
+    // QJsonObject logObject;
+    // logObject["endpoint"] = QStringLiteral("/register");
+    // logObject["httpStatus"] = httpStatus;
+    // logObject["error"] = reply->error();
+    // logObject["errorString"] = reply->errorString();
+    // logObject["responseBody"] = QString::fromUtf8(body);
+    // JsonFileLogger::write(QJsonDocument(logObject), QStringLiteral("register_response"));
+
     if (reply->error() == QNetworkReply::NoError) {
-        // Проверяем HTTP статус
-        int httpStatus = reply->attribute(
-            QNetworkRequest::HttpStatusCodeAttribute
-        ).toInt();
-
         if (httpStatus == 200) {
-            // Читаем тело ответа
-            QByteArray body = reply->readAll();
-
             // Парсим JSON ответ
             QJsonDocument jsonDoc = QJsonDocument::fromJson(body);
             QJsonObject jsonObj = jsonDoc.object();
 
-            int userId;
+            int userId = 0;
             // Извлекаем токен (если сервер возвращает токен при регистрации)
             if (jsonObj.contains("user_id")) {
                 userId = jsonObj["user_id"].toInt();
@@ -221,6 +258,12 @@ void apiConnection::autoConnect(){
 
     QNetworkReply *reply = networkManager->post(request, jsonData);
 
+    // QJsonObject logObject;
+    // logObject["endpoint"] = QStringLiteral("/autoConnect");
+    // logObject["token"] = maskSecret(serverToken);
+    // logObject["serverBaseUrl"] = serverBaseUrl;
+    // JsonFileLogger::write(QJsonDocument(logObject), QStringLiteral("autoconnect_request"));
+
     connect(reply, &QNetworkReply::finished, this, &apiConnection::autoConnectResponseHandler);
 }
 
@@ -229,12 +272,20 @@ void apiConnection::autoConnectResponseHandler(){
     if (!reply)
         return;
 
-    if (reply->error() == QNetworkReply::NoError) {
-        // Проверяем HTTP статус
-        int httpStatus = reply->attribute(
-            QNetworkRequest::HttpStatusCodeAttribute
-        ).toInt();
+    const QByteArray body = reply->readAll();
+    const int httpStatus = reply->attribute(
+        QNetworkRequest::HttpStatusCodeAttribute
+    ).toInt();
 
+    // QJsonObject logObject;
+    // logObject["endpoint"] = QStringLiteral("/autoConnect");
+    // logObject["httpStatus"] = httpStatus;
+    // logObject["error"] = reply->error();
+    // logObject["errorString"] = reply->errorString();
+    // logObject["responseBody"] = QString::fromUtf8(body);
+    // JsonFileLogger::write(QJsonDocument(logObject), QStringLiteral("autoconnect_response"));
+
+    if (reply->error() == QNetworkReply::NoError) {
         // Если статус не 401, стираем токен из памяти
         if (httpStatus == 401) {
             QSettings settings("App", "Client");

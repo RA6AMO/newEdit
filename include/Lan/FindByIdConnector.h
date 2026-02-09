@@ -19,5 +19,6 @@ public slots:
 
 private:
     QString m_serverBaseUrl;
+    QString m_token;
     QNetworkAccessManager *m_networkManager = nullptr;
 };

@@ -5,6 +5,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSettings>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -21,6 +22,8 @@ FindByIdConnector::FindByIdConnector(QObject *parent)
       m_serverBaseUrl(buildServerBaseUrl()),
       m_networkManager(new QNetworkAccessManager(this))
 {
+    QSettings settings("App", "Client");
+    m_token = settings.value(TOKEN_KEY).toString();
 }
 
 FindByIdConnector::FindByIdConnector(QString serverBaseUrl, QObject *parent)
@@ -28,6 +31,8 @@ FindByIdConnector::FindByIdConnector(QString serverBaseUrl, QObject *parent)
       m_serverBaseUrl(std::move(serverBaseUrl)),
       m_networkManager(new QNetworkAccessManager(this))
 {
+    QSettings settings("App", "Client");
+    m_token = settings.value(TOKEN_KEY).toString();
 }
 
 FindByIdConnector::~FindByIdConnector() = default;
@@ -44,6 +49,9 @@ void FindByIdConnector::requestFindById(qint64 id)
     url.setQuery(query);
 
     QNetworkRequest request(url);
+    if (!m_token.isEmpty()) {
+        request.setRawHeader("token", m_token.toUtf8());
+    }
     QNetworkReply *reply = m_networkManager->get(request);
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
 }
