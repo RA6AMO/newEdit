@@ -783,7 +783,7 @@ void RowFillerConnector::ReplyAboutData()
         return;
     }
 
-    //JsonFileLogger::write(doc, QStringLiteral("ReplyAboutData"));
+    JsonFileLogger::write(doc, QStringLiteral("ReplyAboutData"));
 
     const QJsonObject root = doc.object();
 

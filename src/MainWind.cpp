@@ -4,6 +4,7 @@
 
 #include <QPushButton>
 #include <QLineEdit>
+#include <QLabel>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 
@@ -72,6 +73,20 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
             pageTable, &PageTable::resetToFirstPageAndEmitRange);
     connect(tableInteract, &TableInteract::requestEmitCurrentRange,
             pageTable, &PageTable::emitCurrentRange);
+
+    connect(tableInteract, &TableInteract::infoMessageChanged, this,
+            [this](const QString &message, bool isError) {
+                QLabel *infoLabel = findChild<QLabel *>(QStringLiteral("label_for_info"));
+                if (!infoLabel) {
+                    return;
+                }
+                infoLabel->setText(message);
+                if (isError) {
+                    infoLabel->setStyleSheet(QStringLiteral("color:#b00020;"));
+                } else {
+                    infoLabel->setStyleSheet(QString());
+                }
+            });
 
 }
 

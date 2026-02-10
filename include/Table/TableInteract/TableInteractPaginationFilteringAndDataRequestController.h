@@ -35,6 +35,7 @@ public:
     );
 
     void resetFiltersForNewTable();
+    void applyOneShotFilterByGlobalId(qint64 id);
 
 signals:
     void totalCountChanged(qint64 totalCount);
@@ -73,4 +74,8 @@ private:
     int m_lastReqOffset = -1;
     int m_lastReqLimit = -1;
     QString m_lastReqFiltersKey;
+
+    bool m_hasOneShotGlobalIdFilter = false;
+    qint64 m_oneShotGlobalId = 0;
+    quint64 m_oneShotRequestSeq = 0;
 };

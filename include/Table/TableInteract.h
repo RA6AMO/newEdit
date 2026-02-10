@@ -62,6 +62,7 @@ signals:
     void requestResetToFirstPage();
     // Просим просто эмитнуть текущий rangeChanged без изменения состояния.
     void requestEmitCurrentRange();
+    void infoMessageChanged(const QString &message, bool isError);
 
 private:
     TableDataModel *tableModel;
@@ -87,7 +88,24 @@ private:
 
     quint64 m_requestSeq = 0;
     int m_currentNodeId = -1;
+    quint64 m_findSeq = 0;
+    bool m_pendingFindActive = false;
+    qint64 m_pendingFindId = 0;
+    int m_pendingFindNodeId = 0;
+    quint64 m_pendingFindSeq = 0;
 
     // Если true — следующий rangeChanged обязан отправить запрос, даже если дедуп совпал.
     bool m_forceNextDataRequest = false;
+
+private:
+    void clearPendingFindContext();
+
+private slots:
+    void onFindResolved(qint64 globalId, bool exists, int nodeId, quint64 findSeq);
+    void onFindError(QString message, quint64 findSeq);
+    void onTableColumnsReceivedForFind(int nodeId,
+                                       const QString &table,
+                                       const QVector<ColumnDescriptor> &columns,
+                                       quint64 requestSeq);
+    void onTableColumnsErrorForFind(const QString &message);
 };

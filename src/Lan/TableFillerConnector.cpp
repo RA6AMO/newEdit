@@ -131,7 +131,7 @@ void TableFillerConnector::ReplyAboutTable()
         return;
     }
 
-    //JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
+    JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
 
     const QJsonObject root = doc.object();
     const bool ok = root.value(QStringLiteral("ok")).toBool(false);

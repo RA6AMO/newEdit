@@ -50,6 +50,25 @@ void TableInteractPaginationFilteringAndDataRequestController::resetFiltersForNe
     m_lastReqOffset = -1;
     m_lastReqLimit = -1;
     m_lastReqFiltersKey.clear();
+    m_hasOneShotGlobalIdFilter = false;
+    m_oneShotGlobalId = 0;
+    m_oneShotRequestSeq = 0;
+}
+
+void TableInteractPaginationFilteringAndDataRequestController::applyOneShotFilterByGlobalId(qint64 id)
+{
+    if (id <= 0) {
+        qWarning() << "applyOneShotFilterByGlobalId: invalid id" << id;
+        return;
+    }
+
+    m_hasOneShotGlobalIdFilter = true;
+    m_oneShotGlobalId = id;
+    m_oneShotRequestSeq = 0;
+    if (m_forceNextDataRequest) {
+        *m_forceNextDataRequest = true;
+    }
+    emit requestResetToFirstPage();
 }
 
 void TableInteractPaginationFilteringAndDataRequestController::showFiltersDlg()
@@ -93,6 +112,27 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
     }
 
     QVector<FilterDialog::FilterSpec> effectiveFilters = m_lastFilters;
+    if (m_hasOneShotGlobalIdFilter) {
+        effectiveFilters.erase(
+            std::remove_if(
+                effectiveFilters.begin(),
+                effectiveFilters.end(),
+                [](const FilterDialog::FilterSpec &filterSpec) {
+                    return filterSpec.dbName == QStringLiteral("global_id");
+                }
+            ),
+            effectiveFilters.end()
+        );
+
+        FilterDialog::FilterSpec globalIdFilter;
+        globalIdFilter.dbName = QStringLiteral("global_id");
+        globalIdFilter.type = TableColumnType::Integer;
+        globalIdFilter.op = FilterDialog::FilterOp::Equals;
+        globalIdFilter.nullMode = FilterDialog::NullMode::Any;
+        globalIdFilter.v1 = m_oneShotGlobalId;
+        effectiveFilters.push_back(globalIdFilter);
+    }
+
     bool hasIsDeletedAnyMarker = false;
     for (const auto &filterSpec : effectiveFilters) {
         if (filterSpec.dbName == QStringLiteral("is_deleted") && filterSpec.isExplicitAny) {
@@ -201,6 +241,9 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
     }
 
     const auto seq = ++m_dataRequestSeq;
+    if (m_hasOneShotGlobalIdFilter) {
+        m_oneShotRequestSeq = seq;
+    }
     m_rowFillerConnector->requestDataAboutData(*m_currentNodeId, effectiveFilters, m_offset, m_limit, seq);
 }
 
@@ -231,6 +274,15 @@ void TableInteractPaginationFilteringAndDataRequestController::handleTableDataRe
     }
 
     emit totalCountChanged(total);
+
+    if (m_hasOneShotGlobalIdFilter && m_oneShotRequestSeq == requestSeq) {
+        // Сбрасываем one-shot после totalCountChanged:
+        // PageTable может синхронно эмитнуть rangeChanged на тот же диапазон,
+        // и дедуп корректно отфильтрует дубль, пока one-shot ещё активен.
+        m_hasOneShotGlobalIdFilter = false;
+        m_oneShotGlobalId = 0;
+        m_oneShotRequestSeq = 0;
+    }
 
     Q_UNUSED(offset);
     Q_UNUSED(limit);
@@ -313,6 +365,10 @@ void TableInteractPaginationFilteringAndDataRequestController::handleTableDataRe
 
 void TableInteractPaginationFilteringAndDataRequestController::handleTableDataError(const QString &message)
 {
+    m_hasOneShotGlobalIdFilter = false;
+    m_oneShotGlobalId = 0;
+    m_oneShotRequestSeq = 0;
+
     qWarning() << "tableDataError:" << message;
 
     if (!m_tableView) {

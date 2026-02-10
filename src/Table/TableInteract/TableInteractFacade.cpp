@@ -142,15 +142,22 @@ void TableInteract::findByIdRequested(const QString &idText)
     if (!findByIdConnector) {
         return;
     }
+
+    clearPendingFindContext();
+    ++m_findSeq;
+
     const QString trimmed = idText.trimmed();
     if (trimmed.isEmpty()) {
+        emit infoMessageChanged(QStringLiteral("Введите ID для поиска"), true);
         return;
     }
     bool ok = false;
     const qint64 id = trimmed.toLongLong(&ok);
-    if (!ok) {
+    if (!ok || id <= 0) {
+        emit infoMessageChanged(QStringLiteral("Некорректный ID"), true);
         return;
     }
+    emit infoMessageChanged(QStringLiteral("Поиск ID %1...").arg(id), false);
     findByIdConnector->requestFindById(id);
 }
 
@@ -193,8 +200,12 @@ void TableInteract::setupConnections()
     if (tableFillerConnector) {
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleTableColumnsReceived);
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
+                this, &TableInteract::onTableColumnsReceivedForFind);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleTableColumnsError);
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
+                this, &TableInteract::onTableColumnsErrorForFind);
     }
 
     if (rowFillerConnector) {
@@ -236,6 +247,13 @@ void TableInteract::setupConnections()
                 paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::handleDataRequest);
     }
 
+    if (findByIdConnector) {
+        connect(findByIdConnector, &FindByIdConnector::findResolved,
+                this, &TableInteract::onFindResolved);
+        connect(findByIdConnector, &FindByIdConnector::findError,
+                this, &TableInteract::onFindError);
+    }
+
     connect(paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::totalCountChanged,
             this, &TableInteract::totalCountChanged);
     connect(paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::requestResetToFirstPage,
@@ -244,4 +262,112 @@ void TableInteract::setupConnections()
             this, &TableInteract::requestResetToFirstPage);
     connect(cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::requestEmitCurrentRange,
             this, &TableInteract::requestEmitCurrentRange);
+}
+
+void TableInteract::clearPendingFindContext()
+{
+    m_pendingFindActive = false;
+    m_pendingFindId = 0;
+    m_pendingFindNodeId = 0;
+    m_pendingFindSeq = 0;
+}
+
+void TableInteract::onFindResolved(qint64 globalId, bool exists, int nodeId, quint64 findSeq)
+{
+    if (findSeq < m_findSeq) {
+        return;
+    }
+
+    if (!exists) {
+        clearPendingFindContext();
+        emit infoMessageChanged(QStringLiteral("ID %1 не найден").arg(globalId), true);
+        return;
+    }
+
+    if (nodeId <= 0) {
+        clearPendingFindContext();
+        emit infoMessageChanged(QStringLiteral("Ошибка поиска: сервер вернул некорректный nodeId"), true);
+        return;
+    }
+
+    if (nodeId != m_currentNodeId) {
+        m_pendingFindActive = true;
+        m_pendingFindId = globalId;
+        m_pendingFindNodeId = nodeId;
+        m_pendingFindSeq = findSeq;
+
+        emit infoMessageChanged(
+            QStringLiteral("ID %1 найден, переключаемся на таблицу %2").arg(globalId).arg(nodeId),
+            false
+        );
+        tableInitializer(nodeId);
+        return;
+    }
+
+    if (paginationFilteringController) {
+        paginationFilteringController->applyOneShotFilterByGlobalId(globalId);
+    }
+    clearPendingFindContext();
+    emit infoMessageChanged(
+        QStringLiteral("ID %1 найден, применён фильтр по global_id").arg(globalId),
+        false
+    );
+}
+
+void TableInteract::onFindError(QString message, quint64 findSeq)
+{
+    if (findSeq < m_findSeq) {
+        return;
+    }
+    clearPendingFindContext();
+    if (message.trimmed().isEmpty()) {
+        message = QStringLiteral("Неизвестная ошибка поиска");
+    }
+    emit infoMessageChanged(QStringLiteral("Ошибка поиска: %1").arg(message), true);
+}
+
+void TableInteract::onTableColumnsReceivedForFind(
+    int nodeId,
+    const QString &table,
+    const QVector<ColumnDescriptor> &columns,
+    quint64 requestSeq
+)
+{
+    Q_UNUSED(table);
+    Q_UNUSED(columns);
+    Q_UNUSED(requestSeq);
+
+    if (!m_pendingFindActive) {
+        return;
+    }
+    if (m_pendingFindSeq < m_findSeq) {
+        clearPendingFindContext();
+        return;
+    }
+    if (nodeId != m_pendingFindNodeId) {
+        return;
+    }
+    if (!paginationFilteringController) {
+        clearPendingFindContext();
+        emit infoMessageChanged(QStringLiteral("Ошибка поиска: контроллер фильтрации недоступен"), true);
+        return;
+    }
+
+    const qint64 id = m_pendingFindId;
+    paginationFilteringController->applyOneShotFilterByGlobalId(id);
+    clearPendingFindContext();
+    emit infoMessageChanged(QStringLiteral("ID %1 найден, применён фильтр по global_id").arg(id), false);
+}
+
+void TableInteract::onTableColumnsErrorForFind(const QString &message)
+{
+    if (!m_pendingFindActive) {
+        return;
+    }
+    clearPendingFindContext();
+    QString txt = message.trimmed();
+    if (txt.isEmpty()) {
+        txt = QStringLiteral("не удалось загрузить структуру таблицы");
+    }
+    emit infoMessageChanged(QStringLiteral("Ошибка загрузки таблицы для поиска: %1").arg(txt), true);
 }
