@@ -28,7 +28,7 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return BoolAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::String:
-        if (fieldDbName.trimmed().compare(QStringLiteral("cutting_material"), Qt::CaseInsensitive) == 0) {
+        if (fieldDbName.trimmed().compare(QStringLiteral("cutting_materials"), Qt::CaseInsensitive) == 0) {
             return ChoiceAddDialog::edit(parent, fieldDbName, fieldTitle, initial, canGoBack, isLast);
         }
         return TextAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);

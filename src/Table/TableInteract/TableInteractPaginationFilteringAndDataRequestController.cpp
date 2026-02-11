@@ -235,6 +235,12 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
             case FilterDialog::FilterOp::Range:
                 filterObject.insert(QStringLiteral("op"), QStringLiteral("range"));
                 break;
+            case FilterDialog::FilterOp::In:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("in"));
+                break;
+            case FilterDialog::FilterOp::TextContains:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("contains"));
+                break;
             }
 
             switch (filterSpec.nullMode) {

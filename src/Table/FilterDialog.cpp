@@ -1,15 +1,26 @@
 #include "Table/FilterDialog.h"
 
+#include "Dialogs_for_row_add/ChoiceAdd.h"
+
 #include <QComboBox>
 #include <QDoubleValidator>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIntValidator>
+#include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
 
 #include <limits>
+
+// ---------------------------------------------------------------------------
+// Реестр текстовых колонок, для которых разрешена фильтрация.
+// ---------------------------------------------------------------------------
+const QSet<QString> FilterDialog::kFilterableTextColumns = {
+    QStringLiteral("cutting_materials"),
+    QStringLiteral("notes"),
+};
 
 namespace {
 QWidget *buildRangeEditor(QWidget *parent, QLineEdit *&minEditOut, QLineEdit *&maxEditOut)
@@ -83,6 +94,17 @@ void FilterDialog::ensureFactory()
                       [this](const ColumnDescriptor &col) { addDoubleRange(col); });
     m_creators.insert(static_cast<int>(TableColumnType::Boolean),
                       [this](const ColumnDescriptor &col) { addBooleanTriState(col); });
+    m_creators.insert(static_cast<int>(TableColumnType::String),
+                      [this](const ColumnDescriptor &col) {
+                          if (!kFilterableTextColumns.contains(col.dbName)) {
+                              return; // не фильтруемая текстовая колонка
+                          }
+                          if (ChoiceAddDialog::kFieldOptions.contains(col.dbName)) {
+                              addChoiceFilter(col);
+                          } else {
+                              addFreeTextFilter(col);
+                          }
+                      });
 }
 
 void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
@@ -98,6 +120,10 @@ void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
         if (col.title == "Локальный ID") continue;
         const auto it = m_creators.constFind(static_cast<int>(col.type));
         if (it == m_creators.constEnd()) {
+            continue;
+        }
+        // Для String-колонок включаем только те, что есть в реестре фильтруемых.
+        if (col.type == TableColumnType::String && !kFilterableTextColumns.contains(col.dbName)) {
             continue;
         }
         parts << (col.dbName + "|" + QString::number(static_cast<int>(col.type)));
@@ -256,6 +282,87 @@ void FilterDialog::addBooleanTriState(const ColumnDescriptor &col)
     b.boolCombo = combo;
     b.nullCombo = nullCombo;
     m_bindings.push_back(b);
+}
+
+void FilterDialog::addChoiceFilter(const ColumnDescriptor &col)
+{
+    auto *editor = new QWidget(ui->scrollAreaWidgetContents);
+    auto *h = new QHBoxLayout(editor);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(6);
+
+    auto *label = new QLabel(tr("не выбрано"), editor);
+    label->setWordWrap(true);
+    h->addWidget(label, /*stretch=*/1);
+
+    auto *btn = new QPushButton(tr("Выбрать…"), editor);
+    h->addWidget(btn);
+
+    QComboBox *nullCombo = nullptr;
+    if (col.isNullable) {
+        nullCombo = createNullModeCombo(editor);
+        h->addWidget(nullCombo);
+    }
+
+    m_form->addRow(col.title + ":", editor);
+
+    FieldBinding b;
+    b.col = col;
+    b.choiceBtn = btn;
+    b.choiceLabel = label;
+    b.isChoiceBased = true;
+    b.nullCombo = nullCombo;
+    m_bindings.push_back(b);
+
+    const int idx = m_bindings.size() - 1;
+    connect(btn, &QPushButton::clicked, this, [this, idx]() { openChoicePopup(idx); });
+}
+
+void FilterDialog::addFreeTextFilter(const ColumnDescriptor &col)
+{
+    auto *editor = new QWidget(ui->scrollAreaWidgetContents);
+    auto *h = new QHBoxLayout(editor);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(6);
+
+    auto *lineEdit = new QLineEdit(editor);
+    lineEdit->setPlaceholderText(tr("Поиск…"));
+    lineEdit->setClearButtonEnabled(true);
+    h->addWidget(lineEdit);
+
+    QComboBox *nullCombo = nullptr;
+    if (col.isNullable) {
+        nullCombo = createNullModeCombo(editor);
+        h->addWidget(nullCombo);
+    }
+
+    m_form->addRow(col.title + ":", editor);
+
+    FieldBinding b;
+    b.col = col;
+    b.textEdit = lineEdit;
+    b.isChoiceBased = false;
+    b.nullCombo = nullCombo;
+    m_bindings.push_back(b);
+}
+
+void FilterDialog::openChoicePopup(int bindingIndex)
+{
+    if (bindingIndex < 0 || bindingIndex >= m_bindings.size()) {
+        return;
+    }
+
+    FieldBinding &b = m_bindings[bindingIndex];
+    const QStringList result = ChoiceAddDialog::selectForFilter(
+        this,
+        b.col.dbName,
+        b.col.title,
+        b.choiceSelected);
+
+    b.choiceSelected = result;
+    if (b.choiceLabel) {
+        b.choiceLabel->setText(result.isEmpty() ? tr("не выбрано") : result.join(QStringLiteral(", ")));
+    }
 }
 
 QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
@@ -424,6 +531,50 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
             s.v1 = v1;
             s.v2 = v2;
             out.push_back(s);
+            break;
+        }
+        case TableColumnType::String: {
+            // NULL-only: игнорируем текст и отправляем только nullMode.
+            if (nullMode == NullMode::IsNull) {
+                FilterSpec s;
+                s.dbName = b.col.dbName;
+                s.type = b.col.type;
+                s.op = b.isChoiceBased ? FilterOp::In : FilterOp::TextContains;
+                s.nullMode = nullMode;
+                out.push_back(s);
+                break;
+            }
+
+            if (b.isChoiceBased) {
+                // Choice-popup: мульти-выбор
+                if (b.choiceSelected.isEmpty() && (nullMode == NullMode::Any)) {
+                    break; // ничего не выбрано и null-режим не задан
+                }
+                FilterSpec s;
+                s.dbName = b.col.dbName;
+                s.type = b.col.type;
+                s.op = FilterOp::In;
+                s.nullMode = nullMode;
+                if (!b.choiceSelected.isEmpty()) {
+                    s.v1 = QVariant::fromValue(b.choiceSelected);
+                }
+                out.push_back(s);
+            } else {
+                // Свободный ввод: подстрока
+                const QString text = b.textEdit ? b.textEdit->text().trimmed() : QString();
+                if (text.isEmpty() && (nullMode == NullMode::Any)) {
+                    break;
+                }
+                FilterSpec s;
+                s.dbName = b.col.dbName;
+                s.type = b.col.type;
+                s.op = FilterOp::TextContains;
+                s.nullMode = nullMode;
+                if (!text.isEmpty()) {
+                    s.v1 = text;
+                }
+                out.push_back(s);
+            }
             break;
         }
         default:

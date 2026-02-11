@@ -3,7 +3,9 @@
 #include <QDialog>
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 #include <QVector>
 
@@ -15,7 +17,9 @@
 
 class QComboBox;
 class QFormLayout;
+class QLabel;
 class QLineEdit;
+class QPushButton;
 
 namespace Ui {
 class FilterDialog;
@@ -27,8 +31,10 @@ class FilterDialog : public QDialog
 public:
     enum class FilterOp
     {
-        Equals, // для Boolean
-        Range,  // для Integer/Double (min/max)
+        Equals,       // для Boolean
+        Range,        // для Integer/Double (min/max)
+        In,           // мульти-выбор из предопределённых значений (String choice)
+        TextContains, // подстрока (String свободный ввод)
     };
 
     enum class NullMode
@@ -73,6 +79,13 @@ private:
         QPointer<QLineEdit> maxEdit;
         QPointer<QComboBox> boolCombo;
         QPointer<QComboBox> nullCombo;
+
+        // --- текстовые фильтры ---
+        QPointer<QLineEdit> textEdit;       // свободный ввод (TextContains)
+        QPointer<QPushButton> choiceBtn;    // кнопка «Выбрать…» (In)
+        QPointer<QLabel> choiceLabel;       // отображение выбранных значений
+        QStringList choiceSelected;         // хранение выбранных опций
+        bool isChoiceBased = false;         // true = choice-popup, false = free-text
     };
 
     using CreatorFn = std::function<void(const ColumnDescriptor &)>;
@@ -82,6 +95,9 @@ private:
     void addIntegerRange(const ColumnDescriptor &col);
     void addDoubleRange(const ColumnDescriptor &col);
     void addBooleanTriState(const ColumnDescriptor &col);
+    void addChoiceFilter(const ColumnDescriptor &col);
+    void addFreeTextFilter(const ColumnDescriptor &col);
+    void openChoicePopup(int bindingIndex);
     QComboBox *createNullModeCombo(QWidget *parent) const;
 
     QVector<FilterSpec> collectFiltersImpl() const;
@@ -101,4 +117,7 @@ private:
     // Сигнатура колонок, по которым реально созданы поля. Нужна, чтобы не пересоздавать поля
     // при повторном открытии диалога на тех же колонках (значения сохраняются).
     QString m_columnsKey;
+
+    // Реестр dbName текстовых колонок, для которых разрешена фильтрация.
+    static const QSet<QString> kFilterableTextColumns;
 };

@@ -20,14 +20,33 @@ public:
                            bool canGoBack,
                            bool isLast);
 
+    // Упрощённый вариант для выбора значений фильтра (без Back/Next/Null).
+    // Возвращает выбранные значения; при отмене — возвращает initial.
+    static QStringList selectForFilter(QWidget *parent,
+                                       const QString &fieldDbName,
+                                       const QString &fieldTitle,
+                                       const QStringList &initial);
+
 private slots:
     void onBackClicked();
     void onCancelClicked();
     void onNextClicked();
+    void onAddOptionClicked();
+    void onRemoveOptionClicked();
 
 private:
     QStringList optionsForField(const QString& fieldDbName) const;
     void setupOptions(const QString& fieldDbName, const EditResult& initial);
+    void setupOptionsFromList(const QString& fieldDbName, const QStringList& initial);
+    void refillAvailableOptions();
+    void updateSelectedListWidget();
+    void updateRemoveButtonState();
+    QString selectedValuesString() const;
+    QString resultValueString() const;
+
+private:
+    QString m_fieldDbName;
+    QStringList m_selectedOptions;
 
 private:
     static const QHash<QString, QStringList> kFieldOptions;

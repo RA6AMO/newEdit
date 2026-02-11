@@ -59,7 +59,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("image_exists"), QStringLiteral("Изображение") },
         { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
-        { QStringLiteral("cutting_material"), QStringLiteral("Материал который обрабатывается") },
+        { QStringLiteral("cutting_materials"), QStringLiteral("Материал который обрабатывается") },
 
     };
 

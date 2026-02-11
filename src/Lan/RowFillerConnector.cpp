@@ -256,6 +256,12 @@ void RowFillerConnector::requestDataAboutData(int nodeId,
             case FilterDialog::FilterOp::Range:
                 filterObject.insert(QStringLiteral("op"), QStringLiteral("range"));
                 break;
+            case FilterDialog::FilterOp::In:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("in"));
+                break;
+            case FilterDialog::FilterOp::TextContains:
+                filterObject.insert(QStringLiteral("op"), QStringLiteral("contains"));
+                break;
             }
 
             // nullable-фильтр: any / not_null / null
