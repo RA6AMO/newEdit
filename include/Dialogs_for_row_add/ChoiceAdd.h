@@ -27,6 +27,9 @@ public:
                                        const QString &fieldTitle,
                                        const QStringList &initial);
 
+    // Реестр предопределённых вариантов для текстовых колонок (dbName -> список значений).
+    static const QHash<QString, QStringList> kFieldOptions;
+
 private slots:
     void onBackClicked();
     void onCancelClicked();
@@ -49,8 +52,6 @@ private:
     QStringList m_selectedOptions;
 
 private:
-    static const QHash<QString, QStringList> kFieldOptions;
-
     static constexpr int ResultPrev = 5001;
     static constexpr int ResultNext = 5002;
 };
