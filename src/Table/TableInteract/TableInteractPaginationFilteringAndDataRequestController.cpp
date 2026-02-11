@@ -50,9 +50,13 @@ void TableInteractPaginationFilteringAndDataRequestController::resetFiltersForNe
     m_lastReqOffset = -1;
     m_lastReqLimit = -1;
     m_lastReqFiltersKey.clear();
+    m_lastReqSortBy.clear();
+    m_lastReqSortDir.clear();
     m_hasOneShotGlobalIdFilter = false;
     m_oneShotGlobalId = 0;
     m_oneShotRequestSeq = 0;
+    m_sortBy = QStringLiteral("id");
+    m_sortDir = QStringLiteral("asc");
 }
 
 void TableInteractPaginationFilteringAndDataRequestController::applyOneShotFilterByGlobalId(qint64 id)
@@ -86,6 +90,40 @@ void TableInteractPaginationFilteringAndDataRequestController::showFiltersDlg()
 
     m_filterDialog->setColumns(columns);
     m_filterDialog->exec();
+}
+
+void TableInteractPaginationFilteringAndDataRequestController::handleHeaderSortClicked(int logicalIndex)
+{
+    if (logicalIndex < 0 || !m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+
+    ColumnDescriptor column;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        const QVector<ColumnDescriptor> &columns = m_currentTableData->second;
+        if (logicalIndex >= columns.size()) {
+            return;
+        }
+        column = columns[logicalIndex];
+    }
+
+    const bool isSortable = (column.type == TableColumnType::Integer || column.type == TableColumnType::Double);
+    if (!isSortable || column.dbName.isEmpty()) {
+        return;
+    }
+
+    if (m_sortBy == column.dbName) {
+        m_sortDir = (m_sortDir == QStringLiteral("asc")) ? QStringLiteral("desc") : QStringLiteral("asc");
+    } else {
+        m_sortBy = column.dbName;
+        m_sortDir = QStringLiteral("asc");
+    }
+
+    if (m_forceNextDataRequest) {
+        *m_forceNextDataRequest = true;
+    }
+    emit requestResetToFirstPage();
 }
 
 void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
@@ -229,13 +267,17 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
         m_lastReqNodeId == *m_currentNodeId &&
         m_lastReqOffset == m_offset &&
         m_lastReqLimit == m_limit &&
-        m_lastReqFiltersKey == filtersKey) {
+        m_lastReqFiltersKey == filtersKey &&
+        m_lastReqSortBy == m_sortBy &&
+        m_lastReqSortDir == m_sortDir) {
         return;
     }
     m_lastReqNodeId = *m_currentNodeId;
     m_lastReqOffset = m_offset;
     m_lastReqLimit = m_limit;
     m_lastReqFiltersKey = filtersKey;
+    m_lastReqSortBy = m_sortBy;
+    m_lastReqSortDir = m_sortDir;
     if (m_forceNextDataRequest) {
         *m_forceNextDataRequest = false;
     }
@@ -244,7 +286,13 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
     if (m_hasOneShotGlobalIdFilter) {
         m_oneShotRequestSeq = seq;
     }
-    m_rowFillerConnector->requestDataAboutData(*m_currentNodeId, effectiveFilters, m_offset, m_limit, seq);
+    m_rowFillerConnector->requestDataAboutData(*m_currentNodeId,
+                                               effectiveFilters,
+                                               m_offset,
+                                               m_limit,
+                                               m_sortBy,
+                                               m_sortDir,
+                                               seq);
 }
 
 void TableInteractPaginationFilteringAndDataRequestController::handleDataRequest(QVector<FilterDialog::FilterSpec> filters)

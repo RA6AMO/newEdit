@@ -341,6 +341,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             const EditResult result = ValueDialogFactory::edit(
                 m_tableView,
                 type,
+                desc.dbName,
                 title,
                 initial,
                 false,

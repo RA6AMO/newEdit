@@ -43,6 +43,7 @@ signals:
 
 public slots:
     void showFiltersDlg();
+    void handleHeaderSortClicked(int logicalIndex);
     void onRangeChanged(int offset, int limit, int page, int rowsPerPage);
     void handleDataRequest(QVector<FilterDialog::FilterSpec> filters);
     void handleTableDataReceived(int nodeId,
@@ -74,8 +75,13 @@ private:
     int m_lastReqOffset = -1;
     int m_lastReqLimit = -1;
     QString m_lastReqFiltersKey;
+    QString m_lastReqSortBy;
+    QString m_lastReqSortDir;
 
     bool m_hasOneShotGlobalIdFilter = false;
     qint64 m_oneShotGlobalId = 0;
     quint64 m_oneShotRequestSeq = 0;
+
+    QString m_sortBy = QStringLiteral("id");
+    QString m_sortDir = QStringLiteral("asc");
 };

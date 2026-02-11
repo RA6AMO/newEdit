@@ -65,6 +65,8 @@ public slots:
                               const QVector<FilterDialog::FilterSpec> &filters,
                               int offset,
                               int limit,
+                              const QString &sortBy,
+                              const QString &sortDir,
                               quint64 requestSeq);
 
 signals:

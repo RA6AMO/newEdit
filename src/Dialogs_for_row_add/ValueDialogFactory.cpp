@@ -5,11 +5,13 @@
 #include "Dialogs_for_row_add/DateAdd.h"  // DateAddDialog
 #include "Dialogs_for_row_add/ImageWithLinkAdd.h" // ImageWithLinkAddDialog
 #include "Dialogs_for_row_add/BoolAdd.h" // BoolAddDialog
+#include "Dialogs_for_row_add/ChoiceAdd.h" // ChoiceAddDialog
 
 // + другие диалоги: image...
 
 EditResult ValueDialogFactory::edit(QWidget* parent,
                                     TableColumnType type,
+                                    const QString& fieldDbName,
                                     const QString& fieldTitle,
                                     const EditResult& initial,
                                     bool canGoBack,
@@ -26,6 +28,9 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return BoolAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::String:
+        if (fieldDbName.trimmed().compare(QStringLiteral("cutting_material"), Qt::CaseInsensitive) == 0) {
+            return ChoiceAddDialog::edit(parent, fieldDbName, fieldTitle, initial, canGoBack, isLast);
+        }
         return TextAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Date:

@@ -179,6 +179,8 @@ void TableInteract::setupConnections()
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleHeaderDeleteRequested);
         connect(header, &CustomHeaderView::headerRenameRequested,
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleHeaderRenameRequested);
+        connect(header, &CustomHeaderView::headerColumnClicked,
+                paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::handleHeaderSortClicked);
     }
 
     if (RowHeaderView *rowHeader = tableView->getRowHeader()) {

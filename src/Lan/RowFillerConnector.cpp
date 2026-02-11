@@ -2,7 +2,6 @@
 
 #include "adressConfig.h"
 #include "Helps/msgDialog.h"
-#include "Helps/JsonFileLogger.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -219,6 +218,8 @@ void RowFillerConnector::requestDataAboutData(int nodeId,
                                               const QVector<FilterDialog::FilterSpec> &filters,
                                               int offset,
                                               int limit,
+                                              const QString &sortBy,
+                                              const QString &sortDir,
                                               quint64 requestSeq)
 {
     if (!m_networkManager) {
@@ -234,6 +235,12 @@ void RowFillerConnector::requestDataAboutData(int nodeId,
     urlQuery.addQueryItem(QStringLiteral("nodeId"), QString::number(nodeId));
     urlQuery.addQueryItem(QStringLiteral("offset"), QString::number(qMax(0, offset)));
     urlQuery.addQueryItem(QStringLiteral("limit"), QString::number(qMax(0, limit)));
+    urlQuery.addQueryItem(QStringLiteral("sortBy"), sortBy.isEmpty() ? QStringLiteral("id") : sortBy);
+
+    const QString normalizedSortDir = (sortDir.compare(QStringLiteral("desc"), Qt::CaseInsensitive) == 0)
+                                          ? QStringLiteral("desc")
+                                          : QStringLiteral("asc");
+    urlQuery.addQueryItem(QStringLiteral("sortDir"), normalizedSortDir);
 
     if (!filters.isEmpty()) {
         QJsonArray filtersArray;
@@ -783,7 +790,7 @@ void RowFillerConnector::ReplyAboutData()
         return;
     }
 
-    JsonFileLogger::write(doc, QStringLiteral("ReplyAboutData"));
+    //JsonFileLogger::write(doc, QStringLiteral("ReplyAboutData"));
 
     const QJsonObject root = doc.object();
 

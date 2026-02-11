@@ -20,6 +20,7 @@ class QWidget;
 struct ValueDialogFactory {
     static EditResult edit(QWidget* parent,
                           TableColumnType type,
+                          const QString& fieldDbName,
                           const QString& fieldTitle,
                           const EditResult& initial,
                           bool canGoBack,

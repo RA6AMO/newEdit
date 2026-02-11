@@ -1,5 +1,6 @@
 #include "TableFillerConnector.h"
 
+#include <algorithm>
 #include <QHash>
 #include <QMap>
 #include <QDebug>
@@ -24,11 +25,13 @@ QString buildServerBaseUrl()
 QString displayTitleForColumn(const QString &table, const QString &dbName)
 {
     const QString t = table.toLower();
-    const bool isMillingToolCatalog =
-        (t == QStringLiteral("milling_tool_catalog")) ||
-        (t == QStringLiteral("mills_catalog")) ||
-        t.endsWith(QStringLiteral(".milling_tool_catalog")) ||
-        t.endsWith(QStringLiteral(".mills_catalog"));
+    const bool isMillingToolCatalog = std::any_of(
+        kTableNames.cbegin(),
+        kTableNames.cend(),
+        [&t](const auto &entry) {
+            const QString knownTableName = QString::fromStdString(entry.second).toLower();
+            return (t == knownTableName) || t.endsWith(QStringLiteral(".") + knownTableName);
+        });
 
     if (!isMillingToolCatalog) {
         return dbName;
@@ -56,6 +59,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("image_exists"), QStringLiteral("Изображение") },
         { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("cutting_material"), QStringLiteral("Материал который обрабатывается") },
 
     };
 
@@ -126,12 +130,12 @@ void TableFillerConnector::ReplyAboutTable()
     if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
         emit tableColumnsError(QStringLiteral("json: parse error (%1) at %2")
                                    .arg(parseErr.errorString())
-                                   .arg(parseErr.offset));
+                                .arg(parseErr.offset));
         cleanup();
         return;
     }
 
-    JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
+    //JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
 
     const QJsonObject root = doc.object();
     const bool ok = root.value(QStringLiteral("ok")).toBool(false);

@@ -183,6 +183,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         const EditResult tempResult = ValueDialogFactory::edit(
             m_tableView,
             col.type,
+            col.dbName,
             col.title,
             initial,
             canGoBack,
