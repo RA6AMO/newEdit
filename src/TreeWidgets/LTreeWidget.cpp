@@ -8,6 +8,15 @@ struct TreeStruct
     int id;
 };
 
+std::vector<TreeStruct> treeNodes = {
+    {"Инструменты", 0, 1},
+    {"Фрезы", 1, 1001},
+    {"Оснастка", 0, 2},
+    {"Детали", 0, 3},
+    {"Чертежи", 0, 4},
+    {"Техпроцессы", 0, 5}
+};
+
 LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)
 {
     setupContextMenu();
@@ -47,11 +56,6 @@ void LTreeWidget::iniTree()
     clear();
     itemMap.clear();
 
-    std::vector<TreeStruct> treeNodes = {
-        {"Инструменты", 0, 1},
-        {"Фрезы", 1, 1001},
-        {"Оснастка", 0, 2},
-    };
 
     int maxId = 0;
 

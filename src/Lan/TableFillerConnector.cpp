@@ -24,21 +24,26 @@ QString buildServerBaseUrl()
 
 QString displayTitleForColumn(const QString &table, const QString &dbName)
 {
-    const QString t = table.toLower();
-    const bool isMillingToolCatalog = std::any_of(
+    const QString fullTableName = table.trimmed().toLower();
+    const QString normalizedTableName = fullTableName.contains(QStringLiteral("."))
+        ? fullTableName.section(QStringLiteral("."), -1)
+        : fullTableName;
+
+    const bool isKnownTable = std::any_of(
         kTableNames.cbegin(),
         kTableNames.cend(),
-        [&t](const auto &entry) {
+        [&normalizedTableName](const auto &entry) {
             const QString knownTableName = QString::fromStdString(entry.second).toLower();
-            return (t == knownTableName) || t.endsWith(QStringLiteral(".") + knownTableName);
+            return normalizedTableName == knownTableName;
         });
 
-    if (!isMillingToolCatalog) {
+    if (!isKnownTable) {
         return dbName;
     }
 
     const QString key = dbName.toLower();
-    static const QHash<QString, QString> ru = {
+
+    static const QHash<QString, QString> millingRu = {
         { QStringLiteral("global_id"), QStringLiteral("ID") },
         { QStringLiteral("id"), QStringLiteral("Локальный ID") },
         { QStringLiteral("name"), QStringLiteral("Наименование") },
@@ -60,11 +65,48 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
         { QStringLiteral("cutting_materials"), QStringLiteral("Материал который обрабатывается") },
-
     };
 
-    const auto it = ru.constFind(key);
-    return (it == ru.cend()) ? dbName : *it;
+    static const QHash<QString, QString> detailsRu = {
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
+        { QStringLiteral("global_id"), QStringLiteral("Глобальный ID") },
+        { QStringLiteral("part_number"), QStringLiteral("Обозначение детали") },
+        { QStringLiteral("name"), QStringLiteral("Наименование") },
+        { QStringLiteral("description"), QStringLiteral("Описание") },
+        { QStringLiteral("weight_kg"), QStringLiteral("Масса, кг") },
+        { QStringLiteral("length_mm"), QStringLiteral("Длина, мм") },
+        { QStringLiteral("width_mm"), QStringLiteral("Ширина, мм") },
+        { QStringLiteral("height_mm"), QStringLiteral("Высота, мм") },
+        { QStringLiteral("blank_type"), QStringLiteral("Тип заготовки") },
+        { QStringLiteral("material"), QStringLiteral("Материал детали") },
+        { QStringLiteral("surface_treatment"), QStringLiteral("Покрытие") },
+        { QStringLiteral("hardness"), QStringLiteral("Твердость") },
+        { QStringLiteral("manufacturer"), QStringLiteral("Производитель") },
+        { QStringLiteral("supplier"), QStringLiteral("Поставщик") },
+        { QStringLiteral("notes"), QStringLiteral("Примечания") },
+        { QStringLiteral("image_preview"), QStringLiteral("Превью изображения") },
+        { QStringLiteral("blueprint_details_count"), QStringLiteral("Количество чертежей") },
+        { QStringLiteral("tech_process_count"), QStringLiteral("Количество техпроцессов") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("created_at"), QStringLiteral("Создана") },
+        { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+    };
+
+    const QHash<QString, QString> *ruMap = nullptr;
+    if (normalizedTableName == QStringLiteral("milling_tool_catalog") ||
+        normalizedTableName == QStringLiteral("mills_catalog")) {
+        ruMap = &millingRu;
+    } else if (normalizedTableName == QStringLiteral("details_catalog")) {
+        ruMap = &detailsRu;
+    }
+
+    if (ruMap == nullptr) {
+        return dbName;
+    }
+
+    const auto it = ruMap->constFind(key);
+    return (it == ruMap->cend()) ? dbName : *it;
 }
 
 } // namespace
