@@ -6,6 +6,7 @@
 #include "Dialogs_for_row_add/ImageWithLinkAdd.h" // ImageWithLinkAddDialog
 #include "Dialogs_for_row_add/BoolAdd.h" // BoolAddDialog
 #include "Dialogs_for_row_add/ChoiceAdd.h" // ChoiceAddDialog
+#include <QDebug>
 
 // + другие диалоги: image...
 
@@ -41,6 +42,23 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
 
     case TableColumnType::ImageWithLink:
         return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::ImageWithLink, fieldTitle, initial, canGoBack, isLast);
+
+    case TableColumnType::Blueprint:
+    {
+        qWarning() << "Blueprint editor is not implemented yet for field:" << fieldDbName;
+        EditResult r;
+        r.nav = EditNav::Next;
+        r.value = QVariant();
+        return r;
+    }
+    case TableColumnType::TechProcess:
+    {
+        qWarning() << "TechProcess editor is not implemented yet for field:" << fieldDbName;
+        EditResult r;
+        r.nav = EditNav::Next;
+        r.value = QVariant();
+        return r;
+    }
 
     case TableColumnType::File:
     case TableColumnType::FileWithLink:

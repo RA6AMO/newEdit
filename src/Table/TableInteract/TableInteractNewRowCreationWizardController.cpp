@@ -8,6 +8,129 @@
 #include <QDateTime>
 #include <QImage>
 
+namespace {
+
+bool isImageColumn(const TableColumnType type)
+{
+    return type == TableColumnType::Image || type == TableColumnType::ImageWithLink;
+}
+
+bool isBinaryLikeColumn(const TableColumnType type)
+{
+    return isImageColumn(type) || type == TableColumnType::Blueprint || type == TableColumnType::TechProcess;
+}
+
+bool isEditableColumn(const ColumnDescriptor &c)
+{
+    if (c.dbName == QStringLiteral("id")
+        || c.dbName == QStringLiteral("global_id")
+        || c.dbName == QStringLiteral("child_type_id")
+        || c.dbName == QStringLiteral("is_deleted")
+        || c.dbName == QStringLiteral("deleted_at")) {
+        return false;
+    }
+    return c.type != TableColumnType::ButtonDelegate && c.type != TableColumnType::CustomDelegate;
+}
+
+QVariant buildDefaultFieldValue(const ColumnDescriptor &c)
+{
+    if (c.defaultValue.isValid()) {
+        return c.defaultValue;
+    }
+
+    switch (c.type) {
+    case TableColumnType::Integer:        return QVariant::fromValue<qint64>(0);
+    case TableColumnType::Double:         return 0.0;
+    case TableColumnType::Boolean:        return false;
+    case TableColumnType::String:         return QString();
+    case TableColumnType::Date:           return QDateTime::currentDateTime();
+    case TableColumnType::Image:          return QByteArray();
+    case TableColumnType::ImageWithLink:  return QByteArray();
+    case TableColumnType::File:           return QString();
+    case TableColumnType::FileWithLink:   return QString();
+    case TableColumnType::Folder:         return QString();
+    case TableColumnType::Link:           return QString();
+    case TableColumnType::ButtonDelegate: return QStringLiteral("ButtonDelegate");
+    case TableColumnType::CustomDelegate: return QStringLiteral("CustomDelegate");
+    case TableColumnType::Blueprint:      return QByteArray();
+    case TableColumnType::TechProcess:    return QByteArray();
+    default:                              return QVariant();
+    }
+}
+
+bool isEmptyBinaryLikeValue(const TableColumnType type, const std::optional<QVariant> &value)
+{
+    if (!isBinaryLikeColumn(type)) {
+        return false;
+    }
+    if (!value || !value->isValid() || value->isNull()) {
+        return true;
+    }
+    if (isImageColumn(type) && value->canConvert<QImage>()) {
+        return qvariant_cast<QImage>(*value).isNull();
+    }
+    return false;
+}
+
+void clearFieldState(NewRowDraft &row, const ColumnDescriptor &col)
+{
+    row.fields[col.dbName] = QVariant();
+    row.additionalFields.remove(col.dbName);
+    if (col.type == TableColumnType::ImageWithLink) {
+        row.NameOpt.remove(col.dbName);
+        row.LinkOpt.remove(col.dbName);
+    }
+}
+
+EditResult buildInitial(const NewRowDraft &row, const ColumnDescriptor &col)
+{
+    EditResult initial;
+    const QVariant initialValue = row.fields.value(col.dbName);
+    if (initialValue.isValid()) {
+        initial.value = initialValue;
+    }
+    initial.Name = row.NameOpt.value(col.dbName);
+    initial.Link = row.LinkOpt.value(col.dbName);
+    initial.itsNullable = col.isNullable;
+    initial.itsNull = col.isNullable && (!initialValue.isValid() || initialValue.isNull());
+    return initial;
+}
+
+bool commitSimpleOrImageEdit(NewRowDraft &row, const ColumnDescriptor &col, const EditResult &tempResult)
+{
+    if (col.isNullable && tempResult.itsNull) {
+        clearFieldState(row, col);
+        return true;
+    }
+
+    if (isEmptyBinaryLikeValue(col.type, tempResult.value)) {
+        clearFieldState(row, col);
+        return true;
+    }
+
+    if (!tempResult.value || !tempResult.value->isValid()) {
+        qWarning() << "Невалидное значение для" << col.dbName << "type" << static_cast<int>(col.type);
+        return false;
+    }
+
+    row.fields[col.dbName] = *tempResult.value;
+
+    if (isImageColumn(col.type)) {
+        if (tempResult.additionalValue && tempResult.additionalValue->isValid()) {
+            row.additionalFields[col.dbName] = *tempResult.additionalValue;
+        }
+    }
+
+    if (col.type == TableColumnType::ImageWithLink) {
+        row.NameOpt[col.dbName] = tempResult.Name;
+        row.LinkOpt[col.dbName] = tempResult.Link;
+    }
+
+    return true;
+}
+
+} // namespace
+
 TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardController(
     MainTable *tableView,
     TableDataModel *tableModel,
@@ -52,34 +175,13 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     row.table = tableName;
 
     for (const ColumnDescriptor &c : columns) {
-
         if (c.dbName == QStringLiteral("global_id")) {
             row.fields.insert(c.dbName, QVariant()); // для INSERT отправляем NULL
             row.Types.insert(c.dbName, c.type);
             continue;
         }
-
-        auto put = [&](QVariant v) {
-            row.fields.insert(c.dbName, c.defaultValue.isValid() ? c.defaultValue : v);
-            row.Types.insert(c.dbName, c.type);
-        };
-
-        switch (c.type) {
-        case TableColumnType::Integer:        put(QVariant::fromValue<qint64>(0)); break;
-        case TableColumnType::Double:         put(0.0); break;
-        case TableColumnType::Boolean:        put(false); break;
-        case TableColumnType::String:         put(QString()); break;
-        case TableColumnType::Date:           put(QDateTime::currentDateTime()); break;
-        case TableColumnType::Image:          put(QByteArray()); break;         // метаданные/имя файла (опционально)
-        case TableColumnType::ImageWithLink:  put(QByteArray()); break;
-        case TableColumnType::File:           put(QString()); break;
-        case TableColumnType::FileWithLink:   put(QString()); break;
-        case TableColumnType::Folder:         put(QString()); break;
-        case TableColumnType::Link:           put(QString()); break;
-        case TableColumnType::ButtonDelegate: put(QString("ButtonDelegate")); break;
-        case TableColumnType::CustomDelegate: put(QString("CustomDelegate")); break;
-        default:                              put(QVariant()); break;
-        }
+        row.fields.insert(c.dbName, buildDefaultFieldValue(c));
+        row.Types.insert(c.dbName, c.type);
     }
 
     // Собираем только те колонки, которые реально редактируются.
@@ -87,89 +189,10 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     QVector<int> editableColumnIdx;
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
-        const auto &c = columns[i];
-        if (c.dbName == QStringLiteral("id") || c.dbName == QStringLiteral("global_id")
-            || c.dbName == QStringLiteral("child_type_id")
-            || c.dbName == QStringLiteral("is_deleted") || c.dbName == QStringLiteral("deleted_at")) {
-            continue;
+        if (isEditableColumn(columns[i])) {
+            editableColumnIdx.push_back(i);
         }
-        if (c.type == TableColumnType::ButtonDelegate) continue;
-        if (c.type == TableColumnType::CustomDelegate) continue;
-        editableColumnIdx.push_back(i);
     }
-
-    auto buildInitial = [&](const ColumnDescriptor &col) {
-        EditResult initial;
-        const QVariant initialValue = row.fields.value(col.dbName);
-        if (initialValue.isValid()) {
-            initial.value = initialValue;
-        }
-        initial.Name = row.NameOpt.value(col.dbName);
-        initial.Link = row.LinkOpt.value(col.dbName);
-        initial.itsNullable = col.isNullable;
-        initial.itsNull = col.isNullable && (!initialValue.isValid() || initialValue.isNull());
-        return initial;
-    };
-
-    auto commitEdit = [&](const ColumnDescriptor &col, const EditResult &tempResult) -> bool {
-        const bool isImageCol = (col.type == TableColumnType::Image || col.type == TableColumnType::ImageWithLink);
-
-        // NULL (для nullable-полей): отправляем QVariant() => JSON null на сервер.
-        if (col.isNullable && tempResult.itsNull) {
-            row.fields[col.dbName] = QVariant(); // ключ оставляем, чтобы draft.fields не стал пустым
-            row.additionalFields.remove(col.dbName);
-            if (col.type == TableColumnType::ImageWithLink) {
-                row.NameOpt.remove(col.dbName);
-                row.LinkOpt.remove(col.dbName);
-            }
-            return true;
-        }
-
-        // Для изображений разрешаем “пустое значение” (это значит: не добавлять/очистить изображение).
-        if (isImageCol && (!tempResult.value || !tempResult.value->isValid() || tempResult.value->isNull())) {
-            row.fields[col.dbName] = QVariant(); // ключ оставляем, чтобы draft.fields не стал пустым
-            row.additionalFields.remove(col.dbName);
-            if (col.type == TableColumnType::ImageWithLink) {
-                row.NameOpt.remove(col.dbName);
-                row.LinkOpt.remove(col.dbName);
-            }
-            return true;
-        }
-
-        if (!tempResult.value || !tempResult.value->isValid()) {
-            qWarning() << "Невалидное значение для" << col.dbName;
-            return false;
-        }
-
-        // Доп. защита: если пришёл QImage(), считаем это “пустым изображением”.
-        if (isImageCol && tempResult.value->canConvert<QImage>()) {
-            const QImage img = qvariant_cast<QImage>(*tempResult.value);
-            if (img.isNull()) {
-                row.fields[col.dbName] = QVariant();
-                row.additionalFields.remove(col.dbName);
-                if (col.type == TableColumnType::ImageWithLink) {
-                    row.NameOpt.remove(col.dbName);
-                    row.LinkOpt.remove(col.dbName);
-                }
-                return true;
-            }
-        }
-
-        row.fields[col.dbName] = *tempResult.value;
-
-        if (col.type == TableColumnType::Image || col.type == TableColumnType::ImageWithLink) {
-            // additionalValue опционален: не разыменовываем, если его нет
-            if (tempResult.additionalValue && tempResult.additionalValue->isValid()) {
-                row.additionalFields[col.dbName] = *tempResult.additionalValue;
-            }
-        }
-
-        if (col.type == TableColumnType::ImageWithLink) {
-            row.NameOpt[col.dbName] = tempResult.Name;
-            row.LinkOpt[col.dbName] = tempResult.Link;
-        }
-        return true;
-    };
 
     int step = 0;
     while (0 <= step && step < editableColumnIdx.size()) {
@@ -179,7 +202,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         const bool canGoBack = (step > 0);
         const bool isLast = (step == editableColumnIdx.size() - 1);
 
-        const EditResult initial = buildInitial(col);
+        const EditResult initial = buildInitial(row, col);
         const EditResult tempResult = ValueDialogFactory::edit(
             m_tableView,
             col.type,
@@ -199,7 +222,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
             break;
 
         case EditNav::Next:
-            if (commitEdit(col, tempResult)) {
+            if (commitSimpleOrImageEdit(row, col, tempResult)) {
                 step++;
             }
             break;

@@ -48,6 +48,8 @@ QString tableColumnTypeToString(TableColumnType t)
     case TableColumnType::Link:           return QStringLiteral("Link");
     case TableColumnType::ButtonDelegate: return QStringLiteral("ButtonDelegate");
     case TableColumnType::CustomDelegate: return QStringLiteral("CustomDelegate");
+    case TableColumnType::Blueprint:      return QStringLiteral("Blueprint");
+    case TableColumnType::TechProcess:    return QStringLiteral("TechProcess");
     }
     return QStringLiteral("Unknown");
 }
@@ -501,6 +503,18 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
         case TableColumnType::CustomDelegate:
             // Эти поля не должны улетать на сервер как данные строки.
             break;
+        case TableColumnType::Blueprint:
+        case TableColumnType::TechProcess: {
+            // Временная заглушка: тип поддержан в протоколе, но payload еще не реализован.
+            // На этом этапе отправляем null, чтобы поток создания строки оставался стабильным.
+            plan.kindByDbName.insert(dbName, FieldPayloadKind::Simple);
+            if (v.isValid() && !v.isNull()) {
+                qWarning() << "[RowFillerConnector] placeholder payload for unsupported type"
+                           << tableColumnTypeToString(type) << "dbName:" << dbName;
+            }
+            plan.simpleFields.insert(dbName, QJsonValue(QJsonValue::Null));
+            break;
+        }
         }
     }
 

@@ -253,6 +253,10 @@ void TableFillerConnector::ReplyAboutTable()
             d.type = TableColumnType::ButtonDelegate;
         } else if (dbName.startsWith(QStringLiteral("delegate_custom"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::CustomDelegate;
+        } else if (dbName.compare(QStringLiteral("blueprint_details_count"), Qt::CaseInsensitive) == 0) {
+            d.type = TableColumnType::Blueprint;
+        } else if (dbName.compare(QStringLiteral("tech_process_count"), Qt::CaseInsensitive) == 0) {
+            d.type = TableColumnType::TechProcess;
         } else {
             const QString t = dbType.toLower();
             if (t == QStringLiteral("smallint") || t == QStringLiteral("integer") || t == QStringLiteral("bigint")) {
