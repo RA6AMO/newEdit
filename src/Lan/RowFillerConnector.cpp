@@ -1,4 +1,5 @@
 #include "Lan/RowFillerConnector.h"
+#include "Lan/BlueprintUploadConnector.h"
 
 #include "adressConfig.h"
 #include "Helps/msgDialog.h"
@@ -21,6 +22,7 @@
 #include <QDate>
 #include <QDebug>
 #include <QMessageBox>
+#include <QUuid>
 #include <QWidget>
 
 #include <stdexcept>
@@ -120,19 +122,29 @@ QString joinIssues(const QList<RowFillerConnector::ValidationIssue> &issues)
 RowFillerConnector::RowFillerConnector(QObject *parent)
     : QObject(parent),
       m_serverBaseUrl(buildServerBaseUrl()),
-      m_networkManager(new QNetworkAccessManager(this))
+      m_networkManager(new QNetworkAccessManager(this)),
+      m_blueprintUploadConnector(new BlueprintUploadConnector(m_serverBaseUrl, this))
 {
     QSettings settings("App", "Client");
     m_token = settings.value(TOKEN_KEY).toString();
+    connect(m_blueprintUploadConnector,
+            &BlueprintUploadConnector::uploadFinished,
+            this,
+            &RowFillerConnector::onBlueprintUploadFinished);
 }
 
 RowFillerConnector::RowFillerConnector(QString serverBaseUrl, QObject *parent)
     : QObject(parent),
       m_serverBaseUrl(std::move(serverBaseUrl)),
-      m_networkManager(new QNetworkAccessManager(this))
+      m_networkManager(new QNetworkAccessManager(this)),
+      m_blueprintUploadConnector(new BlueprintUploadConnector(m_serverBaseUrl, this))
 {
     QSettings settings("App", "Client");
     m_token = settings.value(TOKEN_KEY).toString();
+    connect(m_blueprintUploadConnector,
+            &BlueprintUploadConnector::uploadFinished,
+            this,
+            &RowFillerConnector::onBlueprintUploadFinished);
 }
 
 RowFillerConnector::~RowFillerConnector() = default;
@@ -183,6 +195,7 @@ void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
     // то считаем это "null" (серверный NULL), чтобы buildPlanOrThrow мог корректно сериализовать.
     // Важно: не модифицируем исходный draft (const&), а работаем с копией.
     NewRowDraft normalized = draft;
+    QVector<QString> createdBlueprintCorrelationIds;
     for (auto it = normalized.Types.constBegin(); it != normalized.Types.constEnd(); ++it) {
         const QString dbName = it.key();
         const TableColumnType type = it.value();
@@ -202,18 +215,53 @@ void RowFillerConnector::sendNewRow(const NewRowDraft &draft)
         if (!normalized.fields.contains(dbName)) {
             normalized.fields.insert(dbName, QVariant());
         }
+
+        if (type == TableColumnType::Blueprint) {
+            const QVariant v = normalized.fields.value(dbName);
+            if (!v.isValid() || v.isNull() || !v.canConvert<QVariantMap>()) {
+                continue;
+            }
+
+            const QVariantMap bpDraft = v.toMap();
+            if (bpDraft.isEmpty()) {
+                continue;
+            }
+
+            const QString correlationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            normalized.blueprintCorrelationIds.insert(dbName, correlationId);
+
+            PendingBlueprintDraft pending;
+            pending.table = normalized.table;
+            pending.dbName = dbName;
+            pending.draft = bpDraft;
+            pending.filePath = bpDraft.value(QStringLiteral("filePath")).toString().trimmed();
+            m_pendingBlueprintDrafts.insert(correlationId, pending);
+            createdBlueprintCorrelationIds.push_back(correlationId);
+        }
     }
 
     RowSendPlan plan;
     try {
         plan = buildPlanOrThrow(normalized);
     } catch (const std::exception &e) {
+        for (const QString &correlationId : createdBlueprintCorrelationIds) {
+            m_pendingBlueprintDrafts.remove(correlationId);
+        }
         emit rowAddError
         (QStringLiteral("validation: %1").arg(QString::fromUtf8(e.what())));
         return;
     }
 
-    postWholeRow(plan);
+    QNetworkReply *reply = postWholeRow(plan);
+    if (!reply) {
+        for (const QString &correlationId : createdBlueprintCorrelationIds) {
+            m_pendingBlueprintDrafts.remove(correlationId);
+        }
+        emit rowAddError(QStringLiteral("network: failed to create addRow request"));
+        return;
+    }
+
+    m_addRow.insert(reply, QSharedPointer<RowSendPlan>::create(plan));
 }
 
 void RowFillerConnector::requestDataAboutData(int nodeId,
@@ -327,6 +375,7 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
 
     // meta: кладём опциональные метаданные для ImageWithLink (сервер сам решит, что с этим делать).
     QJsonObject imageMeta;
+    QJsonObject blueprintCorrelationsMeta;
 
     for (auto it = draft.Types.constBegin(); it != draft.Types.constEnd(); ++it) {
         const QString dbName = it.key();
@@ -505,13 +554,19 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
             break;
         case TableColumnType::Blueprint:
         case TableColumnType::TechProcess: {
-            // Временная заглушка: тип поддержан в протоколе, но payload еще не реализован.
-            // На этом этапе отправляем null, чтобы поток создания строки оставался стабильным.
             plan.kindByDbName.insert(dbName, FieldPayloadKind::Simple);
-            if (v.isValid() && !v.isNull()) {
+            if (type == TableColumnType::Blueprint) {
+                const QString correlationId = draft.blueprintCorrelationIds.value(dbName).trimmed();
+                if (!correlationId.isEmpty()) {
+                    plan.blueprintCorrelationByDbName.insert(dbName, correlationId);
+                    blueprintCorrelationsMeta.insert(dbName, correlationId);
+                }
+            }
+            if (v.isValid() && !v.isNull() && type == TableColumnType::TechProcess) {
                 qWarning() << "[RowFillerConnector] placeholder payload for unsupported type"
                            << tableColumnTypeToString(type) << "dbName:" << dbName;
             }
+            // Для Blueprint payload отправляется отдельным endpoint-ом, здесь сохраняем null.
             plan.simpleFields.insert(dbName, QJsonValue(QJsonValue::Null));
             break;
         }
@@ -520,6 +575,9 @@ RowFillerConnector::RowSendPlan RowFillerConnector::buildPlanOrThrow(const NewRo
 
     if (!imageMeta.isEmpty()) {
         plan.meta.insert(QStringLiteral("imageMeta"), imageMeta);
+    }
+    if (!blueprintCorrelationsMeta.isEmpty()) {
+        plan.meta.insert(QStringLiteral("blueprintCorrelations"), blueprintCorrelationsMeta);
     }
 
     if (!issues.isEmpty()) {
@@ -605,11 +663,24 @@ void RowFillerConnector::onAddFinished()
     if (!reply) {
         return;
     }
+    const auto addPlan = m_addRow.take(reply);
 
     // Автоматическое освобождение reply при выходе из метода
     reply->deleteLater();
 
+    auto clearPendingForPlan = [&]() {
+        if (!addPlan) {
+            return;
+        }
+        for (auto it = addPlan->blueprintCorrelationByDbName.constBegin();
+             it != addPlan->blueprintCorrelationByDbName.constEnd();
+             ++it) {
+            m_pendingBlueprintDrafts.remove(it.value());
+        }
+    };
+
     auto showError = [&](const QString &text) {
+        clearPendingForPlan();
         emit rowAddError(text);
         qWarning() << "[RowFillerConnector] addRow:" << text;
         QMessageBox::critical(m_dialogParent.data(),
@@ -743,7 +814,91 @@ void RowFillerConnector::onAddFinished()
         return;
     }
 
+    if (addPlan && !addPlan->blueprintCorrelationByDbName.isEmpty()) {
+        QVector<QString> idsFromServer;
+        const QJsonValue corrV = dataObj.value(QStringLiteral("blueprintCorrelations"));
+        if (corrV.isObject()) {
+            const QJsonObject corrObj = corrV.toObject();
+            for (auto it = corrObj.constBegin(); it != corrObj.constEnd(); ++it) {
+                const QString corr = it.value().toString().trimmed();
+                if (!corr.isEmpty() && !idsFromServer.contains(corr)) {
+                    idsFromServer.push_back(corr);
+                }
+            }
+        } else if (corrV.isArray()) {
+            const QJsonArray corrArray = corrV.toArray();
+            for (const QJsonValue &v : corrArray) {
+                QString corr;
+                if (v.isString()) {
+                    corr = v.toString().trimmed();
+                } else if (v.isObject()) {
+                    corr = v.toObject().value(QStringLiteral("correlationId")).toString().trimmed();
+                }
+                if (!corr.isEmpty() && !idsFromServer.contains(corr)) {
+                    idsFromServer.push_back(corr);
+                }
+            }
+        }
+
+        if (idsFromServer.isEmpty()) {
+            for (auto it = addPlan->blueprintCorrelationByDbName.constBegin();
+                 it != addPlan->blueprintCorrelationByDbName.constEnd();
+                 ++it) {
+                const QString corr = it.value();
+                if (!corr.isEmpty() && !idsFromServer.contains(corr)) {
+                    idsFromServer.push_back(corr);
+                }
+            }
+        } else {
+            for (auto it = addPlan->blueprintCorrelationByDbName.constBegin();
+                 it != addPlan->blueprintCorrelationByDbName.constEnd();
+                 ++it) {
+                const QString corr = it.value();
+                if (corr.isEmpty() || idsFromServer.contains(corr)) {
+                    continue;
+                }
+                m_pendingBlueprintDrafts.remove(corr);
+                emit rowAddError(QStringLiteral("Сервер не вернул correlationId для blueprint: %1").arg(corr));
+            }
+        }
+
+        for (const QString &correlationId : idsFromServer) {
+            const auto itPending = m_pendingBlueprintDrafts.constFind(correlationId);
+            if (itPending == m_pendingBlueprintDrafts.constEnd()) {
+                continue;
+            }
+            const PendingBlueprintDraft pending = itPending.value();
+
+            BlueprintUploadConnector::UploadRequest uploadRequest;
+            uploadRequest.rowId = rowId;
+            uploadRequest.correlationId = correlationId;
+            uploadRequest.table = pending.table;
+            uploadRequest.dbName = pending.dbName;
+            uploadRequest.draft = pending.draft;
+            uploadRequest.filePath = pending.filePath;
+            m_blueprintUploadConnector->uploadOne(uploadRequest, m_token);
+        }
+    }
+
     emit rowAdd(rowId);
+}
+
+void RowFillerConnector::onBlueprintUploadFinished(const QString &correlationId, bool success, const QString &errorText)
+{
+    if (correlationId.isEmpty()) {
+        return;
+    }
+
+    m_pendingBlueprintDrafts.remove(correlationId);
+
+    if (!success) {
+        const QString msg = errorText.trimmed().isEmpty()
+                                ? QStringLiteral("Ошибка загрузки blueprint для correlationId=%1").arg(correlationId)
+                                : QStringLiteral("Ошибка загрузки blueprint для correlationId=%1: %2")
+                                      .arg(correlationId, errorText);
+        emit rowAddError(msg);
+        qWarning() << "[RowFillerConnector] blueprint upload failed:" << msg;
+    }
 }
 
 void RowFillerConnector::ReplyAboutData()

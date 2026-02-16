@@ -45,8 +45,9 @@ EditResult TextAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Начальное значение
-    if (initial.value && initial.value->isValid()) {
-        dlg.setText(initial.value->toString());
+    const auto initialValue = initial.effectiveValue();
+    if (initialValue && initialValue->isValid()) {
+        dlg.setText(initialValue->toString());
     }
 
     // Nullable/NULL UI
@@ -86,7 +87,7 @@ EditResult TextAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
         if (!editResult.itsNull) {
-            editResult.value = QVariant::fromValue(dlg.text());
+            editResult.setScalarPayload(QVariant::fromValue(dlg.text()));
         }
     } else {
         editResult.nav = EditNav::Cancel;

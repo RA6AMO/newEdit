@@ -45,8 +45,9 @@ EditResult BoolAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Начальное значение
-    if (initial.value && initial.value->isValid()) {
-        dlg.setValue(initial.value->toBool());
+    const auto initialValue = initial.effectiveValue();
+    if (initialValue && initialValue->isValid()) {
+        dlg.setValue(initialValue->toBool());
     }
 
     // Nullable/NULL UI
@@ -86,7 +87,7 @@ EditResult BoolAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
         if (!editResult.itsNull) {
-            editResult.value = QVariant::fromValue(dlg.value());
+            editResult.setScalarPayload(QVariant::fromValue(dlg.value()));
         }
     } else {
         editResult.nav = EditNav::Cancel;

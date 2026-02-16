@@ -323,18 +323,26 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 if (v.canConvert<TableCellImage>()) {
                     const TableCellImage cell = qvariant_cast<TableCellImage>(v);
                     if (!cell.image.isNull()) {
-                        initial.value = QVariant::fromValue(cell.image);
+                        initial.setScalarPayload(QVariant::fromValue(cell.image));
                     }
                     initial.Name = cell.linkName;
                     initial.Link = cell.linkUrl;
+                    if (type == TableColumnType::ImageWithLink && initial.value && initial.value->isValid()) {
+                        EditPayload p;
+                        p.kind = EditPayload::Kind::ImageWithMeta;
+                        p.primaryValue = *initial.value;
+                        p.meta.insert(QStringLiteral("name"), cell.linkName);
+                        p.meta.insert(QStringLiteral("link"), cell.linkUrl);
+                        initial.payload = p;
+                    }
                 } else if (v.canConvert<QImage>()) {
                     const QImage img = qvariant_cast<QImage>(v);
                     if (!img.isNull()) {
-                        initial.value = QVariant::fromValue(img);
+                        initial.setScalarPayload(QVariant::fromValue(img));
                     }
                 }
             } else if (v.isValid()) {
-                initial.value = v;
+                initial.setScalarPayload(v);
             }
 
             const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
@@ -348,6 +356,14 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 true
             );
             if (result.nav != EditNav::Next) {
+                break;
+            }
+
+            if (type == TableColumnType::Blueprint) {
+                QMessageBox::information(m_tableView,
+                                         QStringLiteral("Информация"),
+                                         QStringLiteral("Черновик чертежа сохранен локально. Сетевая отправка пока не реализована."),
+                                         QMessageBox::Ok);
                 break;
             }
             if (!m_cellUpdateConnector) {
@@ -385,28 +401,30 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             draft.isNull = desc.isNullable && result.itsNull;
 
             if (!draft.isNull) {
+                const auto effectiveValue = result.effectiveValue();
+                const auto effectiveAdditionalValue = result.effectiveAdditionalValue();
                 if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
-                    if (result.value && result.value->isValid()) {
-                        draft.value = *result.value;
+                    if (effectiveValue && effectiveValue->isValid()) {
+                        draft.value = *effectiveValue;
                     } else {
                         draft.value = QVariant();
                     }
-                    if (result.additionalValue && result.additionalValue->isValid()) {
-                        draft.additionalValue = *result.additionalValue;
+                    if (effectiveAdditionalValue && effectiveAdditionalValue->isValid()) {
+                        draft.additionalValue = *effectiveAdditionalValue;
                     }
                     if (type == TableColumnType::ImageWithLink) {
-                        draft.Name = result.Name;
-                        draft.Link = result.Link;
+                        draft.Name = result.effectiveName();
+                        draft.Link = result.effectiveLink();
                     }
                 } else {
-                    if (!result.value || !result.value->isValid()) {
+                    if (!effectiveValue || !effectiveValue->isValid()) {
                         QMessageBox::warning(m_tableView,
                                              QStringLiteral("Ошибка"),
                                              QStringLiteral("Невалидное значение"),
                                              QMessageBox::Ok);
                         break;
                     }
-                    draft.value = *result.value;
+                    draft.value = *effectiveValue;
                 }
             }
 

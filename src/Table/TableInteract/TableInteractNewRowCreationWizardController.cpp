@@ -87,10 +87,28 @@ EditResult buildInitial(const NewRowDraft &row, const ColumnDescriptor &col)
     EditResult initial;
     const QVariant initialValue = row.fields.value(col.dbName);
     if (initialValue.isValid()) {
-        initial.value = initialValue;
+        initial.setScalarPayload(initialValue);
     }
     initial.Name = row.NameOpt.value(col.dbName);
     initial.Link = row.LinkOpt.value(col.dbName);
+    if (col.type == TableColumnType::ImageWithLink && initial.value && initial.value->isValid()) {
+        EditPayload imagePayload;
+        imagePayload.kind = EditPayload::Kind::ImageWithMeta;
+        imagePayload.primaryValue = *initial.value;
+        imagePayload.secondaryValue = row.additionalFields.value(col.dbName);
+        if (!initial.Name.isEmpty()) {
+            imagePayload.meta.insert(QStringLiteral("name"), initial.Name);
+        }
+        if (!initial.Link.isEmpty()) {
+            imagePayload.meta.insert(QStringLiteral("link"), initial.Link);
+        }
+        initial.payload = imagePayload;
+    } else if (col.type == TableColumnType::Blueprint && initial.value && initial.value->isValid() && initial.value->canConvert<QVariantMap>()) {
+        EditPayload bpPayload;
+        bpPayload.kind = EditPayload::Kind::BlueprintDraft;
+        bpPayload.meta = initial.value->toMap();
+        initial.payload = bpPayload;
+    }
     initial.itsNullable = col.isNullable;
     initial.itsNull = col.isNullable && (!initialValue.isValid() || initialValue.isNull());
     return initial;
@@ -103,27 +121,29 @@ bool commitSimpleOrImageEdit(NewRowDraft &row, const ColumnDescriptor &col, cons
         return true;
     }
 
-    if (isEmptyBinaryLikeValue(col.type, tempResult.value)) {
+    const auto effectiveValue = tempResult.effectiveValue();
+    if (isEmptyBinaryLikeValue(col.type, effectiveValue)) {
         clearFieldState(row, col);
         return true;
     }
 
-    if (!tempResult.value || !tempResult.value->isValid()) {
+    if (!effectiveValue || !effectiveValue->isValid()) {
         qWarning() << "Невалидное значение для" << col.dbName << "type" << static_cast<int>(col.type);
         return false;
     }
 
-    row.fields[col.dbName] = *tempResult.value;
+    row.fields[col.dbName] = *effectiveValue;
 
     if (isImageColumn(col.type)) {
-        if (tempResult.additionalValue && tempResult.additionalValue->isValid()) {
-            row.additionalFields[col.dbName] = *tempResult.additionalValue;
+        const auto effectiveAdditional = tempResult.effectiveAdditionalValue();
+        if (effectiveAdditional && effectiveAdditional->isValid()) {
+            row.additionalFields[col.dbName] = *effectiveAdditional;
         }
     }
 
     if (col.type == TableColumnType::ImageWithLink) {
-        row.NameOpt[col.dbName] = tempResult.Name;
-        row.LinkOpt[col.dbName] = tempResult.Link;
+        row.NameOpt[col.dbName] = tempResult.effectiveName();
+        row.LinkOpt[col.dbName] = tempResult.effectiveLink();
     }
 
     return true;

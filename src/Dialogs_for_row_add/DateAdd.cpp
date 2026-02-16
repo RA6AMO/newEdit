@@ -52,8 +52,9 @@ EditResult DateAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Установка начального значения, если валидно
-    if (initial.value && initial.value->isValid()) {
-        const QVariant& init = *initial.value;
+    const auto initialValue = initial.effectiveValue();
+    if (initialValue && initialValue->isValid()) {
+        const QVariant& init = *initialValue;
         QDateTime dt;
 
         // Попытка конвертации из разных типов
@@ -123,7 +124,7 @@ EditResult DateAddDialog::edit(QWidget* parent, const QString& fieldTitle, const
         editResult.nav = EditNav::Next;
         if (!editResult.itsNull) {
             // При "Далее" возвращаем QDateTime
-            editResult.value = QVariant::fromValue(dlg.dateTime());
+            editResult.setScalarPayload(QVariant::fromValue(dlg.dateTime()));
         }
     } else {
         // Cancel или любое другое закрытие = отмена

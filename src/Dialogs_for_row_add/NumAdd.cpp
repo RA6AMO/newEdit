@@ -119,8 +119,9 @@ EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& f
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Установка начального значения, если валидно
-    if (initial.value && initial.value->isValid()) {
-        const QVariant& init = *initial.value;
+    const auto initialValue = initial.effectiveValue();
+    if (initialValue && initialValue->isValid()) {
+        const QVariant& init = *initialValue;
         if (mode == NumberMode::Integer) {
             bool ok = false;
             const qint64 val = init.toLongLong(&ok);
@@ -180,10 +181,10 @@ EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& f
             // При "Далее" значение уже проверено в onNextClicked
             if (mode == NumberMode::Integer) {
                 const auto v = dlg.value();
-                if (v) editResult.value = QVariant::fromValue(*v);
+                if (v) editResult.setScalarPayload(QVariant::fromValue(*v));
             } else {
                 const auto v = dlg.valueDouble();
-                if (v) editResult.value = QVariant::fromValue(*v);
+                if (v) editResult.setScalarPayload(QVariant::fromValue(*v));
             }
         }
         // Если невалидно (не должно случиться, но на всякий случай)

@@ -47,8 +47,9 @@ void ChoiceAddDialog::setupOptions(const QString& fieldDbName, const EditResult&
     m_selectedOptions.clear();
 
     const QStringList allOptions = optionsForField(fieldDbName);
+    const auto initialValue = initial.effectiveValue();
     const QString initialText =
-        (initial.value && initial.value->isValid()) ? initial.value->toString().trimmed() : QString();
+        (initialValue && initialValue->isValid()) ? initialValue->toString().trimmed() : QString();
     if (!initialText.isEmpty()) {
         const QStringList parts = initialText.split(QLatin1Char(','), Qt::SkipEmptyParts);
         for (const QString& part : parts) {
@@ -197,7 +198,7 @@ EditResult ChoiceAddDialog::edit(QWidget* parent,
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
         if (!editResult.itsNull) {
-            editResult.value = QVariant::fromValue(dlg.resultValueString());
+            editResult.setScalarPayload(QVariant::fromValue(dlg.resultValueString()));
         }
     } else {
         editResult.nav = EditNav::Cancel;

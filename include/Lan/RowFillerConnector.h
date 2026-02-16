@@ -14,6 +14,7 @@
 #include "Table/TableColumnType.h"
 #include "Table/FilterDialog.h"
 
+class BlueprintUploadConnector;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QWidget;
@@ -26,6 +27,7 @@ struct NewRowDraft {
     QHash<QString, QString> LinkOpt; // dbName -> url
     QHash<QString, QString> NameOpt;  // dbName -> bytes (png/jpg/...)
     QHash<QString, QString> filesPathOpt;  // dbName -> bytes
+    QHash<QString, QString> blueprintCorrelationIds; // dbName -> correlationId
 
 };
 
@@ -93,6 +95,7 @@ public:
 private slots:
     void onAddFinished();
     void ReplyAboutData();
+    void onBlueprintUploadFinished(const QString &correlationId, bool success, const QString &errorText);
 
 private:
     struct Attachment {
@@ -109,8 +112,16 @@ private:
         QJsonObject simpleFields;
         QJsonObject types;
         QJsonObject meta;
+        QHash<QString, QString> blueprintCorrelationByDbName; // dbName -> correlationId
 
         QVector<Attachment> attachments;
+    };
+
+    struct PendingBlueprintDraft {
+        QString table;
+        QString dbName;
+        QVariantMap draft;
+        QString filePath;
     };
 
 
@@ -125,9 +136,11 @@ private:
     QString m_createPath = QStringLiteral("/row/addRow");
 
     QNetworkAccessManager *m_networkManager = nullptr;
+    BlueprintUploadConnector *m_blueprintUploadConnector = nullptr;
 
     // Привязка планов к конкретным reply (чтобы поддерживать несколько параллельных отправок).
     QHash<QNetworkReply*, QSharedPointer<RowSendPlan>> m_addRow;
+    QHash<QString, PendingBlueprintDraft> m_pendingBlueprintDrafts; // correlationId -> payload
 
     // Parent-виджет для диалогов ошибок (QMessageBox).
     QPointer<QWidget> m_dialogParent;

@@ -195,16 +195,19 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
     dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
 
     // восстановление состояния при возврате назад
-    if (!initial.Name.isEmpty()) {
-        dlg.lineEdit_2->setText(initial.Name);
+    const QString initialName = initial.effectiveName();
+    if (!initialName.isEmpty()) {
+        dlg.lineEdit_2->setText(initialName);
     }
     // Восстанавливаем ссылку только в режиме ImageWithLink
-    if (mode == ImageMode::ImageWithLink && !initial.Link.isEmpty()) {
-        dlg.lineEdit_3->setText(initial.Link);
+    const QString initialLink = initial.effectiveLink();
+    if (mode == ImageMode::ImageWithLink && !initialLink.isEmpty()) {
+        dlg.lineEdit_3->setText(initialLink);
     }
 
-    if (initial.value && initial.value->isValid() && initial.value->canConvert<QImage>()) {
-        const QImage img = qvariant_cast<QImage>(*initial.value);
+    const auto initialValue = initial.effectiveValue();
+    if (initialValue && initialValue->isValid() && initialValue->canConvert<QImage>()) {
+        const QImage img = qvariant_cast<QImage>(*initialValue);
         if (!img.isNull()) {
             dlg.m_image = img;
             dlg.m_hasValidImage = true;
@@ -295,17 +298,19 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
         if (!editResult.itsNull) {
-            if (dlg.m_hasValidImage && !dlg.m_image.isNull()) {
-                editResult.value = QVariant::fromValue(dlg.m_image);
-                editResult.additionalValue = QVariant::fromValue(makeDemoImage(dlg.m_image));
-            } // иначе: оставляем value/additionalValue пустыми => “не добавлять изображение”
-
-            editResult.Name = dlg.lineEdit_2->text();
+            const QString name = dlg.lineEdit_2->text();
             // Возвращаем ссылку только в режиме ImageWithLink
-            if (mode == ImageMode::ImageWithLink) {
-                editResult.Link = dlg.lineEdit_3->text();
+            const QString link = (mode == ImageMode::ImageWithLink) ? dlg.lineEdit_3->text() : QString();
+            if (dlg.m_hasValidImage && !dlg.m_image.isNull()) {
+                editResult.setImagePayload(
+                    QVariant::fromValue(dlg.m_image),
+                    QVariant::fromValue(makeDemoImage(dlg.m_image)),
+                    name,
+                    link
+                );
             } else {
-                editResult.Link = QString();
+                editResult.Name = name;
+                editResult.Link = link;
             }
         } else {
             editResult.Name.clear();
