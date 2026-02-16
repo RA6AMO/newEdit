@@ -20,7 +20,8 @@ TableInteract — фасад для взаимодействия с таблиц
   - отдаёт кастомные хедеры
 - Коннекторы:
   - TableFillerConnector: описание колонок
-  - RowFillerConnector: данные строк
+  - TableDataConnector: данные строк (чтение)
+  - RowAddConnector: добавление строк
   - CellUpdateConnector: изменение ячеек
   - RowDeleteConnector: удаление/восстановление строк
   - ImageRecipientConnector: изображения

@@ -3,9 +3,10 @@
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/ImageRecipientConnector.h"
 #include "Lan/FindByIdConnector.h"
+#include "Lan/RowAddConnector.h"
 #include "Lan/RowDeleteConnector.h"
-#include "Lan/RowFillerConnector.h"
 #include "Lan/TableFillerConnector.h"
+#include "Lan/TableDataConnector.h"
 #include "Table/HeaderTable.h"
 #include "Table/MainTable.h"
 #include "Table/TableDataModel.h"
@@ -23,11 +24,12 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     tableModel = new TableDataModel(this);
 
     tableFillerConnector = new TableFillerConnector(this);
-    rowFillerConnector = new RowFillerConnector(this);
+    rowAddConnector = new RowAddConnector(this);
+    tableDataConnector = new TableDataConnector(this);
     findByIdConnector = new FindByIdConnector(this);
     cellUpdateConnector = new CellUpdateConnector(this);
     rowDeleteConnector = new RowDeleteConnector(this);
-    rowFillerConnector->setDialogParent(tableView);
+    rowAddConnector->setDialogParent(tableView);
     cellUpdateConnector->setDialogParent(tableView);
     rowDeleteConnector->setDialogParent(tableView);
     imageRecipientConnector = new ImageRecipientConnector(this);
@@ -37,7 +39,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     tableStructureController = new TableInteractTableStructureAndViewConfigurationController(
         tableView,
         tableModel,
-        rowFillerConnector,
+        tableDataConnector,
         &mut_for_current_table,
         &currentTableData,
         &m_currentNodeId,
@@ -48,7 +50,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     paginationFilteringController = new TableInteractPaginationFilteringAndDataRequestController(
         tableView,
         tableModel,
-        rowFillerConnector,
+        tableDataConnector,
         imageRecipientConnector,
         filterDialog,
         &mut_for_current_table,
@@ -86,7 +88,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     newRowWizardController = new TableInteractNewRowCreationWizardController(
         tableView,
         tableModel,
-        rowFillerConnector,
+        rowAddConnector,
         &mut_for_current_table,
         &currentTableData,
         this
@@ -210,10 +212,10 @@ void TableInteract::setupConnections()
                 this, &TableInteract::onTableColumnsErrorForFind);
     }
 
-    if (rowFillerConnector) {
-        connect(rowFillerConnector, &RowFillerConnector::tableDataReceived,
+    if (tableDataConnector) {
+        connect(tableDataConnector, &TableDataConnector::tableDataReceived,
                 paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::handleTableDataReceived);
-        connect(rowFillerConnector, &RowFillerConnector::tableDataError,
+        connect(tableDataConnector, &TableDataConnector::tableDataError,
                 paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::handleTableDataError);
     }
 

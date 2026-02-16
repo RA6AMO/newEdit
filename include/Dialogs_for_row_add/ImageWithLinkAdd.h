@@ -10,7 +10,7 @@
 // Максимальный допустимый размер файла изображения (10MB)
 #define IMAGE_MAX_BYTES (10 * 1024 * 1024)
 
-class ImageWithLinkAddDialog : public QDialog, private Ui::Dialog
+class ImageWithLinkAddDialog : public QDialog, private Ui::ImageWithLink
 {
     Q_OBJECT
 public:

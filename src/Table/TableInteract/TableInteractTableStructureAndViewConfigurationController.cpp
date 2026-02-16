@@ -1,7 +1,7 @@
 #include "TableInteract/TableInteractTableStructureAndViewConfigurationController.h"
 
 #include "DelegatsTable.h"
-#include "Lan/RowFillerConnector.h"
+#include "Lan/TableDataConnector.h"
 #include "Table/HeaderTable.h"
 #include "Table/ImageCellDelegate.h"
 #include "Table/MainTable.h"
@@ -19,7 +19,7 @@
 TableInteractTableStructureAndViewConfigurationController::TableInteractTableStructureAndViewConfigurationController(
     MainTable *tableView,
     TableDataModel *tableModel,
-    RowFillerConnector *rowFillerConnector,
+    TableDataConnector *tableDataConnector,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
     int *currentNodeId,
@@ -29,7 +29,7 @@ TableInteractTableStructureAndViewConfigurationController::TableInteractTableStr
     : QObject(parent)
     , m_tableView(tableView)
     , m_tableModel(tableModel)
-    , m_rowFillerConnector(rowFillerConnector)
+    , m_tableDataConnector(tableDataConnector)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
     , m_currentNodeId(currentNodeId)
@@ -82,9 +82,9 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
 
     applyInitialColumnSizing();
 
-    // Передаём порядок колонок для сборки строк из JSON rows (в RowFillerConnector).
-    if (m_rowFillerConnector && m_currentNodeId) {
-        m_rowFillerConnector->setExpectedColumns(*m_currentNodeId, columns);
+    // Передаём порядок колонок для сборки строк из JSON rows.
+    if (m_tableDataConnector && m_currentNodeId) {
+        m_tableDataConnector->setExpectedColumns(*m_currentNodeId, columns);
     }
 
     tableDataInitializer();

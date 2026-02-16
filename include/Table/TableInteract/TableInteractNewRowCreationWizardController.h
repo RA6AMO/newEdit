@@ -11,7 +11,7 @@
 
 class MainTable;
 class TableDataModel;
-class RowFillerConnector;
+class RowAddConnector;
 
 class TableInteractNewRowCreationWizardController : public QObject
 {
@@ -20,7 +20,7 @@ public:
     TableInteractNewRowCreationWizardController(
         MainTable *tableView,
         TableDataModel *tableModel,
-        RowFillerConnector *rowFillerConnector,
+        RowAddConnector *rowAddConnector,
         std::shared_mutex *currentTableMutex,
         std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
         QObject *parent = nullptr
@@ -34,7 +34,7 @@ private:
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;
-    RowFillerConnector *m_rowFillerConnector = nullptr;
+    RowAddConnector *m_rowAddConnector = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
 };

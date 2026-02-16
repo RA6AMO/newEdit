@@ -11,7 +11,7 @@
 
 class MainTable;
 class TableDataModel;
-class RowFillerConnector;
+class TableDataConnector;
 class QModelIndex;
 
 class TableInteractTableStructureAndViewConfigurationController : public QObject
@@ -21,7 +21,7 @@ public:
     TableInteractTableStructureAndViewConfigurationController(
         MainTable *tableView,
         TableDataModel *tableModel,
-        RowFillerConnector *rowFillerConnector,
+        TableDataConnector *tableDataConnector,
         std::shared_mutex *currentTableMutex,
         std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
         int *currentNodeId,
@@ -50,7 +50,7 @@ private:
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;
-    RowFillerConnector *m_rowFillerConnector = nullptr;
+    TableDataConnector *m_tableDataConnector = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
     int *m_currentNodeId = nullptr;

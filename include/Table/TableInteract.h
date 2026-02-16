@@ -15,7 +15,8 @@
 class MainTable;
 class TableDataModel;
 class TableFillerConnector;
-class RowFillerConnector;
+class RowAddConnector;
+class TableDataConnector;
 class FindByIdConnector;
 class CellUpdateConnector;
 class RowDeleteConnector;
@@ -68,7 +69,8 @@ private:
     TableDataModel *tableModel;
     MainTable *tableView;
     TableFillerConnector *tableFillerConnector;
-    RowFillerConnector *rowFillerConnector;
+    RowAddConnector *rowAddConnector;
+    TableDataConnector *tableDataConnector;
     FindByIdConnector *findByIdConnector;
     CellUpdateConnector *cellUpdateConnector;
     RowDeleteConnector *rowDeleteConnector;

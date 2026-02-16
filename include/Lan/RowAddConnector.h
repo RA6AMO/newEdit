@@ -1,0 +1,95 @@
+#pragma once
+
+#include <QObject>
+#include <QByteArray>
+#include <QHash>
+#include <QJsonObject>
+#include <QPointer>
+#include <QSharedPointer>
+#include <QString>
+#include <QVector>
+#include <QtGlobal>
+
+#include "Lan/NewRowDraft.h"
+#include "Table/TableColumnType.h"
+
+class BlueprintUploadConnector;
+class QNetworkAccessManager;
+class QNetworkReply;
+class QWidget;
+
+class RowAddConnector : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum class FieldPayloadKind { Simple, Complex };
+    Q_ENUM(FieldPayloadKind)
+
+    explicit RowAddConnector(QObject *parent = nullptr);
+    RowAddConnector(QString serverBaseUrl, QObject *parent = nullptr);
+    ~RowAddConnector() override;
+
+    void setAddEndpointPath(QString path);
+    void setDialogParent(QWidget *parent);
+
+public slots:
+    void sendNewRow(const NewRowDraft &draft);
+
+signals:
+    void rowAddError(QString message);
+    void rowAdd(quint64 rowId);
+
+public:
+    struct ValidationIssue {
+        QString dbName;
+        QString message;
+    };
+
+private slots:
+    void onAddFinished();
+    void onBlueprintUploadFinished(const QString &correlationId, bool success, const QString &errorText);
+
+private:
+    struct Attachment {
+        QString dbName;
+        QString role;
+        QByteArray data;
+        QString mimeType;
+        QString filename;
+    };
+
+    struct RowSendPlan {
+        QString table;
+        QHash<QString, FieldPayloadKind> kindByDbName;
+        QJsonObject simpleFields;
+        QJsonObject types;
+        QJsonObject meta;
+        QHash<QString, QString> blueprintCorrelationByDbName;
+        QVector<Attachment> attachments;
+    };
+
+    struct PendingBlueprintDraft {
+        QString table;
+        QString dbName;
+        QVariantMap draft;
+        QString filePath;
+    };
+
+private:
+    RowSendPlan buildPlanOrThrow(const NewRowDraft &draft);
+    QNetworkReply *postWholeRow(const RowSendPlan &plan);
+
+private:
+    QString m_serverBaseUrl;
+    QString m_token;
+    QString m_createPath = QStringLiteral("/row/addRow");
+
+    QNetworkAccessManager *m_networkManager = nullptr;
+    BlueprintUploadConnector *m_blueprintUploadConnector = nullptr;
+
+    QHash<QNetworkReply *, QSharedPointer<RowSendPlan>> m_addRow;
+    QHash<QString, PendingBlueprintDraft> m_pendingBlueprintDrafts;
+
+    QPointer<QWidget> m_dialogParent;
+};

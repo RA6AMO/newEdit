@@ -12,7 +12,7 @@
 
 class MainTable;
 class TableDataModel;
-class RowFillerConnector;
+class TableDataConnector;
 class ImageRecipientConnector;
 class TableInteractTableStructureAndViewConfigurationController;
 
@@ -23,7 +23,7 @@ public:
     TableInteractPaginationFilteringAndDataRequestController(
         MainTable *tableView,
         TableDataModel *tableModel,
-        RowFillerConnector *rowFillerConnector,
+        TableDataConnector *tableDataConnector,
         ImageRecipientConnector *imageRecipientConnector,
         FilterDialog *filterDialog,
         std::shared_mutex *currentTableMutex,
@@ -57,7 +57,7 @@ public slots:
 private:
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;
-    RowFillerConnector *m_rowFillerConnector = nullptr;
+    TableDataConnector *m_tableDataConnector = nullptr;
     ImageRecipientConnector *m_imageRecipientConnector = nullptr;
     FilterDialog *m_filterDialog = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;

@@ -1,22 +1,20 @@
 #include "TableInteract/TableInteractPaginationFilteringAndDataRequestController.h"
 
+#include "Lan/FilterSerialization.h"
 #include "Lan/ImageRecipientConnector.h"
-#include "Lan/RowFillerConnector.h"
+#include "Lan/TableDataConnector.h"
 #include "Table/MainTable.h"
 #include "Table/TableCellImage.h"
 #include "Table/TableDataModel.h"
 #include "TableInteract/TableInteractTableStructureAndViewConfigurationController.h"
 
 #include <algorithm>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QMessageBox>
 
 TableInteractPaginationFilteringAndDataRequestController::TableInteractPaginationFilteringAndDataRequestController(
     MainTable *tableView,
     TableDataModel *tableModel,
-    RowFillerConnector *rowFillerConnector,
+    TableDataConnector *tableDataConnector,
     ImageRecipientConnector *imageRecipientConnector,
     FilterDialog *filterDialog,
     std::shared_mutex *currentTableMutex,
@@ -29,7 +27,7 @@ TableInteractPaginationFilteringAndDataRequestController::TableInteractPaginatio
     : QObject(parent)
     , m_tableView(tableView)
     , m_tableModel(tableModel)
-    , m_rowFillerConnector(rowFillerConnector)
+    , m_tableDataConnector(tableDataConnector)
     , m_imageRecipientConnector(imageRecipientConnector)
     , m_filterDialog(filterDialog)
     , m_currentTableMutex(currentTableMutex)
@@ -141,7 +139,7 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
     // но сервер спокойно вернёт меньше; главное — не провоцировать второй запрос при смене total).
     m_limit = qMax(1, rowsPerPage);
 
-    if (!m_rowFillerConnector || !m_currentNodeId) {
+    if (!m_tableDataConnector || !m_currentNodeId) {
         return;
     }
     if (*m_currentNodeId < 0) {
@@ -219,52 +217,7 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
         }
     }
 
-    // Стабильный ключ фильтров (как сериализация в RowFillerConnector::requestDataAboutData).
-    QString filtersKey;
-    if (!effectiveFilters.isEmpty()) {
-        QJsonArray filtersArray;
-        for (const auto &filterSpec : effectiveFilters) {
-            QJsonObject filterObject;
-            filterObject.insert(QStringLiteral("dbName"), filterSpec.dbName);
-            filterObject.insert(QStringLiteral("type"), static_cast<int>(filterSpec.type));
-
-            switch (filterSpec.op) {
-            case FilterDialog::FilterOp::Equals:
-                filterObject.insert(QStringLiteral("op"), QStringLiteral("equals"));
-                break;
-            case FilterDialog::FilterOp::Range:
-                filterObject.insert(QStringLiteral("op"), QStringLiteral("range"));
-                break;
-            case FilterDialog::FilterOp::In:
-                filterObject.insert(QStringLiteral("op"), QStringLiteral("in"));
-                break;
-            case FilterDialog::FilterOp::TextContains:
-                filterObject.insert(QStringLiteral("op"), QStringLiteral("contains"));
-                break;
-            }
-
-            switch (filterSpec.nullMode) {
-            case FilterDialog::NullMode::Any:
-                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("any"));
-                break;
-            case FilterDialog::NullMode::NotNull:
-                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("not_null"));
-                break;
-            case FilterDialog::NullMode::IsNull:
-                filterObject.insert(QStringLiteral("nullMode"), QStringLiteral("null"));
-                break;
-            }
-
-            if (filterSpec.v1.isValid()) {
-                filterObject.insert(QStringLiteral("v1"), QJsonValue::fromVariant(filterSpec.v1));
-            }
-            if (filterSpec.v2.isValid()) {
-                filterObject.insert(QStringLiteral("v2"), QJsonValue::fromVariant(filterSpec.v2));
-            }
-            filtersArray.append(filterObject);
-        }
-        filtersKey = QString::fromUtf8(QJsonDocument(filtersArray).toJson(QJsonDocument::Compact));
-    }
+    const QString filtersKey = serializeFiltersToCompactJson(effectiveFilters);
 
     const bool shouldForce = (m_forceNextDataRequest && *m_forceNextDataRequest);
 
@@ -292,7 +245,7 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
     if (m_hasOneShotGlobalIdFilter) {
         m_oneShotRequestSeq = seq;
     }
-    m_rowFillerConnector->requestDataAboutData(*m_currentNodeId,
+    m_tableDataConnector->requestDataAboutData(*m_currentNodeId,
                                                effectiveFilters,
                                                m_offset,
                                                m_limit,

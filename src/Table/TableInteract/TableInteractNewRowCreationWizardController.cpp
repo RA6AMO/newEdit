@@ -1,7 +1,7 @@
 #include "TableInteract/TableInteractNewRowCreationWizardController.h"
 
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
-#include "Lan/RowFillerConnector.h"
+#include "Lan/RowAddConnector.h"
 #include "Table/MainTable.h"
 #include "Table/TableDataModel.h"
 
@@ -154,7 +154,7 @@ bool commitSimpleOrImageEdit(NewRowDraft &row, const ColumnDescriptor &col, cons
 TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardController(
     MainTable *tableView,
     TableDataModel *tableModel,
-    RowFillerConnector *rowFillerConnector,
+    RowAddConnector *rowAddConnector,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
     QObject *parent
@@ -162,7 +162,7 @@ TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardCo
     : QObject(parent)
     , m_tableView(tableView)
     , m_tableModel(tableModel)
-    , m_rowFillerConnector(rowFillerConnector)
+    , m_rowAddConnector(rowAddConnector)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
 {
@@ -249,7 +249,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         }
     }
 
-    if (m_rowFillerConnector) {
-        m_rowFillerConnector->sendNewRow(row);
+    if (m_rowAddConnector) {
+        m_rowAddConnector->sendNewRow(row);
     }
 }

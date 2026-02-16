@@ -1,4 +1,5 @@
 #include "Lan/BlueprintUploadConnector.h"
+#include "Lan/LanReplyUtils.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -134,10 +135,7 @@ void BlueprintUploadConnector::uploadOne(const UploadRequest &request, const QSt
         const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray body = reply->readAll();
         if (httpStatus < 200 || httpStatus >= 300) {
-            QString bodyText;
-            if (!body.isEmpty() && body.size() < 1024) {
-                bodyText = QString::fromUtf8(body).trimmed();
-            }
+            const QString bodyText = extractShortBodyText(body, 1024);
             const QString reason = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
             const QString err = bodyText.isEmpty()
                                     ? QStringLiteral("blueprint upload http error %1: %2").arg(httpStatus).arg(reason)
@@ -168,27 +166,9 @@ void BlueprintUploadConnector::uploadOne(const UploadRequest &request, const QSt
         }
 
         const QJsonObject root = doc.object();
-        if (root.contains(QStringLiteral("error"))) {
-            const QString msg = root.value(QStringLiteral("error")).toString();
-            emit uploadFinished(corr, false, msg.isEmpty() ? QStringLiteral("blueprint upload server error") : msg);
-            reply->deleteLater();
-            return;
-        }
-        if (root.contains(QStringLiteral("success")) && !root.value(QStringLiteral("success")).toBool(true)) {
-            QString msg = root.value(QStringLiteral("message")).toString();
-            if (msg.isEmpty()) {
-                msg = root.value(QStringLiteral("reason")).toString();
-            }
-            emit uploadFinished(corr, false, msg.isEmpty() ? QStringLiteral("blueprint upload failed") : msg);
-            reply->deleteLater();
-            return;
-        }
-        if (root.contains(QStringLiteral("ok")) && !root.value(QStringLiteral("ok")).toBool(true)) {
-            QString msg = root.value(QStringLiteral("message")).toString();
-            if (msg.isEmpty()) {
-                msg = root.value(QStringLiteral("reason")).toString();
-            }
-            emit uploadFinished(corr, false, msg.isEmpty() ? QStringLiteral("blueprint upload failed") : msg);
+        const QString msg = extractCommonServerErrorMessage(root);
+        if (!msg.isEmpty()) {
+            emit uploadFinished(corr, false, msg);
             reply->deleteLater();
             return;
         }
