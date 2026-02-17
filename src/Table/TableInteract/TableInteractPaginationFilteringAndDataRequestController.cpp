@@ -305,7 +305,7 @@ void TableInteractPaginationFilteringAndDataRequestController::handleTableDataRe
         m_structureController->recalculateRowHeights();
     }
 
-    // Если в текущей таблице есть Image/ImageWithLink колонки и значение в строке не null,
+    // Если в текущей таблице есть Image колонки и значение в строке не null,
     // отправляем на сервер ids этих строк + nodeId + small=true.
     if (!m_imageRecipientConnector || nodeId <= 0 || !m_currentTableMutex || !m_currentTableData) {
         return;
@@ -326,7 +326,7 @@ void TableInteractPaginationFilteringAndDataRequestController::handleTableDataRe
         if (idColIdx < 0 && c.dbName == QStringLiteral("id")) {
             idColIdx = i;
         }
-        if (c.type == TableColumnType::Image || c.type == TableColumnType::ImageWithLink) {
+        if (c.type == TableColumnType::Image) {
             imageColIdx.push_back(i);
         }
     }

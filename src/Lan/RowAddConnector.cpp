@@ -41,7 +41,6 @@ QString tableColumnTypeToString(TableColumnType t)
     case TableColumnType::Boolean:        return QStringLiteral("Boolean");
     case TableColumnType::Date:           return QStringLiteral("Date");
     case TableColumnType::Image:          return QStringLiteral("Image");
-    case TableColumnType::ImageWithLink:  return QStringLiteral("ImageWithLink");
     case TableColumnType::File:           return QStringLiteral("File");
     case TableColumnType::FileWithLink:   return QStringLiteral("FileWithLink");
     case TableColumnType::Folder:         return QStringLiteral("Folder");
@@ -373,7 +372,6 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
     RowSendPlan plan;
     plan.table = table;
 
-    QJsonObject imageMeta;
     QJsonObject blueprintCorrelationsMeta;
 
     for (auto it = draft.Types.constBegin(); it != draft.Types.constEnd(); ++it) {
@@ -471,8 +469,7 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
             }
             break;
         }
-        case TableColumnType::Image:
-        case TableColumnType::ImageWithLink: {
+        case TableColumnType::Image: {
             plan.kindByDbName.insert(dbName, FieldPayloadKind::Complex);
 
             if (!v.isValid() || v.isNull()) {
@@ -528,16 +525,6 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
             aSmall.filename = QStringLiteral("%1_image_small.png").arg(dbName);
             plan.attachments.push_back(std::move(aSmall));
 
-            if (type == TableColumnType::ImageWithLink) {
-                QJsonObject m;
-                const QString name = draft.NameOpt.value(dbName);
-                const QString link = draft.LinkOpt.value(dbName);
-                if (!name.isEmpty()) m.insert(QStringLiteral("name"), name);
-                if (!link.isEmpty()) m.insert(QStringLiteral("link"), link);
-                if (!m.isEmpty()) {
-                    imageMeta.insert(dbName, m);
-                }
-            }
             break;
         }
         case TableColumnType::ButtonDelegate:
@@ -564,9 +551,6 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
         }
     }
 
-    if (!imageMeta.isEmpty()) {
-        plan.meta.insert(QStringLiteral("imageMeta"), imageMeta);
-    }
     if (!blueprintCorrelationsMeta.isEmpty()) {
         plan.meta.insert(QStringLiteral("blueprintCorrelations"), blueprintCorrelationsMeta);
     }

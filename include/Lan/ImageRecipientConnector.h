@@ -45,8 +45,6 @@ signals:
                            const QString &dbName,
                            const QString &reason,
                            const QImage &image,
-                           const QString &linkName,
-                           const QString &linkUrl,
                            quint64 requestSeq);
 
 private slots:

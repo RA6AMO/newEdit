@@ -135,8 +135,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellLeftCli
     switch (type) {
     case TableColumnType::Image:
         break;
-    case TableColumnType::ImageWithLink:
-        break;
     case TableColumnType::ButtonDelegate:
     case TableColumnType::CustomDelegate:
     case TableColumnType::Integer:
@@ -168,8 +166,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellLeftDou
     }
 
     switch (type) {
-    case TableColumnType::Image:
-    case TableColumnType::ImageWithLink: {
+    case TableColumnType::Image: {
         if (!m_imageRequestController || !m_tableModel || !m_currentNodeId) {
             break;
         }
@@ -220,7 +217,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
 
     switch (type) {
     case TableColumnType::Image:
-    case TableColumnType::ImageWithLink:
     case TableColumnType::Integer:
     case TableColumnType::Double:
     case TableColumnType::Boolean:
@@ -265,7 +261,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
         }
 
         if (picked == copyAction) {
-            if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+            if (type == TableColumnType::Image) {
                 if (!m_imageRequestController || !m_tableModel || !m_tableView) {
                     QMessageBox::warning(m_tableView,
                                          QStringLiteral("Ошибка"),
@@ -319,21 +315,11 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             initial.itsNullable = desc.isNullable;
             initial.itsNull = desc.isNullable && (!v.isValid() || v.isNull());
 
-            if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+            if (type == TableColumnType::Image) {
                 if (v.canConvert<TableCellImage>()) {
                     const TableCellImage cell = qvariant_cast<TableCellImage>(v);
                     if (!cell.image.isNull()) {
                         initial.setScalarPayload(QVariant::fromValue(cell.image));
-                    }
-                    initial.Name = cell.linkName;
-                    initial.Link = cell.linkUrl;
-                    if (type == TableColumnType::ImageWithLink && initial.value && initial.value->isValid()) {
-                        EditPayload p;
-                        p.kind = EditPayload::Kind::ImageWithMeta;
-                        p.primaryValue = *initial.value;
-                        p.meta.insert(QStringLiteral("name"), cell.linkName);
-                        p.meta.insert(QStringLiteral("link"), cell.linkUrl);
-                        initial.payload = p;
                     }
                 } else if (v.canConvert<QImage>()) {
                     const QImage img = qvariant_cast<QImage>(v);
@@ -403,7 +389,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             if (!draft.isNull) {
                 const auto effectiveValue = result.effectiveValue();
                 const auto effectiveAdditionalValue = result.effectiveAdditionalValue();
-                if (type == TableColumnType::Image || type == TableColumnType::ImageWithLink) {
+                if (type == TableColumnType::Image) {
                     if (effectiveValue && effectiveValue->isValid()) {
                         draft.value = *effectiveValue;
                     } else {
@@ -411,10 +397,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                     }
                     if (effectiveAdditionalValue && effectiveAdditionalValue->isValid()) {
                         draft.additionalValue = *effectiveAdditionalValue;
-                    }
-                    if (type == TableColumnType::ImageWithLink) {
-                        draft.Name = result.effectiveName();
-                        draft.Link = result.effectiveLink();
                     }
                 } else {
                     if (!effectiveValue || !effectiveValue->isValid()) {

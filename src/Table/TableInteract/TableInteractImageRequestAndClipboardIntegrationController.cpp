@@ -90,8 +90,6 @@ void TableInteractImageRequestAndClipboardIntegrationController::onImagePartRece
     const QString &dbName,
     const QString &reason,
     const QImage &image,
-    const QString &linkName,
-    const QString &linkUrl,
     quint64 requestSeq
 )
 {
@@ -176,8 +174,6 @@ void TableInteractImageRequestAndClipboardIntegrationController::onImagePartRece
 
     TableCellImage cell;
     cell.image = image;
-    cell.linkName = linkName;
-    cell.linkUrl = linkUrl;
 
     const QModelIndex cellIndex = m_tableModel->index(foundRow, targetColIdx);
     m_tableModel->setData(cellIndex, QVariant::fromValue(cell), Qt::EditRole);

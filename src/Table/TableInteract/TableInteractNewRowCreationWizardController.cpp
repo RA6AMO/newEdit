@@ -12,7 +12,7 @@ namespace {
 
 bool isImageColumn(const TableColumnType type)
 {
-    return type == TableColumnType::Image || type == TableColumnType::ImageWithLink;
+    return type == TableColumnType::Image;
 }
 
 bool isBinaryLikeColumn(const TableColumnType type)
@@ -45,7 +45,6 @@ QVariant buildDefaultFieldValue(const ColumnDescriptor &c)
     case TableColumnType::String:         return QString();
     case TableColumnType::Date:           return QDateTime::currentDateTime();
     case TableColumnType::Image:          return QByteArray();
-    case TableColumnType::ImageWithLink:  return QByteArray();
     case TableColumnType::File:           return QString();
     case TableColumnType::FileWithLink:   return QString();
     case TableColumnType::Folder:         return QString();
@@ -76,10 +75,6 @@ void clearFieldState(NewRowDraft &row, const ColumnDescriptor &col)
 {
     row.fields[col.dbName] = QVariant();
     row.additionalFields.remove(col.dbName);
-    if (col.type == TableColumnType::ImageWithLink) {
-        row.NameOpt.remove(col.dbName);
-        row.LinkOpt.remove(col.dbName);
-    }
 }
 
 EditResult buildInitial(const NewRowDraft &row, const ColumnDescriptor &col)
@@ -89,21 +84,7 @@ EditResult buildInitial(const NewRowDraft &row, const ColumnDescriptor &col)
     if (initialValue.isValid()) {
         initial.setScalarPayload(initialValue);
     }
-    initial.Name = row.NameOpt.value(col.dbName);
-    initial.Link = row.LinkOpt.value(col.dbName);
-    if (col.type == TableColumnType::ImageWithLink && initial.value && initial.value->isValid()) {
-        EditPayload imagePayload;
-        imagePayload.kind = EditPayload::Kind::ImageWithMeta;
-        imagePayload.primaryValue = *initial.value;
-        imagePayload.secondaryValue = row.additionalFields.value(col.dbName);
-        if (!initial.Name.isEmpty()) {
-            imagePayload.meta.insert(QStringLiteral("name"), initial.Name);
-        }
-        if (!initial.Link.isEmpty()) {
-            imagePayload.meta.insert(QStringLiteral("link"), initial.Link);
-        }
-        initial.payload = imagePayload;
-    } else if (col.type == TableColumnType::Blueprint && initial.value && initial.value->isValid() && initial.value->canConvert<QVariantMap>()) {
+    if (col.type == TableColumnType::Blueprint && initial.value && initial.value->isValid() && initial.value->canConvert<QVariantMap>()) {
         EditPayload bpPayload;
         bpPayload.kind = EditPayload::Kind::BlueprintDraft;
         bpPayload.meta = initial.value->toMap();
@@ -139,11 +120,6 @@ bool commitSimpleOrImageEdit(NewRowDraft &row, const ColumnDescriptor &col, cons
         if (effectiveAdditional && effectiveAdditional->isValid()) {
             row.additionalFields[col.dbName] = *effectiveAdditional;
         }
-    }
-
-    if (col.type == TableColumnType::ImageWithLink) {
-        row.NameOpt[col.dbName] = tempResult.effectiveName();
-        row.LinkOpt[col.dbName] = tempResult.effectiveLink();
     }
 
     return true;

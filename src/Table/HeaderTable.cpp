@@ -34,7 +34,6 @@ QVector<ColumnTypeOption> availableColumnTypeOptions()
         {QStringLiteral("Число с плавающей точкой"), TableColumnType::Double},
         {QStringLiteral("Дата"), TableColumnType::Date},
         {QStringLiteral("Изображение"), TableColumnType::Image},
-        {QStringLiteral("Изображение с ссылкой"), TableColumnType::ImageWithLink},
         {QStringLiteral("Файл"), TableColumnType::File},
         {QStringLiteral("Файл с ссылкой"), TableColumnType::FileWithLink},
         {QStringLiteral("Папка"), TableColumnType::Folder},

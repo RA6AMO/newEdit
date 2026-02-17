@@ -34,7 +34,6 @@ QString tableColumnTypeToString(TableColumnType t)
     case TableColumnType::Boolean:        return QStringLiteral("Boolean");
     case TableColumnType::Date:           return QStringLiteral("Date");
     case TableColumnType::Image:          return QStringLiteral("Image");
-    case TableColumnType::ImageWithLink:  return QStringLiteral("ImageWithLink");
     case TableColumnType::File:           return QStringLiteral("File");
     case TableColumnType::FileWithLink:   return QStringLiteral("FileWithLink");
     case TableColumnType::Folder:         return QStringLiteral("Folder");
@@ -186,8 +185,6 @@ CellUpdateConnector::CellUpdatePlan CellUpdateConnector::buildCellUpdatePlanOrTh
     plan.rowId = draft.rowId;
     plan.dbName = draft.dbName;
 
-    QJsonObject imageMeta;
-
     const QString dbName = draft.dbName;
     const TableColumnType type = draft.type;
     plan.types.insert(dbName, tableColumnTypeToString(type));
@@ -276,8 +273,7 @@ CellUpdateConnector::CellUpdatePlan CellUpdateConnector::buildCellUpdatePlanOrTh
         }
         break;
     }
-    case TableColumnType::Image:
-    case TableColumnType::ImageWithLink: {
+    case TableColumnType::Image: {
         if (!v.isValid() || v.isNull()) {
             addNullSimple();
             break;
@@ -331,23 +327,11 @@ CellUpdateConnector::CellUpdatePlan CellUpdateConnector::buildCellUpdatePlanOrTh
         aSmall.filename = QStringLiteral("%1_image_small.png").arg(dbName);
         plan.attachments.push_back(std::move(aSmall));
 
-        if (type == TableColumnType::ImageWithLink) {
-            QJsonObject m;
-            if (!draft.Name.isEmpty()) m.insert(QStringLiteral("name"), draft.Name);
-            if (!draft.Link.isEmpty()) m.insert(QStringLiteral("link"), draft.Link);
-            if (!m.isEmpty()) {
-                imageMeta.insert(dbName, m);
-            }
-        }
         break;
     }
     case TableColumnType::ButtonDelegate:
     case TableColumnType::CustomDelegate:
         break;
-    }
-
-    if (!imageMeta.isEmpty()) {
-        plan.meta.insert(QStringLiteral("imageMeta"), imageMeta);
     }
 
     if (!issues.isEmpty()) {

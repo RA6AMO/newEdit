@@ -257,7 +257,7 @@ void ImageRecipientConnector::onFinished()
     }
 
     // Разбор multipart/mixed ответа:
-    // - бинарные части: изображения с заголовками X-Row-Id / X-Db-Name / X-Link-*
+    // - бинарные части: изображения с заголовками X-Row-Id / X-Db-Name
     // - финальная JSON часть: { ok:true, errors:[...] }
     const QByteArray contentType =
         reply->header(QNetworkRequest::ContentTypeHeader).toByteArray().isEmpty()
@@ -394,9 +394,6 @@ void ImageRecipientConnector::onFinished()
 
         const QString dbName = QString::fromUtf8(dbNameH);
         const QString reason = QString::fromUtf8(headers.value("x-reason"));
-        const QString linkName = QString::fromUtf8(headers.value("x-link-name"));
-        const QString linkUrl = QString::fromUtf8(headers.value("x-link-url"));
-
         QImage img = QImage::fromData(bodyBytes);
         if (img.isNull()) {
             // Не удалось распознать как изображение
@@ -412,7 +409,7 @@ void ImageRecipientConnector::onFinished()
             }
         }
 
-        emit imagePartReceived(nodeId, partRowId, small, dbName, reason, img, linkName, linkUrl, seq);
+        emit imagePartReceived(nodeId, partRowId, small, dbName, reason, img, seq);
     }
 
     if (!aggregatedErrors.isEmpty()) {

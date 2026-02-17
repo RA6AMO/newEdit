@@ -236,9 +236,9 @@ void TableFillerConnector::ReplyAboutTable()
         // По умолчанию (если ключа нет) считаем nullable, чтобы не ужесточать поведение клиента.
         d.isNullable = colO.value(QStringLiteral("is_nullable")).toBool(true);
 
-        // Приоритет важен: *_link_ должен победить *_.
+        // Приоритет важен: более специфичные префиксы должны проверяться раньше.
         if (dbName.startsWith(QStringLiteral("image_link_"), Qt::CaseInsensitive)) {
-            d.type = TableColumnType::ImageWithLink;
+            d.type = TableColumnType::Image;
         } else if (dbName.startsWith(QStringLiteral("file_link_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::FileWithLink;
         } else if (dbName.startsWith(QStringLiteral("image_"), Qt::CaseInsensitive)) {

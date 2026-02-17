@@ -39,10 +39,7 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return DateAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Image:
-        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::Image, fieldTitle, initial, canGoBack, isLast);
-
-    case TableColumnType::ImageWithLink:
-        return ImageWithLinkAddDialog::edit(parent, ImageWithLinkAddDialog::ImageMode::ImageWithLink, fieldTitle, initial, canGoBack, isLast);
+        return ImageWithLinkAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Blueprint:
         return BlueprintAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);

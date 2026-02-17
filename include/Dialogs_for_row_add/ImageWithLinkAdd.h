@@ -14,11 +14,9 @@ class ImageWithLinkAddDialog : public QDialog, private Ui::ImageWithLink
 {
     Q_OBJECT
 public:
-    enum class ImageMode { Image, ImageWithLink };
+    explicit ImageWithLinkAddDialog(QWidget* parent = nullptr);
 
-    explicit ImageWithLinkAddDialog(QWidget* parent = nullptr, ImageMode mode = ImageMode::Image);
-
-    static EditResult edit(QWidget* parent, ImageMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast);
+    static EditResult edit(QWidget* parent, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast);
 
 private slots:
     void onBackClicked();
@@ -38,7 +36,6 @@ private:
     QImage m_image;
     bool m_hasValidImage = false;
     QString m_imagePath;
-    ImageMode m_mode;
 
     static constexpr int ResultPrev = 4001;
     static constexpr int ResultNext = 4002;

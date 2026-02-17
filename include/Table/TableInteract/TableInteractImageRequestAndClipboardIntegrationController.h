@@ -39,8 +39,6 @@ public slots:
                              const QString &dbName,
                              const QString &reason,
                              const QImage &image,
-                             const QString &linkName,
-                             const QString &linkUrl,
                              quint64 requestSeq);
     void onImageReceived(int nodeId, quint64 rowId, bool small, quint64 requestSeq);
     void handleImagesError(const QString &message);

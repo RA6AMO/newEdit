@@ -144,6 +144,7 @@ bool BlueprintAddDialog::isPathAllowedAndExisting(const QString &path) const
 
     const QString ext = fi.suffix().toLower();
     static const QSet<QString> allowed = {
+        QStringLiteral("cdw"),
         QStringLiteral("pdf"),
         QStringLiteral("dwg"),
         QStringLiteral("dxf"),
@@ -259,7 +260,7 @@ void BlueprintAddDialog::onBrowseClicked()
         this,
         QStringLiteral("Выберите файл чертежа"),
         QString(),
-        QStringLiteral("Чертежи (*.pdf *.dwg *.dxf *.step *.stp *.igs *.iges)")
+        QStringLiteral("Чертежи (*.cdw *.pdf *.dwg *.dxf *.step *.stp *.igs *.iges)")
     );
     if (path.isEmpty()) {
         return;

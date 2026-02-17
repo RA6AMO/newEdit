@@ -13,7 +13,6 @@ enum class TableColumnType
     Boolean,
     Date,
     Image,
-    ImageWithLink,
     File,
     FileWithLink,
     Folder,

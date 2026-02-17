@@ -33,8 +33,8 @@ static QImage makeDemoImage(const QImage& src)
 }
 } // namespace
 
-ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent, ImageMode mode)
-    : QDialog(parent), m_mode(mode)
+ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent)
+    : QDialog(parent)
 {
     setupUi(this);
 
@@ -43,13 +43,6 @@ ImageWithLinkAddDialog::ImageWithLinkAddDialog(QWidget* parent, ImageMode mode)
     smallDispaly->setText(QString());
     ShowErorr->setText(QString());
     ShowErorr->setStyleSheet("color: red;");
-
-    // Скрываем поля ссылки для режима Image
-    if (m_mode == ImageMode::Image) {
-        lineEdit_3->setVisible(false);
-        LinkAdd->setVisible(false);
-        lineEdit_3->clear();
-    }
 
     connect(ShowImage, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onShowFullImage);
     connect(BackBTN, &QPushButton::clicked, this, &ImageWithLinkAddDialog::onBackClicked);
@@ -185,9 +178,9 @@ void ImageWithLinkAddDialog::updatePreview()
 }
 
 
-EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast)
+EditResult ImageWithLinkAddDialog::edit(QWidget* parent, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast)
 {
-    ImageWithLinkAddDialog dlg(parent, mode);
+    ImageWithLinkAddDialog dlg(parent);
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Nullable/NULL UI
@@ -195,16 +188,6 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
     dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
 
     // восстановление состояния при возврате назад
-    const QString initialName = initial.effectiveName();
-    if (!initialName.isEmpty()) {
-        dlg.lineEdit_2->setText(initialName);
-    }
-    // Восстанавливаем ссылку только в режиме ImageWithLink
-    const QString initialLink = initial.effectiveLink();
-    if (mode == ImageMode::ImageWithLink && !initialLink.isEmpty()) {
-        dlg.lineEdit_3->setText(initialLink);
-    }
-
     const auto initialValue = initial.effectiveValue();
     if (initialValue && initialValue->isValid() && initialValue->canConvert<QImage>()) {
         const QImage img = qvariant_cast<QImage>(*initialValue);
@@ -217,8 +200,6 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
 
     struct Cache {
         QString path;
-        QString name;
-        QString link;
         QImage image;
         bool hasValidImage = false;
         QString imagePath;
@@ -232,19 +213,12 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
         auto setInputsEnabled = [&](bool enabled) {
             dlg.lineEditPath->setEnabled(enabled);
             dlg.ImageAdd->setEnabled(enabled);
-            dlg.lineEdit_2->setEnabled(enabled);
-            if (mode == ImageMode::ImageWithLink) {
-                dlg.lineEdit_3->setEnabled(enabled);
-                dlg.LinkAdd->setEnabled(enabled);
-            }
             dlg.ShowImage->setEnabled(enabled);
         };
 
         if (isNull) {
             if (!hasCache) {
                 cache.path = dlg.lineEditPath->text();
-                cache.name = dlg.lineEdit_2->text();
-                cache.link = (mode == ImageMode::ImageWithLink) ? dlg.lineEdit_3->text() : QString();
                 cache.image = dlg.m_image;
                 cache.hasValidImage = dlg.m_hasValidImage;
                 cache.imagePath = dlg.m_imagePath;
@@ -252,10 +226,6 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
             }
 
             dlg.lineEditPath->clear();
-            dlg.lineEdit_2->clear();
-            if (mode == ImageMode::ImageWithLink) {
-                dlg.lineEdit_3->clear();
-            }
 
             dlg.m_image = QImage();
             dlg.m_imagePath.clear();
@@ -268,10 +238,6 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
             setInputsEnabled(true);
             if (hasCache) {
                 dlg.lineEditPath->setText(cache.path);
-                dlg.lineEdit_2->setText(cache.name);
-                if (mode == ImageMode::ImageWithLink) {
-                    dlg.lineEdit_3->setText(cache.link);
-                }
                 dlg.m_image = cache.image;
                 dlg.m_imagePath = cache.imagePath;
                 dlg.m_hasValidImage = cache.hasValidImage && !dlg.m_image.isNull();
@@ -298,23 +264,12 @@ EditResult ImageWithLinkAddDialog::edit(QWidget* parent, ImageMode mode, const Q
     } else if (result == ResultNext) {
         editResult.nav = EditNav::Next;
         if (!editResult.itsNull) {
-            const QString name = dlg.lineEdit_2->text();
-            // Возвращаем ссылку только в режиме ImageWithLink
-            const QString link = (mode == ImageMode::ImageWithLink) ? dlg.lineEdit_3->text() : QString();
             if (dlg.m_hasValidImage && !dlg.m_image.isNull()) {
                 editResult.setImagePayload(
                     QVariant::fromValue(dlg.m_image),
-                    QVariant::fromValue(makeDemoImage(dlg.m_image)),
-                    name,
-                    link
+                    QVariant::fromValue(makeDemoImage(dlg.m_image))
                 );
-            } else {
-                editResult.Name = name;
-                editResult.Link = link;
             }
-        } else {
-            editResult.Name.clear();
-            editResult.Link.clear();
         }
     } else {
         editResult.nav = EditNav::Cancel;

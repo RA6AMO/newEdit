@@ -184,7 +184,7 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
 
             // Назначаем делегат для колонки
             m_tableView->setItemDelegateForColumn(col, delegate);
-        } else if (descriptor.type == TableColumnType::Image || descriptor.type == TableColumnType::ImageWithLink) {
+        } else if (descriptor.type == TableColumnType::Image) {
             // Делегат для изображения: рисует превью.
             ImageCellDelegate *delegate = new ImageCellDelegate(m_tableView);
             m_tableView->setItemDelegateForColumn(col, delegate);

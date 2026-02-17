@@ -22,8 +22,6 @@ struct CellUpdateDraft {
     bool isNull = false;
     QVariant value;
     QVariant additionalValue;
-    QString Link;
-    QString Name;
 };
 
 class CellUpdateConnector : public QObject

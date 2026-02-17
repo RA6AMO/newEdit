@@ -9,7 +9,7 @@ struct EditPayload {
     enum class Kind {
         None,
         Scalar,
-        ImageWithMeta,
+        ImagePayload,
         BlueprintDraft
     };
 
@@ -39,23 +39,15 @@ struct EditResult {
         value = v;
     }
 
-    void setImagePayload(const QVariant &image, const QVariant &preview, const QString &name = QString(), const QString &link = QString())
+    void setImagePayload(const QVariant &image, const QVariant &preview)
     {
         EditPayload p;
-        p.kind = EditPayload::Kind::ImageWithMeta;
+        p.kind = EditPayload::Kind::ImagePayload;
         p.primaryValue = image;
         p.secondaryValue = preview;
-        if (!name.isEmpty()) {
-            p.meta.insert(QStringLiteral("name"), name);
-        }
-        if (!link.isEmpty()) {
-            p.meta.insert(QStringLiteral("link"), link);
-        }
         payload = p;
         value = image;
         additionalValue = preview;
-        Name = name;
-        Link = link;
     }
 
     void setBlueprintPayload(const QVariantMap &draft)
