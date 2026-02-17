@@ -54,6 +54,10 @@ void BlueprintUploadConnector::uploadOne(const UploadRequest &request, const QSt
         emit uploadFinished(correlationId, false, QStringLiteral("blueprint upload: invalid rowId"));
         return;
     }
+    if (request.blueprintId == 0) {
+        emit uploadFinished(correlationId, false, QStringLiteral("blueprint upload: invalid blueprintId"));
+        return;
+    }
     if (request.filePath.trimmed().isEmpty()) {
         emit uploadFinished(correlationId, false, QStringLiteral("blueprint upload: filePath is empty"));
         return;
@@ -78,6 +82,7 @@ void BlueprintUploadConnector::uploadOne(const UploadRequest &request, const QSt
 
     QJsonObject payloadObj;
     payloadObj.insert(QStringLiteral("rowId"), static_cast<qint64>(request.rowId));
+    payloadObj.insert(QStringLiteral("blueprintId"), static_cast<qint64>(request.blueprintId));
     payloadObj.insert(QStringLiteral("correlationId"), correlationId);
     payloadObj.insert(QStringLiteral("table"), request.table);
     payloadObj.insert(QStringLiteral("dbName"), request.dbName);

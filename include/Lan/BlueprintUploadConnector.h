@@ -14,6 +14,7 @@ class BlueprintUploadConnector : public QObject
 public:
     struct UploadRequest {
         quint64 rowId = 0;
+        quint64 blueprintId = 0;
         QString correlationId;
         QString table;
         QString dbName;

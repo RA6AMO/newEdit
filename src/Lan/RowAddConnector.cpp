@@ -23,6 +23,7 @@
 #include <QUuid>
 #include <QWidget>
 
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -110,6 +111,123 @@ QString joinIssues(const QList<RowAddConnector::ValidationIssue> &issues)
         }
     }
     return lines.join(QStringLiteral("\n"));
+}
+
+bool tryParsePositiveUInt64(const QJsonValue &v, quint64 &out)
+{
+    if (v.isDouble()) {
+        const double d = v.toDouble();
+        if (d <= 0.0) {
+            return false;
+        }
+        const auto maxU64AsDouble = static_cast<double>(std::numeric_limits<quint64>::max());
+        if (d > maxU64AsDouble) {
+            return false;
+        }
+        const quint64 parsed = static_cast<quint64>(d);
+        if (static_cast<double>(parsed) != d) {
+            return false;
+        }
+        out = parsed;
+        return true;
+    }
+    if (v.isString()) {
+        bool ok = false;
+        const qulonglong parsed = v.toString().toULongLong(&ok);
+        if (!ok || parsed == 0) {
+            return false;
+        }
+        out = static_cast<quint64>(parsed);
+        return true;
+    }
+    return false;
+}
+
+QVector<QString> extractLegacyBlueprintCorrelations(const QJsonValue &corrV)
+{
+    QVector<QString> result;
+    if (corrV.isObject()) {
+        const QJsonObject corrObj = corrV.toObject();
+        for (auto it = corrObj.constBegin(); it != corrObj.constEnd(); ++it) {
+            const QString corr = it.value().toString().trimmed();
+            if (!corr.isEmpty() && !result.contains(corr)) {
+                result.push_back(corr);
+            }
+        }
+        return result;
+    }
+    if (corrV.isArray()) {
+        const QJsonArray corrArray = corrV.toArray();
+        for (const QJsonValue &v : corrArray) {
+            QString corr;
+            if (v.isString()) {
+                corr = v.toString().trimmed();
+            } else if (v.isObject()) {
+                corr = v.toObject().value(QStringLiteral("correlationId")).toString().trimmed();
+            }
+            if (!corr.isEmpty() && !result.contains(corr)) {
+                result.push_back(corr);
+            }
+        }
+    }
+    return result;
+}
+
+struct BlueprintUploadResolution {
+    QString dbName;
+    QString correlationId;
+    quint64 blueprintId = 0;
+    bool hasBlueprintId = false;
+    bool acceptedByServer = false;
+    bool fromLegacy = false;
+};
+
+QVector<BlueprintUploadResolution> resolveBlueprintUploadQueue(
+    const QJsonObject &dataObj,
+    const QHash<QString, QString> &correlationByDbName)
+{
+    QVector<BlueprintUploadResolution> resolved;
+    resolved.reserve(correlationByDbName.size());
+    for (auto it = correlationByDbName.constBegin(); it != correlationByDbName.constEnd(); ++it) {
+        BlueprintUploadResolution item;
+        item.dbName = it.key();
+        item.correlationId = it.value().trimmed();
+        if (item.correlationId.isEmpty()) {
+            continue;
+        }
+        resolved.push_back(std::move(item));
+    }
+
+    const QJsonValue byDbNameV = dataObj.value(QStringLiteral("blueprintByDbName"));
+    if (byDbNameV.isObject()) {
+        const QJsonObject byDbNameObj = byDbNameV.toObject();
+        for (auto &item : resolved) {
+            const QJsonValue entryV = byDbNameObj.value(item.dbName);
+            if (!entryV.isObject()) {
+                continue;
+            }
+            item.acceptedByServer = true;
+            const QJsonObject entryObj = entryV.toObject();
+            quint64 blueprintId = 0;
+            if (tryParsePositiveUInt64(entryObj.value(QStringLiteral("blueprintId")), blueprintId)) {
+                item.blueprintId = blueprintId;
+                item.hasBlueprintId = true;
+            }
+        }
+        return resolved;
+    }
+
+    const QVector<QString> legacyCorrelations = extractLegacyBlueprintCorrelations(
+        dataObj.value(QStringLiteral("blueprintCorrelations")));
+    const bool hasLegacyList = !legacyCorrelations.isEmpty();
+
+    for (auto &item : resolved) {
+        item.fromLegacy = true;
+        if (!hasLegacyList || legacyCorrelations.contains(item.correlationId)) {
+            item.acceptedByServer = true;
+        }
+    }
+    return resolved;
 }
 } // namespace
 
@@ -425,8 +543,9 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
         case TableColumnType::ButtonDelegate:
         case TableColumnType::CustomDelegate:
             break;
-        case TableColumnType::Blueprint:
-        case TableColumnType::TechProcess: {
+
+        case TableColumnType::TechProcess:
+        case TableColumnType::Blueprint: {
             plan.kindByDbName.insert(dbName, FieldPayloadKind::Simple);
             if (type == TableColumnType::Blueprint) {
                 const QString correlationId = draft.blueprintCorrelationIds.value(dbName).trimmed();
@@ -619,88 +738,47 @@ void RowAddConnector::onAddFinished()
     }
 
     const QJsonObject dataObj = root.value(QStringLiteral("data")).toObject();
-    const QJsonValue idVal = dataObj.value(QStringLiteral("id"));
-    bool okId = false;
     quint64 rowId = 0;
-
-    if (idVal.isDouble()) {
-        const double d = idVal.toDouble();
-        if (d >= 0) {
-            rowId = static_cast<quint64>(d);
-            okId = true;
+    if (!tryParsePositiveUInt64(dataObj.value(QStringLiteral("id")), rowId)) {
+        if (!tryParsePositiveUInt64(dataObj.value(QStringLiteral("rowId")), rowId)) {
+            showError(QStringLiteral("Успешный ответ, но не найден корректный id в data.id (или data.rowId)"));
+            return;
         }
-    } else if (idVal.isString()) {
-        bool ok = false;
-        const qulonglong v = idVal.toString().toULongLong(&ok);
-        if (ok) {
-            rowId = static_cast<quint64>(v);
-            okId = true;
-        }
-    }
-
-    if (!okId) {
-        showError(QStringLiteral("Успешный ответ, но не найден корректный id в data.id"));
-        return;
     }
 
     if (addPlan && !addPlan->blueprintCorrelationByDbName.isEmpty()) {
-        QVector<QString> idsFromServer;
-        const QJsonValue corrV = dataObj.value(QStringLiteral("blueprintCorrelations"));
-        if (corrV.isObject()) {
-            const QJsonObject corrObj = corrV.toObject();
-            for (auto it = corrObj.constBegin(); it != corrObj.constEnd(); ++it) {
-                const QString corr = it.value().toString().trimmed();
-                if (!corr.isEmpty() && !idsFromServer.contains(corr)) {
-                    idsFromServer.push_back(corr);
-                }
-            }
-        } else if (corrV.isArray()) {
-            const QJsonArray corrArray = corrV.toArray();
-            for (const QJsonValue &v : corrArray) {
-                QString corr;
-                if (v.isString()) {
-                    corr = v.toString().trimmed();
-                } else if (v.isObject()) {
-                    corr = v.toObject().value(QStringLiteral("correlationId")).toString().trimmed();
-                }
-                if (!corr.isEmpty() && !idsFromServer.contains(corr)) {
-                    idsFromServer.push_back(corr);
-                }
-            }
-        }
+        const QVector<BlueprintUploadResolution> resolvedQueue = resolveBlueprintUploadQueue(
+            dataObj,
+            addPlan->blueprintCorrelationByDbName);
 
-        if (idsFromServer.isEmpty()) {
-            for (auto it = addPlan->blueprintCorrelationByDbName.constBegin();
-                 it != addPlan->blueprintCorrelationByDbName.constEnd();
-                 ++it) {
-                const QString corr = it.value();
-                if (!corr.isEmpty() && !idsFromServer.contains(corr)) {
-                    idsFromServer.push_back(corr);
-                }
-            }
-        } else {
-            for (auto it = addPlan->blueprintCorrelationByDbName.constBegin();
-                 it != addPlan->blueprintCorrelationByDbName.constEnd();
-                 ++it) {
-                const QString corr = it.value();
-                if (corr.isEmpty() || idsFromServer.contains(corr)) {
-                    continue;
-                }
-                m_pendingBlueprintDrafts.remove(corr);
-                emit rowAddError(QStringLiteral("Сервер не вернул correlationId для blueprint: %1").arg(corr));
-            }
-        }
-
-        for (const QString &correlationId : idsFromServer) {
-            const auto itPending = m_pendingBlueprintDrafts.constFind(correlationId);
+        for (const auto &item : resolvedQueue) {
+            const auto itPending = m_pendingBlueprintDrafts.constFind(item.correlationId);
             if (itPending == m_pendingBlueprintDrafts.constEnd()) {
                 continue;
             }
             const PendingBlueprintDraft pending = itPending.value();
 
+            if (!item.acceptedByServer) {
+                m_pendingBlueprintDrafts.remove(item.correlationId);
+                emit rowAddError(QStringLiteral("Предупреждение: сервер не вернул binding для blueprint dbName=%1, correlationId=%2. Загрузка пропущена.")
+                                     .arg(item.dbName, item.correlationId));
+                continue;
+            }
+
+            if (!item.hasBlueprintId) {
+                m_pendingBlueprintDrafts.remove(item.correlationId);
+                const QString source = item.fromLegacy
+                                           ? QStringLiteral("legacy blueprintCorrelations")
+                                           : QStringLiteral("blueprintByDbName");
+                emit rowAddError(QStringLiteral("Предупреждение: для blueprint dbName=%1 отсутствует blueprintId (%2). Загрузка пропущена.")
+                                     .arg(item.dbName, source));
+                continue;
+            }
+
             BlueprintUploadConnector::UploadRequest uploadRequest;
             uploadRequest.rowId = rowId;
-            uploadRequest.correlationId = correlationId;
+            uploadRequest.blueprintId = item.blueprintId;
+            uploadRequest.correlationId = item.correlationId;
             uploadRequest.table = pending.table;
             uploadRequest.dbName = pending.dbName;
             uploadRequest.draft = pending.draft;
