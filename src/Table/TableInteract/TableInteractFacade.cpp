@@ -1,6 +1,7 @@
 #include "TableInteract.h"
 
 #include "Lan/CellUpdateConnector.h"
+#include "Lan/BlueprintRecipientConnector.h"
 #include "Lan/ImageRecipientConnector.h"
 #include "Lan/FindByIdConnector.h"
 #include "Lan/RowAddConnector.h"
@@ -33,6 +34,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     cellUpdateConnector->setDialogParent(tableView);
     rowDeleteConnector->setDialogParent(tableView);
     imageRecipientConnector = new ImageRecipientConnector(this);
+    blueprintRecipientConnector = new BlueprintRecipientConnector(this);
 
     filterDialog = new FilterDialog(tableView);
 
@@ -77,6 +79,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
         tableModel,
         cellUpdateConnector,
         rowDeleteConnector,
+        blueprintRecipientConnector,
         imageRequestController,
         &mut_for_current_table,
         &currentTableData,
@@ -264,6 +267,19 @@ void TableInteract::setupConnections()
         connect(rowAddConnector, &RowAddConnector::blueprintUploadProgress,
                 this, &TableInteract::blueprintUploadProgress);
     }
+    if (blueprintRecipientConnector) {
+        connect(blueprintRecipientConnector, &BlueprintRecipientConnector::downloadBusyChanged,
+                this, &TableInteract::blueprintDownloadBusyChanged);
+        connect(blueprintRecipientConnector, &BlueprintRecipientConnector::downloadProgress,
+                this, &TableInteract::blueprintDownloadProgress);
+        connect(blueprintRecipientConnector, &BlueprintRecipientConnector::downloadError,
+                this, [this](const QString &message, qint64 globalId) {
+                    emit infoMessageChanged(
+                        QStringLiteral("Ошибка скачивания чертежа для global_id %1: %2").arg(globalId).arg(message),
+                        true
+                    );
+                });
+    }
 
     connect(paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::totalCountChanged,
             this, &TableInteract::totalCountChanged);
@@ -273,6 +289,8 @@ void TableInteract::setupConnections()
             this, &TableInteract::requestResetToFirstPage);
     connect(cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::requestEmitCurrentRange,
             this, &TableInteract::requestEmitCurrentRange);
+    connect(tableStructureController, &TableInteractTableStructureAndViewConfigurationController::blueprintIconClicked,
+            cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIconClicked);
 }
 
 void TableInteract::clearPendingFindContext()

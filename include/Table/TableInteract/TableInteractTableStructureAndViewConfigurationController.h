@@ -34,6 +34,7 @@ public:
 
 signals:
     void requestResetToFirstPage();
+    void blueprintIconClicked(const QModelIndex &index);
 
 public slots:
     void handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns, quint64 requestSeq);
@@ -47,6 +48,7 @@ private:
     void tableDataInitializer();
     void applyInitialColumnSizing();
     void handleButtonDelegateClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
+    void handleBlueprintIconClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;

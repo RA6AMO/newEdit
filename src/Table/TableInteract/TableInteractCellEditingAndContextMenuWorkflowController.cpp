@@ -1,6 +1,7 @@
 #include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
 
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Lan/BlueprintRecipientConnector.h"
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/RowDeleteConnector.h"
 #include "Table/MainTable.h"
@@ -20,6 +21,7 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     TableDataModel *tableModel,
     CellUpdateConnector *cellUpdateConnector,
     RowDeleteConnector *rowDeleteConnector,
+    BlueprintRecipientConnector *blueprintRecipientConnector,
     TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
@@ -32,6 +34,7 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     , m_tableModel(tableModel)
     , m_cellUpdateConnector(cellUpdateConnector)
     , m_rowDeleteConnector(rowDeleteConnector)
+    , m_blueprintRecipientConnector(blueprintRecipientConnector)
     , m_imageRequestController(imageRequestController)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
@@ -121,6 +124,44 @@ bool TableInteractCellEditingAndContextMenuWorkflowController::getRowIdForIndex(
         return false;
     }
     outRowId = rowId;
+    return true;
+}
+
+bool TableInteractCellEditingAndContextMenuWorkflowController::getGlobalIdForIndex(
+    const QModelIndex &index,
+    qint64 &outGlobalId
+)
+{
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return false;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        columns = m_currentTableData->second;
+    }
+
+    int globalIdColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == QStringLiteral("global_id")) {
+            globalIdColIdx = i;
+            break;
+        }
+    }
+    if (globalIdColIdx < 0) {
+        return false;
+    }
+
+    const QModelIndex globalIdIndex = m_tableModel->index(index.row(), globalIdColIdx);
+    const QVariant globalIdValue = m_tableModel->data(globalIdIndex, Qt::EditRole);
+    bool ok = false;
+    const qint64 globalId = globalIdValue.toLongLong(&ok);
+    if (!ok || globalId <= 0) {
+        return false;
+    }
+
+    outGlobalId = globalId;
     return true;
 }
 
@@ -496,6 +537,35 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
              << "dbName:" << desc.dbName
              << "type:" << static_cast<int>(type)
              << "pos:" << globalPos;
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIconClicked(const QModelIndex &index)
+{
+    if (!m_blueprintRecipientConnector || !index.isValid()) {
+        return;
+    }
+
+    TableColumnType type{};
+    ColumnDescriptor desc;
+    if (!getColumnTypeForIndex(index, type, &desc)) {
+        return;
+    }
+    if (type != TableColumnType::Blueprint) {
+        return;
+    }
+
+    qint64 globalId = 0;
+    if (!getGlobalIdForIndex(index, globalId)) {
+        if (m_tableView) {
+            QMessageBox::warning(m_tableView,
+                                 QStringLiteral("Ошибка"),
+                                 QStringLiteral("Не удалось определить global_id детали"),
+                                 QMessageBox::Ok);
+        }
+        return;
+    }
+
+    m_blueprintRecipientConnector->requestMainBlueprint(globalId, /*detail=*/true);
 }
 
 void TableInteractCellEditingAndContextMenuWorkflowController::handleCellUpdateOk(quint64 rowId, const QString &dbName)

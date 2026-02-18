@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="icons/BLUEPRINT.PNG">icons/BLUEPRINT.PNG</file>
+    </qresource>
+</RCC>

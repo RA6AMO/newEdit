@@ -13,6 +13,7 @@ class MainTable;
 class TableDataModel;
 class CellUpdateConnector;
 class RowDeleteConnector;
+class BlueprintRecipientConnector;
 class TableInteractImageRequestAndClipboardIntegrationController;
 class QModelIndex;
 
@@ -25,6 +26,7 @@ public:
         TableDataModel *tableModel,
         CellUpdateConnector *cellUpdateConnector,
         RowDeleteConnector *rowDeleteConnector,
+        BlueprintRecipientConnector *blueprintRecipientConnector,
         TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
         std::shared_mutex *currentTableMutex,
         std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
@@ -41,6 +43,7 @@ public slots:
     void handleCellLeftClick(const QModelIndex &index);
     void handleCellLeftDoubleClick(const QModelIndex &index);
     void handleCellRightClick(const QModelIndex &index, const QPoint &globalPos);
+    void handleBlueprintIconClicked(const QModelIndex &index);
     void handleCellUpdateOk(quint64 rowId, const QString &dbName);
     void handleCellUpdateError(const QString &message);
     void handleRowDeleteOk(quint64 rowId);
@@ -51,11 +54,13 @@ public slots:
 private:
     bool getColumnTypeForIndex(const QModelIndex &index, TableColumnType &outType, ColumnDescriptor *outDesc = nullptr);
     bool getRowIdForIndex(const QModelIndex &index, quint64 &outRowId);
+    bool getGlobalIdForIndex(const QModelIndex &index, qint64 &outGlobalId);
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;
     CellUpdateConnector *m_cellUpdateConnector = nullptr;
     RowDeleteConnector *m_rowDeleteConnector = nullptr;
+    BlueprintRecipientConnector *m_blueprintRecipientConnector = nullptr;
     TableInteractImageRequestAndClipboardIntegrationController *m_imageRequestController = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;

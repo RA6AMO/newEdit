@@ -3,6 +3,7 @@
 #include "DelegatsTable.h"
 #include "Lan/TableDataConnector.h"
 #include "Table/HeaderTable.h"
+#include "Table/BlueprintCellDelegate.h"
 #include "Table/ImageCellDelegate.h"
 #include "Table/MainTable.h"
 #include "Table/TableCellImage.h"
@@ -184,6 +185,12 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
 
             // Назначаем делегат для колонки
             m_tableView->setItemDelegateForColumn(col, delegate);
+        } else if (descriptor.type == TableColumnType::Blueprint) {
+            BlueprintCellDelegate *delegate = new BlueprintCellDelegate(m_tableView);
+            connect(delegate, &BlueprintCellDelegate::iconClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
+                handleBlueprintIconClick(tableName, descriptor.dbName, index);
+            });
+            m_tableView->setItemDelegateForColumn(col, delegate);
         } else if (descriptor.type == TableColumnType::Image) {
             // Делегат для изображения: рисует превью.
             ImageCellDelegate *delegate = new ImageCellDelegate(m_tableView);
@@ -297,4 +304,19 @@ void TableInteractTableStructureAndViewConfigurationController::handleButtonDele
              << "column:" << index.column();
 
     // TODO: Здесь будет дальнейшая обработка в зависимости от tableName и dbName
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleBlueprintIconClick(
+    const QString &tableName,
+    const QString &dbName,
+    const QModelIndex &index
+)
+{
+    qDebug() << "Blueprint icon clicked:"
+             << "tableName:" << tableName
+             << "dbName:" << dbName
+             << "row:" << index.row()
+             << "column:" << index.column();
+
+    emit blueprintIconClicked(index);
 }

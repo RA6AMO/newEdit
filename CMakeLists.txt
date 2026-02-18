@@ -42,7 +42,11 @@ file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/include/Helps/*.h"
 )
 
-add_executable(app ${PROJECT_SOURCES} ${PROJECT_HEADERS})
+set(PROJECT_RESOURCES
+  "${CMAKE_SOURCE_DIR}/resources/resources.qrc"
+)
+
+add_executable(app ${PROJECT_SOURCES} ${PROJECT_HEADERS} ${PROJECT_RESOURCES})
 
 # Используем найденные папки с заголовками
 target_include_directories(app PRIVATE
@@ -58,6 +62,25 @@ target_include_directories(app PRIVATE
 
 # Qt6 модули (Widgets достаточно для классических оконных приложений)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGLWidgets Sql Network)
+
+# Автоматически подключаем иконки из resources/icons в Qt Resource System
+# После добавления файла в папку он будет доступен по пути :/icons/<filename>
+file(GLOB_RECURSE APP_ICON_RESOURCES CONFIGURE_DEPENDS
+  "${CMAKE_SOURCE_DIR}/resources/icons/*.png"
+  "${CMAKE_SOURCE_DIR}/resources/icons/*.svg"
+  "${CMAKE_SOURCE_DIR}/resources/icons/*.ico"
+  "${CMAKE_SOURCE_DIR}/resources/icons/*.jpg"
+  "${CMAKE_SOURCE_DIR}/resources/icons/*.jpeg"
+  "${CMAKE_SOURCE_DIR}/resources/icons/*.webp"
+)
+
+if(APP_ICON_RESOURCES)
+  qt_add_resources(app "app_icon_resources"
+    PREFIX "/"
+    BASE "${CMAKE_SOURCE_DIR}/resources"
+    FILES ${APP_ICON_RESOURCES}
+  )
+endif()
 
 # Линкуем явно нужные библиотеки
 # Директории с библиотеками

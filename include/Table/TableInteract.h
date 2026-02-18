@@ -21,6 +21,7 @@ class FindByIdConnector;
 class CellUpdateConnector;
 class RowDeleteConnector;
 class ImageRecipientConnector;
+class BlueprintRecipientConnector;
 class FilterDialog;
 class TableInteractTableStructureAndViewConfigurationController;
 class TableInteractPaginationFilteringAndDataRequestController;
@@ -66,6 +67,8 @@ signals:
     void infoMessageChanged(const QString &message, bool isError);
     void blueprintUploadBusyChanged(bool busy);
     void blueprintUploadProgress(qint64 sent, qint64 total);
+    void blueprintDownloadBusyChanged(bool busy);
+    void blueprintDownloadProgress(qint64 sent, qint64 total);
 
 private:
     TableDataModel *tableModel;
@@ -77,6 +80,7 @@ private:
     CellUpdateConnector *cellUpdateConnector;
     RowDeleteConnector *rowDeleteConnector;
     ImageRecipientConnector *imageRecipientConnector;
+    BlueprintRecipientConnector *blueprintRecipientConnector;
     FilterDialog *filterDialog;
     TableInteractTableStructureAndViewConfigurationController *tableStructureController;
     TableInteractPaginationFilteringAndDataRequestController *paginationFilteringController;

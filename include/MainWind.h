@@ -27,7 +27,9 @@ public:
 private:
     void openAdditionalWindow();
     void setBlueprintUploadBusy(bool busy);
+    void setBlueprintDownloadBusy(bool busy);
     void updateBlueprintUploadProgress(qint64 sent, qint64 total);
+    void updateBlueprintDownloadProgress(qint64 sent, qint64 total);
     void resetBlueprintUploadUi();
 
     static int s_openWindows;
@@ -46,6 +48,8 @@ private:
     QPointer<PageTable> pageTable;
     QPointer<QProgressBar> m_progressBarMain;
     bool m_blueprintUploadBusyCursorOwned = false;
+    bool m_blueprintUploadBusy = false;
+    bool m_blueprintDownloadBusy = false;
 
     bool tableCreater();
     bool tableFiller(const QString& tableName);
