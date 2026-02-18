@@ -109,6 +109,11 @@ void BlueprintUploadConnector::uploadOne(const UploadRequest &request, const QSt
     multi->setParent(reply);
     reply->setProperty("correlationId", correlationId);
     reply->setProperty("timeoutTriggered", false);
+    emit uploadStarted(correlationId);
+
+    connect(reply, &QNetworkReply::uploadProgress, this, [this, correlationId](qint64 sent, qint64 total) {
+        emit uploadProgress(correlationId, sent, total);
+    });
 
     auto *timer = new QTimer(reply);
     timer->setSingleShot(true);

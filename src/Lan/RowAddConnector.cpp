@@ -239,6 +239,14 @@ RowAddConnector::RowAddConnector(QObject *parent)
     QSettings settings("App", "Client");
     m_token = settings.value(TOKEN_KEY).toString();
     connect(m_blueprintUploadConnector,
+            &BlueprintUploadConnector::uploadStarted,
+            this,
+            &RowAddConnector::onBlueprintUploadStarted);
+    connect(m_blueprintUploadConnector,
+            &BlueprintUploadConnector::uploadProgress,
+            this,
+            &RowAddConnector::onBlueprintUploadProgress);
+    connect(m_blueprintUploadConnector,
             &BlueprintUploadConnector::uploadFinished,
             this,
             &RowAddConnector::onBlueprintUploadFinished);
@@ -252,6 +260,14 @@ RowAddConnector::RowAddConnector(QString serverBaseUrl, QObject *parent)
 {
     QSettings settings("App", "Client");
     m_token = settings.value(TOKEN_KEY).toString();
+    connect(m_blueprintUploadConnector,
+            &BlueprintUploadConnector::uploadStarted,
+            this,
+            &RowAddConnector::onBlueprintUploadStarted);
+    connect(m_blueprintUploadConnector,
+            &BlueprintUploadConnector::uploadProgress,
+            this,
+            &RowAddConnector::onBlueprintUploadProgress);
     connect(m_blueprintUploadConnector,
             &BlueprintUploadConnector::uploadFinished,
             this,
@@ -622,6 +638,62 @@ QNetworkReply *RowAddConnector::postWholeRow(const RowSendPlan &plan)
     return reply;
 }
 
+void RowAddConnector::emitAggregatedBlueprintUploadProgress()
+{
+    if (m_activeBlueprintUploads <= 0) {
+        emit blueprintUploadProgress(0, 0);
+        return;
+    }
+
+    qint64 totalSent = 0;
+    qint64 totalBytes = 0;
+    bool allTotalsKnown = true;
+
+    for (auto it = m_uploadSentByCorrelation.constBegin(); it != m_uploadSentByCorrelation.constEnd(); ++it) {
+        totalSent += qMax<qint64>(0, it.value());
+    }
+    for (auto it = m_uploadTotalByCorrelation.constBegin(); it != m_uploadTotalByCorrelation.constEnd(); ++it) {
+        const qint64 value = it.value();
+        if (value <= 0) {
+            allTotalsKnown = false;
+            break;
+        }
+        totalBytes += value;
+    }
+
+    emit blueprintUploadProgress(totalSent, allTotalsKnown ? totalBytes : -1);
+}
+
+void RowAddConnector::onBlueprintUploadStarted(const QString &correlationId)
+{
+    const QString corr = correlationId.trimmed();
+    if (corr.isEmpty() || m_uploadSentByCorrelation.contains(corr)) {
+        return;
+    }
+
+    const bool wasBusy = (m_activeBlueprintUploads > 0);
+    ++m_activeBlueprintUploads;
+    m_uploadSentByCorrelation.insert(corr, 0);
+    m_uploadTotalByCorrelation.insert(corr, -1);
+
+    if (!wasBusy) {
+        emit blueprintUploadBusyChanged(true);
+    }
+    emitAggregatedBlueprintUploadProgress();
+}
+
+void RowAddConnector::onBlueprintUploadProgress(const QString &correlationId, qint64 sent, qint64 total)
+{
+    const QString corr = correlationId.trimmed();
+    if (corr.isEmpty() || !m_uploadSentByCorrelation.contains(corr)) {
+        return;
+    }
+
+    m_uploadSentByCorrelation[corr] = qMax<qint64>(0, sent);
+    m_uploadTotalByCorrelation[corr] = total;
+    emitAggregatedBlueprintUploadProgress();
+}
+
 void RowAddConnector::onAddFinished()
 {
     QNetworkReply *reply = qobject_cast<QNetworkReply *>(sender());
@@ -776,17 +848,29 @@ void RowAddConnector::onAddFinished()
 
 void RowAddConnector::onBlueprintUploadFinished(const QString &correlationId, bool success, const QString &errorText)
 {
-    if (correlationId.isEmpty()) {
+    const QString corr = correlationId.trimmed();
+    if (corr.isEmpty()) {
         return;
     }
 
-    m_pendingBlueprintDrafts.remove(correlationId);
+    const bool hadTracking = m_uploadSentByCorrelation.contains(corr);
+    m_uploadSentByCorrelation.remove(corr);
+    m_uploadTotalByCorrelation.remove(corr);
+    if (hadTracking && m_activeBlueprintUploads > 0) {
+        --m_activeBlueprintUploads;
+    }
+    emitAggregatedBlueprintUploadProgress();
+    if (m_activeBlueprintUploads == 0) {
+        emit blueprintUploadBusyChanged(false);
+    }
+
+    m_pendingBlueprintDrafts.remove(corr);
 
     if (!success) {
         const QString msg = errorText.trimmed().isEmpty()
-                                ? QStringLiteral("Ошибка загрузки blueprint для correlationId=%1").arg(correlationId)
+                                ? QStringLiteral("Ошибка загрузки blueprint для correlationId=%1").arg(corr)
                                 : QStringLiteral("Ошибка загрузки blueprint для correlationId=%1: %2")
-                                      .arg(correlationId, errorText);
+                                      .arg(corr, errorText);
         emit rowAddError(msg);
         qWarning() << "[RowAddConnector] blueprint upload failed:" << msg;
     }

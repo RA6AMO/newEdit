@@ -28,6 +28,8 @@ public:
     void uploadOne(const UploadRequest &request, const QString &token);
 
 signals:
+    void uploadStarted(const QString &correlationId);
+    void uploadProgress(const QString &correlationId, qint64 sent, qint64 total);
     void uploadFinished(const QString &correlationId, bool success, const QString &errorText);
 
 private:

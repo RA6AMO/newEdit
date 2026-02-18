@@ -5,6 +5,8 @@
 #include <QPushButton>
 #include <QLineEdit>
 #include <QLabel>
+#include <QGuiApplication>
+#include <QProgressBar>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 
@@ -14,6 +16,8 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     : QMainWindow(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
+    m_progressBarMain = findChild<QProgressBar *>(QStringLiteral("progressBarMain"));
+    resetBlueprintUploadUi();
 
     if (lineEditID) {
         auto *idValidator = new QRegularExpressionValidator(QRegularExpression(QStringLiteral("^[0-9]*$")), lineEditID);
@@ -87,6 +91,10 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
                     infoLabel->setStyleSheet(QString());
                 }
             });
+    connect(tableInteract, &TableInteract::blueprintUploadBusyChanged,
+            this, &MainWindow::setBlueprintUploadBusy);
+    connect(tableInteract, &TableInteract::blueprintUploadProgress,
+            this, &MainWindow::updateBlueprintUploadProgress);
 
 }
 
@@ -112,6 +120,7 @@ void MainWindow::openAdditionalWindow()
 
 MainWindow::~MainWindow()
 {
+    resetBlueprintUploadUi();
     if (s_openWindows > 0) {
         --s_openWindows;
     }
@@ -120,4 +129,57 @@ MainWindow::~MainWindow()
 apiConnection* MainWindow::getApiConnection() const
 {
     return apiConnectionPTR;
+}
+
+void MainWindow::setBlueprintUploadBusy(bool busy)
+{
+    if (busy) {
+        if (m_progressBarMain) {
+            m_progressBarMain->show();
+        }
+        if (!m_blueprintUploadBusyCursorOwned) {
+            QGuiApplication::setOverrideCursor(Qt::BusyCursor);
+            m_blueprintUploadBusyCursorOwned = true;
+        }
+        return;
+    }
+
+    resetBlueprintUploadUi();
+}
+
+void MainWindow::updateBlueprintUploadProgress(qint64 sent, qint64 total)
+{
+    if (!m_progressBarMain) {
+        return;
+    }
+
+    m_progressBarMain->show();
+    if (total <= 0) {
+        m_progressBarMain->setRange(0, 0);
+        return;
+    }
+
+    qint64 safeSent = sent;
+    if (safeSent < 0) {
+        safeSent = 0;
+    } else if (safeSent > total) {
+        safeSent = total;
+    }
+
+    m_progressBarMain->setRange(0, 100);
+    m_progressBarMain->setValue(static_cast<int>((safeSent * 100) / total));
+}
+
+void MainWindow::resetBlueprintUploadUi()
+{
+    if (m_progressBarMain) {
+        m_progressBarMain->setRange(0, 100);
+        m_progressBarMain->setValue(0);
+        m_progressBarMain->hide();
+    }
+
+    if (m_blueprintUploadBusyCursorOwned) {
+        QGuiApplication::restoreOverrideCursor();
+        m_blueprintUploadBusyCursorOwned = false;
+    }
 }

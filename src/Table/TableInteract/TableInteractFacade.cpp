@@ -258,6 +258,13 @@ void TableInteract::setupConnections()
                 this, &TableInteract::onFindError);
     }
 
+    if (rowAddConnector) {
+        connect(rowAddConnector, &RowAddConnector::blueprintUploadBusyChanged,
+                this, &TableInteract::blueprintUploadBusyChanged);
+        connect(rowAddConnector, &RowAddConnector::blueprintUploadProgress,
+                this, &TableInteract::blueprintUploadProgress);
+    }
+
     connect(paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::totalCountChanged,
             this, &TableInteract::totalCountChanged);
     connect(paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::requestResetToFirstPage,

@@ -64,6 +64,8 @@ signals:
     // Просим просто эмитнуть текущий rangeChanged без изменения состояния.
     void requestEmitCurrentRange();
     void infoMessageChanged(const QString &message, bool isError);
+    void blueprintUploadBusyChanged(bool busy);
+    void blueprintUploadProgress(qint64 sent, qint64 total);
 
 private:
     TableDataModel *tableModel;

@@ -39,6 +39,8 @@ public slots:
 signals:
     void rowAddError(QString message);
     void rowAdd(quint64 rowId);
+    void blueprintUploadBusyChanged(bool busy);
+    void blueprintUploadProgress(qint64 sent, qint64 total);
 
 public:
     struct ValidationIssue {
@@ -48,6 +50,8 @@ public:
 
 private slots:
     void onAddFinished();
+    void onBlueprintUploadStarted(const QString &correlationId);
+    void onBlueprintUploadProgress(const QString &correlationId, qint64 sent, qint64 total);
     void onBlueprintUploadFinished(const QString &correlationId, bool success, const QString &errorText);
 
 private:
@@ -79,6 +83,7 @@ private:
 private:
     RowSendPlan buildPlanOrThrow(const NewRowDraft &draft);
     QNetworkReply *postWholeRow(const RowSendPlan &plan);
+    void emitAggregatedBlueprintUploadProgress();
 
 private:
     QString m_serverBaseUrl;
@@ -90,6 +95,9 @@ private:
 
     QHash<QNetworkReply *, QSharedPointer<RowSendPlan>> m_addRow;
     QHash<QString, PendingBlueprintDraft> m_pendingBlueprintDrafts;
+    QHash<QString, qint64> m_uploadSentByCorrelation;
+    QHash<QString, qint64> m_uploadTotalByCorrelation;
+    int m_activeBlueprintUploads = 0;
 
     QPointer<QWidget> m_dialogParent;
 };

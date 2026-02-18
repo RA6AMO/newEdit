@@ -11,6 +11,7 @@
 #define MAX_WINDOWS 4
 
 class PageTable;
+class QProgressBar;
 
 class MainWindow : public QMainWindow, private Ui::MainWindow
 {
@@ -25,6 +26,9 @@ public:
 
 private:
     void openAdditionalWindow();
+    void setBlueprintUploadBusy(bool busy);
+    void updateBlueprintUploadProgress(qint64 sent, qint64 total);
+    void resetBlueprintUploadUi();
 
     static int s_openWindows;
     bool isPrimaryWindow = false;
@@ -40,6 +44,8 @@ private:
 
     // Контроллер пагинации (page/rows/total) и синхронизация spinBox/lineEdit.
     QPointer<PageTable> pageTable;
+    QPointer<QProgressBar> m_progressBarMain;
+    bool m_blueprintUploadBusyCursorOwned = false;
 
     bool tableCreater();
     bool tableFiller(const QString& tableName);
