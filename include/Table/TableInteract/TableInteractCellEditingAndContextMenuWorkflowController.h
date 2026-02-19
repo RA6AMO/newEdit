@@ -14,6 +14,7 @@ class TableDataModel;
 class CellUpdateConnector;
 class RowDeleteConnector;
 class BlueprintRecipientConnector;
+class BlueprintUpdateConnector;
 class TableInteractImageRequestAndClipboardIntegrationController;
 class QModelIndex;
 
@@ -27,6 +28,7 @@ public:
         CellUpdateConnector *cellUpdateConnector,
         RowDeleteConnector *rowDeleteConnector,
         BlueprintRecipientConnector *blueprintRecipientConnector,
+        BlueprintUpdateConnector *blueprintUpdateConnector,
         TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
         std::shared_mutex *currentTableMutex,
         std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
@@ -61,6 +63,7 @@ private:
     CellUpdateConnector *m_cellUpdateConnector = nullptr;
     RowDeleteConnector *m_rowDeleteConnector = nullptr;
     BlueprintRecipientConnector *m_blueprintRecipientConnector = nullptr;
+    BlueprintUpdateConnector *m_blueprintUpdateConnector = nullptr;
     TableInteractImageRequestAndClipboardIntegrationController *m_imageRequestController = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;

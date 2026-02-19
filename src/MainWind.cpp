@@ -99,6 +99,10 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
             this, &MainWindow::setBlueprintDownloadBusy);
     connect(tableInteract, &TableInteract::blueprintDownloadProgress,
             this, &MainWindow::updateBlueprintDownloadProgress);
+    connect(tableInteract, &TableInteract::blueprintUpdateUploadBusyChanged,
+            this, &MainWindow::setBlueprintUpdateUploadBusy);
+    connect(tableInteract, &TableInteract::blueprintUpdateUploadProgress,
+            this, &MainWindow::updateBlueprintUpdateUploadProgress);
 
 }
 
@@ -139,7 +143,7 @@ void MainWindow::setBlueprintUploadBusy(bool busy)
 {
     m_blueprintUploadBusy = busy;
 
-    if (m_blueprintUploadBusy || m_blueprintDownloadBusy) {
+    if (m_blueprintUploadBusy || m_blueprintDownloadBusy || m_blueprintUpdateUploadBusy) {
         if (m_progressBarMain) {
             m_progressBarMain->show();
         }
@@ -156,6 +160,12 @@ void MainWindow::setBlueprintUploadBusy(bool busy)
 void MainWindow::setBlueprintDownloadBusy(bool busy)
 {
     m_blueprintDownloadBusy = busy;
+    setBlueprintUploadBusy(m_blueprintUploadBusy);
+}
+
+void MainWindow::setBlueprintUpdateUploadBusy(bool busy)
+{
+    m_blueprintUpdateUploadBusy = busy;
     setBlueprintUploadBusy(m_blueprintUploadBusy);
 }
 
@@ -187,10 +197,16 @@ void MainWindow::updateBlueprintDownloadProgress(qint64 sent, qint64 total)
     updateBlueprintUploadProgress(sent, total);
 }
 
+void MainWindow::updateBlueprintUpdateUploadProgress(qint64 sent, qint64 total)
+{
+    updateBlueprintUploadProgress(sent, total);
+}
+
 void MainWindow::resetBlueprintUploadUi()
 {
     m_blueprintUploadBusy = false;
     m_blueprintDownloadBusy = false;
+    m_blueprintUpdateUploadBusy = false;
 
     if (m_progressBarMain) {
         m_progressBarMain->setRange(0, 100);

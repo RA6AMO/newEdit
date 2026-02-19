@@ -2,6 +2,7 @@
 
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/BlueprintRecipientConnector.h"
+#include "Lan/BlueprintUpdateConnector.h"
 #include "Lan/ImageRecipientConnector.h"
 #include "Lan/FindByIdConnector.h"
 #include "Lan/RowAddConnector.h"
@@ -35,6 +36,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     rowDeleteConnector->setDialogParent(tableView);
     imageRecipientConnector = new ImageRecipientConnector(this);
     blueprintRecipientConnector = new BlueprintRecipientConnector(this);
+    blueprintUpdateConnector = new BlueprintUpdateConnector(this);
 
     filterDialog = new FilterDialog(tableView);
 
@@ -80,6 +82,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
         cellUpdateConnector,
         rowDeleteConnector,
         blueprintRecipientConnector,
+        blueprintUpdateConnector,
         imageRequestController,
         &mut_for_current_table,
         &currentTableData,
@@ -280,6 +283,19 @@ void TableInteract::setupConnections()
                     );
                 });
     }
+    if (blueprintUpdateConnector) {
+        connect(blueprintUpdateConnector, &BlueprintUpdateConnector::uploadStarted,
+                this, [this](qint64) { emit blueprintUpdateUploadBusyChanged(true); });
+        connect(blueprintUpdateConnector, &BlueprintUpdateConnector::uploadProgress,
+                this, [this](qint64, qint64 sent, qint64 total) { emit blueprintUpdateUploadProgress(sent, total); });
+        connect(blueprintUpdateConnector, &BlueprintUpdateConnector::uploadFinished,
+                this, &TableInteract::onBlueprintUpdateFinished);
+        connect(blueprintUpdateConnector, &BlueprintUpdateConnector::uploadFinished,
+                this, [this](qint64, bool, const QString &) {
+                    emit blueprintUpdateUploadBusyChanged(false);
+                    emit blueprintUpdateUploadProgress(0, 0);
+                });
+    }
 
     connect(paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::totalCountChanged,
             this, &TableInteract::totalCountChanged);
@@ -291,6 +307,20 @@ void TableInteract::setupConnections()
             this, &TableInteract::requestEmitCurrentRange);
     connect(tableStructureController, &TableInteractTableStructureAndViewConfigurationController::blueprintIconClicked,
             cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIconClicked);
+}
+
+void TableInteract::onBlueprintUpdateFinished(qint64 globalId, bool success, const QString &errorText)
+{
+    Q_UNUSED(globalId);
+    if (success) {
+        m_forceNextDataRequest = true;
+        emit requestEmitCurrentRange();
+    } else {
+        emit infoMessageChanged(
+            errorText.isEmpty() ? QStringLiteral("Ошибка обновления чертежа") : errorText,
+            true
+        );
+    }
 }
 
 void TableInteract::clearPendingFindContext()

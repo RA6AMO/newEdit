@@ -1,7 +1,9 @@
 #include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
 
+#include "Dialogs_for_row_add/BlueprintAdd.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
 #include "Lan/BlueprintRecipientConnector.h"
+#include "Lan/BlueprintUpdateConnector.h"
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/RowDeleteConnector.h"
 #include "Table/MainTable.h"
@@ -22,6 +24,7 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     CellUpdateConnector *cellUpdateConnector,
     RowDeleteConnector *rowDeleteConnector,
     BlueprintRecipientConnector *blueprintRecipientConnector,
+    BlueprintUpdateConnector *blueprintUpdateConnector,
     TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
@@ -35,6 +38,7 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     , m_cellUpdateConnector(cellUpdateConnector)
     , m_rowDeleteConnector(rowDeleteConnector)
     , m_blueprintRecipientConnector(blueprintRecipientConnector)
+    , m_blueprintUpdateConnector(blueprintUpdateConnector)
     , m_imageRequestController(imageRequestController)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
@@ -258,6 +262,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
 
     switch (type) {
     case TableColumnType::Image:
+    case TableColumnType::Blueprint:
     case TableColumnType::Integer:
     case TableColumnType::Double:
     case TableColumnType::Boolean:
@@ -324,6 +329,22 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 break;
             }
 
+            if (type == TableColumnType::Blueprint) {
+                if (!m_blueprintRecipientConnector) {
+                    break;
+                }
+                qint64 globalId = 0;
+                if (!getGlobalIdForIndex(index, globalId)) {
+                    QMessageBox::warning(m_tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось определить global_id детали"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+                m_blueprintRecipientConnector->requestMainBlueprint(globalId, true);
+                break;
+            }
+
             if (!m_tableModel) {
                 break;
             }
@@ -351,6 +372,40 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             if (!m_tableModel) {
                 break;
             }
+
+            if (type == TableColumnType::Blueprint) {
+                qint64 globalId = 0;
+                if (!getGlobalIdForIndex(index, globalId)) {
+                    QMessageBox::warning(m_tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось определить global_id детали"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+                const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
+                const EditResult result = BlueprintAddDialog::editForUpdate(m_tableView, title);
+                if (result.nav != EditNav::Next) {
+                    break;
+                }
+                if (!m_blueprintUpdateConnector) {
+                    break;
+                }
+                if (!result.payload || result.payload->kind != EditPayload::Kind::BlueprintDraft) {
+                    break;
+                }
+                const QVariantMap draft = result.payload->meta;
+                const QString filePath = draft.value(QStringLiteral("filePath")).toString().trimmed();
+                if (filePath.isEmpty()) {
+                    QMessageBox::warning(m_tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не указан файл чертежа"),
+                                         QMessageBox::Ok);
+                    break;
+                }
+                m_blueprintUpdateConnector->uploadOne(globalId, draft, filePath);
+                break;
+            }
+
             EditResult initial;
             const QVariant v = m_tableModel->data(index, Qt::EditRole);
             initial.itsNullable = desc.isNullable;
@@ -386,13 +441,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 break;
             }
 
-            if (type == TableColumnType::Blueprint) {
-                QMessageBox::information(m_tableView,
-                                         QStringLiteral("Информация"),
-                                         QStringLiteral("Черновик чертежа сохранен локально. Сетевая отправка пока не реализована."),
-                                         QMessageBox::Ok);
-                break;
-            }
             if (!m_cellUpdateConnector) {
                 break;
             }

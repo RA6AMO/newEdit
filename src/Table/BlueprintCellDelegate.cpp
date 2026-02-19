@@ -10,7 +10,8 @@ namespace {
 constexpr int kPaddingX = 6;
 constexpr int kPaddingY = 2;
 constexpr int kIconTextSpacing = 6;
-constexpr int kMaxIconSide = 20;
+constexpr int kMinIconSide = 16;
+constexpr double kIconSizeRatio = 0.85;
 const QString kBlueprintIconPath = QStringLiteral(":/icons/BLUEPRINT.PNG");
 }
 
@@ -98,7 +99,10 @@ QRect BlueprintCellDelegate::iconRectForOption(const QStyleOptionViewItem &optio
         return QRect();
     }
 
-    const int iconSide = qMin(kMaxIconSide, contentRect.height());
+    const int maxSide = qMin(contentRect.width(), contentRect.height());
+    const int iconSide = qBound(kMinIconSide,
+                                static_cast<int>(maxSide * kIconSizeRatio),
+                                maxSide);
     const int y = contentRect.top() + (contentRect.height() - iconSide) / 2;
     const int x = contentRect.right() - iconSide + 1;
     return QRect(x, y, iconSide, iconSide);

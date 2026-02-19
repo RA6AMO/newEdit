@@ -364,3 +364,26 @@ EditResult BlueprintAddDialog::edit(QWidget *parent,
 
     return out;
 }
+
+EditResult BlueprintAddDialog::editForUpdate(QWidget *parent, const QString &fieldTitle)
+{
+    BlueprintAddDialog dlg(parent);
+    DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
+    DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, false, true,
+                                        QStringLiteral("Обновить"), QStringLiteral("Обновить"));
+
+    const int result = dlg.exec();
+
+    EditResult out;
+    out.itsNullable = false;
+    out.itsNull = false;
+
+    if (result == ResultNext) {
+        out.nav = EditNav::Next;
+        out.setBlueprintPayload(dlg.buildDraft());
+    } else {
+        out.nav = EditNav::Cancel;
+    }
+
+    return out;
+}

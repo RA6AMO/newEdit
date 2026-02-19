@@ -19,6 +19,8 @@ public:
                            bool canGoBack,
                            bool isLast);
 
+    static EditResult editForUpdate(QWidget *parent, const QString &fieldTitle);
+
 private slots:
     void onBackClicked();
     void onCancelClicked();

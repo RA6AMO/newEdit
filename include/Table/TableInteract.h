@@ -22,6 +22,7 @@ class CellUpdateConnector;
 class RowDeleteConnector;
 class ImageRecipientConnector;
 class BlueprintRecipientConnector;
+class BlueprintUpdateConnector;
 class FilterDialog;
 class TableInteractTableStructureAndViewConfigurationController;
 class TableInteractPaginationFilteringAndDataRequestController;
@@ -69,6 +70,8 @@ signals:
     void blueprintUploadProgress(qint64 sent, qint64 total);
     void blueprintDownloadBusyChanged(bool busy);
     void blueprintDownloadProgress(qint64 sent, qint64 total);
+    void blueprintUpdateUploadBusyChanged(bool busy);
+    void blueprintUpdateUploadProgress(qint64 sent, qint64 total);
 
 private:
     TableDataModel *tableModel;
@@ -81,6 +84,7 @@ private:
     RowDeleteConnector *rowDeleteConnector;
     ImageRecipientConnector *imageRecipientConnector;
     BlueprintRecipientConnector *blueprintRecipientConnector;
+    BlueprintUpdateConnector *blueprintUpdateConnector;
     FilterDialog *filterDialog;
     TableInteractTableStructureAndViewConfigurationController *tableStructureController;
     TableInteractPaginationFilteringAndDataRequestController *paginationFilteringController;
@@ -109,6 +113,7 @@ private:
     void clearPendingFindContext();
 
 private slots:
+    void onBlueprintUpdateFinished(qint64 globalId, bool success, const QString &errorText);
     void onFindResolved(qint64 globalId, bool exists, int nodeId, quint64 findSeq);
     void onFindError(QString message, quint64 findSeq);
     void onTableColumnsReceivedForFind(int nodeId,

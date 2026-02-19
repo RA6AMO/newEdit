@@ -28,8 +28,10 @@ private:
     void openAdditionalWindow();
     void setBlueprintUploadBusy(bool busy);
     void setBlueprintDownloadBusy(bool busy);
+    void setBlueprintUpdateUploadBusy(bool busy);
     void updateBlueprintUploadProgress(qint64 sent, qint64 total);
     void updateBlueprintDownloadProgress(qint64 sent, qint64 total);
+    void updateBlueprintUpdateUploadProgress(qint64 sent, qint64 total);
     void resetBlueprintUploadUi();
 
     static int s_openWindows;
@@ -50,6 +52,7 @@ private:
     bool m_blueprintUploadBusyCursorOwned = false;
     bool m_blueprintUploadBusy = false;
     bool m_blueprintDownloadBusy = false;
+    bool m_blueprintUpdateUploadBusy = false;
 
     bool tableCreater();
     bool tableFiller(const QString& tableName);
