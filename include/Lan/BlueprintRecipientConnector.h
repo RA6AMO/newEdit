@@ -35,7 +35,7 @@ private:
 
     QString m_serverBaseUrl;
     QString m_token;
-    QString m_path = QStringLiteral("/blueprint/getMainByGlobalId");
+    QString m_path = QStringLiteral("/blueprint/get");
     QNetworkAccessManager *m_networkManager = nullptr;
     QHash<QNetworkReply *, qint64> m_inFlightReplies;
     bool m_isBusy = false;
