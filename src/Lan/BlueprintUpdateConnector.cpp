@@ -21,7 +21,7 @@ QString buildServerBaseUrl()
 {
     return QStringLiteral("http://") + QStringLiteral(SERVER_ADDRESS) + QStringLiteral(":") + QStringLiteral(SERVER_PORT);
 }
-static constexpr int kUploadTimeoutMs = 30 * 1000;
+static constexpr int kUploadTimeoutMs = 90 * 1000;
 }
 
 BlueprintUpdateConnector::BlueprintUpdateConnector(QObject *parent)
@@ -153,7 +153,7 @@ void BlueprintUpdateConnector::uploadOne(qint64 globalId, const QVariantMap &dra
         }
 
         if (body.isEmpty()) {
-            emit uploadFinished(globalId, true, QString());
+            emit uploadFinished(globalId, false, QStringLiteral("blueprint update: empty response body"));
             reply->deleteLater();
             return;
         }
@@ -176,6 +176,12 @@ void BlueprintUpdateConnector::uploadOne(qint64 globalId, const QVariantMap &dra
         const QString msg = extractCommonServerErrorMessage(root);
         if (!msg.isEmpty()) {
             emit uploadFinished(globalId, false, msg);
+            reply->deleteLater();
+            return;
+        }
+
+        if (!root.contains(QStringLiteral("ok")) || !root.value(QStringLiteral("ok")).toBool(false)) {
+            emit uploadFinished(globalId, false, QStringLiteral("blueprint update: invalid response (ok required)"));
             reply->deleteLater();
             return;
         }

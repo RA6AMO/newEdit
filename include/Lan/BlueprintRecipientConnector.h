@@ -17,7 +17,7 @@ public:
     void setEndpointPath(QString path);
 
 public slots:
-    void requestMainBlueprint(qint64 globalId, bool detail = true);
+    void requestMainBlueprint(qint64 globalId, bool detail = true, const QString &savePath = QString());
 
 signals:
     void downloadBusyChanged(bool busy);

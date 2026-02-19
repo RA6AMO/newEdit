@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -73,7 +74,7 @@ void BlueprintRecipientConnector::setEndpointPath(QString path)
     m_path = std::move(path);
 }
 
-void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool detail)
+void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool detail, const QString &savePath)
 {
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
@@ -97,6 +98,9 @@ void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool det
 
     QNetworkReply *reply = m_networkManager->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     reply->setProperty("globalId", globalId);
+    if (!savePath.isEmpty()) {
+        reply->setProperty("savePath", savePath);
+    }
     m_inFlightReplies.insert(reply, globalId);
 
     if (m_inFlightReplies.size() == 1) {
@@ -184,6 +188,32 @@ void BlueprintRecipientConnector::onFinished()
     }
     if (!out.commit()) {
         emit downloadError(QStringLiteral("Не удалось сохранить файл"), globalId);
+        finishAndCleanup();
+        return;
+    }
+
+    const QString targetSavePath = reply->property("savePath").toString();
+    if (!targetSavePath.isEmpty()) {
+        const QFileInfo targetInfo(targetSavePath);
+        const QDir targetDir = targetInfo.absoluteDir();
+        if (!targetDir.exists() && !targetDir.mkpath(QStringLiteral("."))) {
+            emit downloadError(QStringLiteral("Не удалось создать папку для сохранения"), globalId);
+            QFile::remove(filePath);
+            finishAndCleanup();
+            return;
+        }
+        if (!QFile::copy(filePath, targetSavePath)) {
+            emit downloadError(QStringLiteral("Не удалось скопировать файл в выбранное место"), globalId);
+            QFile::remove(filePath);
+            finishAndCleanup();
+            return;
+        }
+        QFile::remove(filePath);
+        const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(targetSavePath));
+        if (!opened) {
+            emit downloadError(QStringLiteral("Файл сохранён, но не удалось открыть его приложением по умолчанию"), globalId);
+        }
+        emit downloadFinished(targetSavePath, globalId);
         finishAndCleanup();
         return;
     }

@@ -14,9 +14,12 @@
 #include <QClipboard>
 #include <QDate>
 #include <QDateTime>
+#include <QDir>
+#include <QFileDialog>
 #include <QGuiApplication>
 #include <QMessageBox>
 #include <QMenu>
+#include <QStandardPaths>
 
 TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditingAndContextMenuWorkflowController(
     MainTable *tableView,
@@ -341,7 +344,16 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                                          QMessageBox::Ok);
                     break;
                 }
-                m_blueprintRecipientConnector->requestMainBlueprint(globalId, true);
+                QString initialDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+                if (initialDir.isEmpty()) {
+                    initialDir = QDir::homePath();
+                }
+                const QString suggestedPath = initialDir + QChar('/') + QStringLiteral("blueprint_") + QString::number(globalId) + QStringLiteral(".bin");
+                const QString filter = QStringLiteral("Чертежи (*.pdf *.dwg *.dxf);;Все файлы (*)");
+                const QString chosenPath = QFileDialog::getSaveFileName(m_tableView, QStringLiteral("Сохранить как"), suggestedPath, filter);
+                if (!chosenPath.isEmpty()) {
+                    m_blueprintRecipientConnector->requestMainBlueprint(globalId, true, chosenPath);
+                }
                 break;
             }
 
