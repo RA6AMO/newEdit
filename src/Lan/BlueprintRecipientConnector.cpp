@@ -6,6 +6,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -18,6 +19,15 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QWidget>
+
+#include <thread>
+
+#ifdef Q_OS_WIN
+#include <objbase.h>
+#include <shellapi.h>
+#include <windows.h>
+#endif
 
 namespace {
 QString buildServerBaseUrl()
@@ -40,6 +50,33 @@ QString extractServerErrorMessage(const QByteArray &payload)
     const QJsonObject root = doc.object();
     const QJsonObject errorObj = root.value(QStringLiteral("error")).toObject();
     return errorObj.value(QStringLiteral("message")).toString().trimmed();
+}
+
+void openFileInBackground(const QString &filePath)
+{
+    const QString path = filePath;
+    std::thread([path]() {
+#ifdef Q_OS_WIN
+        const std::wstring nativePath = QDir::toNativeSeparators(path).toStdWString();
+
+        const HRESULT comInitResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+        SHELLEXECUTEINFOW executeInfo{};
+        executeInfo.cbSize = sizeof(executeInfo);
+        executeInfo.fMask = SEE_MASK_FLAG_NO_UI;
+        executeInfo.lpVerb = L"open";
+        executeInfo.lpFile = nativePath.c_str();
+        executeInfo.nShow = SW_SHOWNORMAL;
+
+        ShellExecuteExW(&executeInfo);
+
+        if (SUCCEEDED(comInitResult)) {
+            CoUninitialize();
+        }
+#else
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+#endif
+    }).detach();
 }
 }
 
@@ -74,7 +111,13 @@ void BlueprintRecipientConnector::setEndpointPath(QString path)
     m_path = std::move(path);
 }
 
-void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool detail, const QString &savePath)
+void BlueprintRecipientConnector::setDialogParent(QWidget *parent)
+{
+    m_dialogParent = parent;
+}
+
+void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool detail,
+                                                       const QString &savePath, bool copy)
 {
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
@@ -91,6 +134,9 @@ void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool det
     QJsonObject body;
     body.insert(QStringLiteral("global_id"), globalId);
     body.insert(QStringLiteral("detail"), detail);
+    if (copy) {
+        body.insert(QStringLiteral("copy"), true);
+    }
 
     QNetworkRequest request(QUrl(m_serverBaseUrl + m_path));
     request.setRawHeader("token", m_token.toUtf8());
@@ -193,6 +239,9 @@ void BlueprintRecipientConnector::onFinished()
     }
 
     const QString targetSavePath = reply->property("savePath").toString();
+    const QByteArray copyHeader = reply->rawHeader("X-Blueprint-Copy");
+    const bool isCopy = (copyHeader == "true");
+
     if (!targetSavePath.isEmpty()) {
         const QFileInfo targetInfo(targetSavePath);
         const QDir targetDir = targetInfo.absoluteDir();
@@ -209,23 +258,46 @@ void BlueprintRecipientConnector::onFinished()
             return;
         }
         QFile::remove(filePath);
-        const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(targetSavePath));
-        if (!opened) {
-            emit downloadError(QStringLiteral("Файл сохранён, но не удалось открыть его приложением по умолчанию"), globalId);
-        }
+        openFileInBackground(targetSavePath);
         emit downloadFinished(targetSavePath, globalId);
         finishAndCleanup();
         return;
     }
 
-    const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(filePath));
-    if (!opened) {
-        emit downloadError(QStringLiteral("Файл скачан, но не удалось открыть его приложением по умолчанию"), globalId);
-        emit downloadFinished(filePath, globalId);
+    if (isCopy) {
+        QString initialDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        if (initialDir.isEmpty()) {
+            initialDir = QDir::homePath();
+        }
+        const QString ext = QFileInfo(fileName).completeSuffix();
+        const QString extSuffix = ext.isEmpty() ? QStringLiteral("bin") : ext;
+        const QString suggestedPath = initialDir + QChar('/') + QStringLiteral("blueprint_") + QString::number(globalId) + QChar('.') + extSuffix;
+        const QString filter = QStringLiteral("Чертежи (*.pdf *.dwg *.dxf);;Все файлы (*)");
+        const QString chosenPath = QFileDialog::getSaveFileName(m_dialogParent, QStringLiteral("Сохранить как"), suggestedPath, filter);
+        if (!chosenPath.isEmpty()) {
+            const QFileInfo targetInfo(chosenPath);
+            const QDir targetDir = targetInfo.absoluteDir();
+            if (targetDir.exists() || targetDir.mkpath(QStringLiteral("."))) {
+                if (QFile::copy(filePath, chosenPath)) {
+                    QFile::remove(filePath);
+                    // При копировании файл не открываем
+                    emit downloadFinished(chosenPath, globalId);
+                } else {
+                    emit downloadError(QStringLiteral("Не удалось скопировать файл в выбранное место"), globalId);
+                    QFile::remove(filePath);
+                }
+            } else {
+                emit downloadError(QStringLiteral("Не удалось создать папку для сохранения"), globalId);
+                QFile::remove(filePath);
+            }
+        } else {
+            QFile::remove(filePath);
+        }
         finishAndCleanup();
         return;
     }
 
+    openFileInBackground(filePath);
     emit downloadFinished(filePath, globalId);
     finishAndCleanup();
 }
@@ -246,6 +318,14 @@ QString BlueprintRecipientConnector::extractFilename(QNetworkReply *reply, qint6
 {
     if (!reply) {
         return QStringLiteral("blueprint_%1.bin").arg(globalId);
+    }
+
+    const QByteArray extHeader = reply->rawHeader("X-File-Extension");
+    if (!extHeader.isEmpty()) {
+        const QString ext = QString::fromUtf8(extHeader).trimmed();
+        if (!ext.isEmpty()) {
+            return QStringLiteral("blueprint_%1.%2").arg(globalId).arg(ext);
+        }
     }
 
     const QByteArray cd = reply->rawHeader("Content-Disposition");

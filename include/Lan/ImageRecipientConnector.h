@@ -39,12 +39,14 @@ signals:
 
     // Основной сигнал: одна бинарная часть (одно изображение из image_* слота).
     // dbName — имя колонки (image_...)
+    // fileExtension — расширение из заголовка X-File-Extension (pdf, png и т.д.), может быть пустым
     void imagePartReceived(int nodeId,
                            quint64 rowId,
                            bool small,
                            const QString &dbName,
                            const QString &reason,
                            const QImage &image,
+                           const QString &fileExtension,
                            quint64 requestSeq);
 
 private slots:

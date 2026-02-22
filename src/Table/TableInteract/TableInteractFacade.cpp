@@ -36,6 +36,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     rowDeleteConnector->setDialogParent(tableView);
     imageRecipientConnector = new ImageRecipientConnector(this);
     blueprintRecipientConnector = new BlueprintRecipientConnector(this);
+    blueprintRecipientConnector->setDialogParent(tableView);
     blueprintUpdateConnector = new BlueprintUpdateConnector(this);
 
     filterDialog = new FilterDialog(tableView);

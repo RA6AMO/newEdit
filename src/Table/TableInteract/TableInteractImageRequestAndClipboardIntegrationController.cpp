@@ -90,11 +90,13 @@ void TableInteractImageRequestAndClipboardIntegrationController::onImagePartRece
     const QString &dbName,
     const QString &reason,
     const QImage &image,
+    const QString &fileExtension,
     quint64 requestSeq
 )
 {
     Q_UNUSED(small);
     Q_UNUSED(requestSeq);
+    Q_UNUSED(fileExtension);
 
     if (!m_tableModel || !m_currentNodeId || !m_currentTableMutex || !m_currentTableData) {
         return;

@@ -5,6 +5,7 @@
 
 class QNetworkAccessManager;
 class QNetworkReply;
+class QWidget;
 
 class BlueprintRecipientConnector : public QObject
 {
@@ -15,9 +16,11 @@ public:
     ~BlueprintRecipientConnector() override;
 
     void setEndpointPath(QString path);
+    void setDialogParent(QWidget *parent);
 
 public slots:
-    void requestMainBlueprint(qint64 globalId, bool detail = true, const QString &savePath = QString());
+    void requestMainBlueprint(qint64 globalId, bool detail = true,
+                              const QString &savePath = QString(), bool copy = false);
 
 signals:
     void downloadBusyChanged(bool busy);
@@ -39,4 +42,5 @@ private:
     QNetworkAccessManager *m_networkManager = nullptr;
     QHash<QNetworkReply *, qint64> m_inFlightReplies;
     bool m_isBusy = false;
+    QWidget *m_dialogParent = nullptr;
 };

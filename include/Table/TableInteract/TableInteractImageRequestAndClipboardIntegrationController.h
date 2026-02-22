@@ -39,6 +39,7 @@ public slots:
                              const QString &dbName,
                              const QString &reason,
                              const QImage &image,
+                             const QString &fileExtension,
                              quint64 requestSeq);
     void onImageReceived(int nodeId, quint64 rowId, bool small, quint64 requestSeq);
     void handleImagesError(const QString &message);

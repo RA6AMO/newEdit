@@ -344,16 +344,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                                          QMessageBox::Ok);
                     break;
                 }
-                QString initialDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-                if (initialDir.isEmpty()) {
-                    initialDir = QDir::homePath();
-                }
-                const QString suggestedPath = initialDir + QChar('/') + QStringLiteral("blueprint_") + QString::number(globalId) + QStringLiteral(".bin");
-                const QString filter = QStringLiteral("Чертежи (*.pdf *.dwg *.dxf);;Все файлы (*)");
-                const QString chosenPath = QFileDialog::getSaveFileName(m_tableView, QStringLiteral("Сохранить как"), suggestedPath, filter);
-                if (!chosenPath.isEmpty()) {
-                    m_blueprintRecipientConnector->requestMainBlueprint(globalId, true, chosenPath);
-                }
+                m_blueprintRecipientConnector->requestMainBlueprint(globalId, true, QString(), true);
                 break;
             }
 

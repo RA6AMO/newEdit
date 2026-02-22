@@ -381,6 +381,7 @@ void ImageRecipientConnector::onFinished()
         // Бинарная часть (изображение)
         const QByteArray rowIdH = headers.value("x-row-id");
         const QByteArray dbNameH = headers.value("x-db-name");
+        const QString fileExtension = QString::fromUtf8(headers.value("x-file-extension").trimmed());
         if (rowIdH.isEmpty() || dbNameH.isEmpty()) {
             // Это может быть не-изображение или неконсистентная часть — пропускаем.
             continue;
@@ -409,7 +410,7 @@ void ImageRecipientConnector::onFinished()
             }
         }
 
-        emit imagePartReceived(nodeId, partRowId, small, dbName, reason, img, seq);
+        emit imagePartReceived(nodeId, partRowId, small, dbName, reason, img, fileExtension, seq);
     }
 
     if (!aggregatedErrors.isEmpty()) {
