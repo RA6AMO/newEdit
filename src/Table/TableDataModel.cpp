@@ -307,6 +307,13 @@ QVariant TableDataModel::data(const QModelIndex &index, int role) const
         return v.toString();
     }
 
+    case TableColumnType::TechProcess: {
+        bool ok = false;
+        const qint64 n = v.toLongLong(&ok);
+        if (ok) return n;
+        return v.toString();
+    }
+
     default:
         // Все остальные (сложные) типы пока не показываем
         return QVariant();

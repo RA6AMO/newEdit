@@ -8,6 +8,7 @@
 #include "Table/MainTable.h"
 #include "Table/TableCellImage.h"
 #include "Table/TableDataModel.h"
+#include "Table/TechProcessCellDelegate.h"
 
 #include <QFontMetrics>
 #include <QHeaderView>
@@ -216,6 +217,15 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
                 handleBlueprintTextClick(tableName, descriptor.dbName, index);
             });
             m_tableView->setItemDelegateForColumn(col, delegate);
+        } else if (descriptor.type == TableColumnType::TechProcess) {
+            TechProcessCellDelegate *delegate = new TechProcessCellDelegate(m_tableView);
+            connect(delegate, &TechProcessCellDelegate::iconClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
+                handleTechProcessClick(tableName, descriptor.dbName, index);
+            });
+            connect(delegate, &TechProcessCellDelegate::textClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
+                handleTechProcessClick(tableName, descriptor.dbName, index);
+            });
+            m_tableView->setItemDelegateForColumn(col, delegate);
         } else if (descriptor.type == TableColumnType::Image) {
             // Делегат для изображения: рисует превью.
             ImageCellDelegate *delegate = new ImageCellDelegate(m_tableView);
@@ -401,6 +411,63 @@ void TableInteractTableStructureAndViewConfigurationController::handleBlueprintT
     DrillDownRequest request;
     request.openInNewWindow = true;
     request.targetNodeId = 4;
+    request.equalsFilters.push_back(filter);
+    emit drillDownRequested(request);
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleTechProcessClick(
+    const QString &tableName,
+    const QString &dbName,
+    const QModelIndex &index
+)
+{
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+
+    const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
+        ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
+        : tableName.trimmed().toLower();
+    if (normalizedTableName != QStringLiteral("details_catalog")) {
+        return;
+    }
+    if (dbName != QStringLiteral("tech_process_count")) {
+        return;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        columns = m_currentTableData->second;
+    }
+
+    int globalIdColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == QStringLiteral("global_id")) {
+            globalIdColIdx = i;
+            break;
+        }
+    }
+    if (globalIdColIdx < 0) {
+        return;
+    }
+
+    const QModelIndex globalIdIndex = m_tableModel->index(index.row(), globalIdColIdx);
+    const QVariant globalIdValue = m_tableModel->data(globalIdIndex, Qt::EditRole);
+    bool ok = false;
+    const qint64 globalId = globalIdValue.toLongLong(&ok);
+    if (!ok || globalId <= 0) {
+        return;
+    }
+
+    DrillDownFilterEquals filter;
+    filter.dbName = QStringLiteral("detail_global_id");
+    filter.type = TableColumnType::Integer;
+    filter.value = globalId;
+
+    DrillDownRequest request;
+    request.openInNewWindow = true;
+    request.targetNodeId = 5;
     request.equalsFilters.push_back(filter);
     emit drillDownRequested(request);
 }

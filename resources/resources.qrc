@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file alias="icons/BLUEPRINT.PNG">icons/BLUEPRINT.PNG</file>
+        <file alias="icons/Tech_Process.PNG">icons/Tech_Process.PNG</file>
     </qresource>
 </RCC>
