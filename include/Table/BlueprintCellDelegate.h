@@ -20,7 +20,9 @@ public:
 
 signals:
     void iconClicked(const QModelIndex &index);
+    void textClicked(const QModelIndex &index);
 
 private:
     QRect iconRectForOption(const QStyleOptionViewItem &option) const;
+    QRect textRectForOption(const QStyleOptionViewItem &option) const;
 };

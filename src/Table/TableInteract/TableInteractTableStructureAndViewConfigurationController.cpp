@@ -69,15 +69,30 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
     lock.unlock();
 
     if (m_tableView) {
-        int idColIdx = -1;
-        for (int i = 0; i < columns.size(); ++i) {
-            if (columns[i].dbName == QStringLiteral("id")) {
-                idColIdx = i;
-                break;
-            }
+        QVector<QString> columnsToHide = {
+            QStringLiteral("id")
+        };
+
+        const QString normalizedTableName = table.trimmed().toLower().contains(QStringLiteral("."))
+            ? table.trimmed().toLower().section(QStringLiteral("."), -1)
+            : table.trimmed().toLower();
+
+        if (normalizedTableName == QStringLiteral("blueprint_details")) {
+            columnsToHide += {
+                QStringLiteral("detail_id"),
+                QStringLiteral("bucket"),
+                QStringLiteral("object_key"),
+                QStringLiteral("filename_original"),
+                QStringLiteral("mime_type"),
+                QStringLiteral("size_bytes")
+                //,QStringLiteral("blue_code")
+            };
         }
-        if (idColIdx >= 0) {
-            m_tableView->setColumnHidden(idColIdx, true);
+
+        for (int i = 0; i < columns.size(); ++i) {
+            if (columnsToHide.contains(columns[i].dbName)) {
+                m_tableView->setColumnHidden(i, true);
+            }
         }
     }
 
@@ -170,6 +185,13 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
     const QVector<ColumnDescriptor> &columns = m_currentTableData->second;
     lock.unlock();
 
+    // Важно: делегаты живут на уровне view/колонок и не сбрасываются reset-ом модели.
+    // Перед назначением новых делегатов очищаем привязки для всех текущих колонок.
+    const int assignedColumns = m_tableModel->columnCount();
+    for (int col = 0; col < assignedColumns; ++col) {
+        m_tableView->setItemDelegateForColumn(col, nullptr);
+    }
+
     // Проходим по всем колонкам и назначаем делегаты для ButtonDelegate
     for (int col = 0; col < columns.size() && col < m_tableModel->columnCount(); ++col) {
         const ColumnDescriptor &descriptor = columns[col];
@@ -190,6 +212,9 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
             connect(delegate, &BlueprintCellDelegate::iconClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
                 handleBlueprintIconClick(tableName, descriptor.dbName, index);
             });
+            connect(delegate, &BlueprintCellDelegate::textClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
+                handleBlueprintTextClick(tableName, descriptor.dbName, index);
+            });
             m_tableView->setItemDelegateForColumn(col, delegate);
         } else if (descriptor.type == TableColumnType::Image) {
             // Делегат для изображения: рисует превью.
@@ -197,6 +222,8 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
             m_tableView->setItemDelegateForColumn(col, delegate);
         }
     }
+
+    m_tableView->viewport()->update();
 
     // Вариант B: TableInteract сам данные не запрашивает.
     // Просим пагинацию сброситься на 1 страницу и эмитнуть rangeChanged,
@@ -319,4 +346,61 @@ void TableInteractTableStructureAndViewConfigurationController::handleBlueprintI
              << "column:" << index.column();
 
     emit blueprintIconClicked(index);
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleBlueprintTextClick(
+    const QString &tableName,
+    const QString &dbName,
+    const QModelIndex &index
+)
+{
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+
+    const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
+        ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
+        : tableName.trimmed().toLower();
+    if (normalizedTableName != QStringLiteral("details_catalog")) {
+        return;
+    }
+    if (dbName != QStringLiteral("blueprint_details_count")) {
+        return;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        columns = m_currentTableData->second;
+    }
+
+    int globalIdColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == QStringLiteral("global_id")) {
+            globalIdColIdx = i;
+            break;
+        }
+    }
+    if (globalIdColIdx < 0) {
+        return;
+    }
+
+    const QModelIndex globalIdIndex = m_tableModel->index(index.row(), globalIdColIdx);
+    const QVariant globalIdValue = m_tableModel->data(globalIdIndex, Qt::EditRole);
+    bool ok = false;
+    const qint64 globalId = globalIdValue.toLongLong(&ok);
+    if (!ok || globalId <= 0) {
+        return;
+    }
+
+    DrillDownFilterEquals filter;
+    filter.dbName = QStringLiteral("detail_global_id");
+    filter.type = TableColumnType::Integer;
+    filter.value = globalId;
+
+    DrillDownRequest request;
+    request.openInNewWindow = true;
+    request.targetNodeId = 4;
+    request.equalsFilters.push_back(filter);
+    emit drillDownRequested(request);
 }

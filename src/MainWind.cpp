@@ -6,6 +6,7 @@
 #include <QLineEdit>
 #include <QLabel>
 #include <QGuiApplication>
+#include <QMessageBox>
 #include <QProgressBar>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
@@ -63,6 +64,8 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
             connect(openOtherWindowButton, &QPushButton::clicked, this, &MainWindow::openAdditionalWindow);
         }
     }
+    connect(tableInteract, &TableInteract::requestOpenDrillDownWindow,
+            this, &MainWindow::openDrillDownWindow);
 
     // PageTable -> TableInteract: когда меняется страница/лимит, запрашиваем нужный диапазон.
     connect(pageTable, &PageTable::rangeChanged,
@@ -124,6 +127,33 @@ void MainWindow::openAdditionalWindow()
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->show();
     window->inicialiseTable();
+}
+
+void MainWindow::openDrillDownWindow(const DrillDownRequest &request)
+{
+    if (!request.openInNewWindow) {
+        if (tableInteract) {
+            tableInteract->executeDrillDown(request);
+        }
+        return;
+    }
+    if (!isPrimaryWindow) {
+        return;
+    }
+    if (s_openWindows >= MAX_WINDOWS) {
+        QMessageBox::information(this,
+                                 QStringLiteral("Информация"),
+                                 QStringLiteral("Открыто максимум окон"),
+                                 QMessageBox::Ok);
+        return;
+    }
+
+    auto *window = new MainWindow(apiConnectionPTR, nullptr);
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->show();
+    if (window->tableInteract) {
+        window->tableInteract->executeDrillDown(request);
+    }
 }
 
 MainWindow::~MainWindow()

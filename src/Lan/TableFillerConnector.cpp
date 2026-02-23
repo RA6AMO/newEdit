@@ -93,12 +93,38 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
     };
 
+    static const QHash<QString, QString> blueprintDetailsRu = {
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
+        { QStringLiteral("global_id"), QStringLiteral("Глобальный ID записи") },
+        { QStringLiteral("detail_id"), QStringLiteral("Локальный ID детали") },
+        { QStringLiteral("detail_global_id"), QStringLiteral("Глобальный ID детали") },
+        { QStringLiteral("blue_code"), QStringLiteral("Код чертежа") },
+        { QStringLiteral("blue_name"), QStringLiteral("Наименование чертежа") },
+        { QStringLiteral("revision"), QStringLiteral("Ревизия") },
+        { QStringLiteral("blueprint_version_num"), QStringLiteral("Номер версии чертежа") },
+        { QStringLiteral("status"), QStringLiteral("Статус") },
+        { QStringLiteral("bucket"), QStringLiteral("Хранилище (bucket)") },
+        { QStringLiteral("object_key"), QStringLiteral("Ключ объекта") },
+        { QStringLiteral("filename_original"), QStringLiteral("Исходное имя файла") },
+        { QStringLiteral("mime_type"), QStringLiteral("MIME-тип") },
+        { QStringLiteral("size_bytes"), QStringLiteral("Размер файла, байт") },
+        { QStringLiteral("effective_from"), QStringLiteral("Действует с") },
+        { QStringLiteral("effective_to"), QStringLiteral("Действует до") },
+        { QStringLiteral("notes"), QStringLiteral("Примечания") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("created_at"), QStringLiteral("Создана") },
+        { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+    };
+
     const QHash<QString, QString> *ruMap = nullptr;
     if (normalizedTableName == QStringLiteral("milling_tool_catalog") ||
         normalizedTableName == QStringLiteral("mills_catalog")) {
         ruMap = &millingRu;
     } else if (normalizedTableName == QStringLiteral("details_catalog")) {
         ruMap = &detailsRu;
+    } else if (normalizedTableName == QStringLiteral("blueprint_details")) {
+        ruMap = &blueprintDetailsRu;
     }
 
     if (ruMap == nullptr) {
@@ -253,9 +279,9 @@ void TableFillerConnector::ReplyAboutTable()
             d.type = TableColumnType::ButtonDelegate;
         } else if (dbName.startsWith(QStringLiteral("delegate_custom"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::CustomDelegate;
-        } else if (dbName.compare(QStringLiteral("blueprint_details_count"), Qt::CaseInsensitive) == 0) {
+        } else if (dbName.startsWith(QStringLiteral("blueprint_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::Blueprint;
-        } else if (dbName.compare(QStringLiteral("tech_process_count"), Qt::CaseInsensitive) == 0) {
+        } else if (dbName.startsWith(QStringLiteral("tech_process_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::TechProcess;
         } else {
             const QString t = dbType.toLower();

@@ -102,6 +102,7 @@ BlueprintRecipientConnector::~BlueprintRecipientConnector() = default;
 
 void BlueprintRecipientConnector::setEndpointPath(QString path)
 {
+    // Нормализует и сохраняет путь API получения чертежа перед запуском скачивания.
     if (path.isEmpty()) {
         return;
     }
@@ -117,8 +118,11 @@ void BlueprintRecipientConnector::setDialogParent(QWidget *parent)
 }
 
 void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool detail,
-                                                       const QString &savePath, bool copy)
+                                                       const QString &savePath, bool copy,
+                                                       qint64 blueprintGlobalId, bool isSpecificDrawing)
 {
+    // Запускает сценарий скачивания: собирает параметры запроса, отправляет POST
+    // и регистрирует reply для отслеживания прогресса и дальнейшего завершения в onFinished.
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
     }
@@ -134,6 +138,12 @@ void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool det
     QJsonObject body;
     body.insert(QStringLiteral("global_id"), globalId);
     body.insert(QStringLiteral("detail"), detail);
+    if (blueprintGlobalId > 0) {
+        body.insert(QStringLiteral("blueprint_global_id"), blueprintGlobalId);
+    }
+    if (isSpecificDrawing) {
+        body.insert(QStringLiteral("is_specific_drawing"), true);
+    }
     if (copy) {
         body.insert(QStringLiteral("copy"), true);
     }
@@ -161,6 +171,8 @@ void BlueprintRecipientConnector::requestMainBlueprint(qint64 globalId, bool det
 
 void BlueprintRecipientConnector::onFinished()
 {
+    // Централизованно завершает скачивание: валидирует ответ, сохраняет/копирует файл,
+    // открывает его при необходимости и отправляет итоговые сигналы успеха или ошибки.
     QNetworkReply *reply = qobject_cast<QNetworkReply *>(sender());
     if (!reply) {
         return;

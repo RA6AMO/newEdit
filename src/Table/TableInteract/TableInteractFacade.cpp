@@ -2,6 +2,7 @@
 
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/BlueprintRecipientConnector.h"
+#include "Lan/BlueprintDetailsAddConnector.h"
 #include "Lan/BlueprintUpdateConnector.h"
 #include "Lan/ImageRecipientConnector.h"
 #include "Lan/FindByIdConnector.h"
@@ -38,6 +39,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     blueprintRecipientConnector = new BlueprintRecipientConnector(this);
     blueprintRecipientConnector->setDialogParent(tableView);
     blueprintUpdateConnector = new BlueprintUpdateConnector(this);
+    blueprintDetailsAddConnector = new BlueprintDetailsAddConnector(this);
 
     filterDialog = new FilterDialog(tableView);
 
@@ -96,6 +98,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
         tableView,
         tableModel,
         rowAddConnector,
+        blueprintDetailsAddConnector,
         &mut_for_current_table,
         &currentTableData,
         this
@@ -170,6 +173,25 @@ void TableInteract::findByIdRequested(const QString &idText)
     findByIdConnector->requestFindById(id);
 }
 
+void TableInteract::executeDrillDown(const DrillDownRequest &request)
+{
+    if (request.targetNodeId <= 0 || !paginationFilteringController) {
+        return;
+    }
+
+    m_pendingDrillDownActive = true;
+    m_pendingDrillDownRequest = request;
+
+    if (request.targetNodeId != m_currentNodeId) {
+        tableInitializer(request.targetNodeId);
+        return;
+    }
+
+    paginationFilteringController->applyOneShotEqualsFilters(request.equalsFilters);
+    m_pendingDrillDownActive = false;
+    m_pendingDrillDownRequest = DrillDownRequest{};
+}
+
 void TableInteract::onRangeChanged(int offset, int limit, int page, int rowsPerPage)
 {
     paginationFilteringController->onRangeChanged(offset, limit, page, rowsPerPage);
@@ -213,10 +235,14 @@ void TableInteract::setupConnections()
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleTableColumnsReceived);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
                 this, &TableInteract::onTableColumnsReceivedForFind);
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
+                this, &TableInteract::onTableColumnsReceivedForDrillDown);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleTableColumnsError);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
                 this, &TableInteract::onTableColumnsErrorForFind);
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
+                this, &TableInteract::onTableColumnsErrorForDrillDown);
     }
 
     if (tableDataConnector) {
@@ -297,6 +323,19 @@ void TableInteract::setupConnections()
                     emit blueprintUpdateUploadProgress(0, 0);
                 });
     }
+    if (blueprintDetailsAddConnector) {
+        connect(blueprintDetailsAddConnector, &BlueprintDetailsAddConnector::uploadStarted,
+                this, [this](qint64) { emit blueprintUploadBusyChanged(true); });
+        connect(blueprintDetailsAddConnector, &BlueprintDetailsAddConnector::uploadProgress,
+                this, [this](qint64, qint64 sent, qint64 total) { emit blueprintUploadProgress(sent, total); });
+        connect(blueprintDetailsAddConnector, &BlueprintDetailsAddConnector::uploadFinished,
+                this, &TableInteract::onBlueprintDetailsAddFinished);
+        connect(blueprintDetailsAddConnector, &BlueprintDetailsAddConnector::uploadFinished,
+                this, [this](qint64, bool, const QString &) {
+                    emit blueprintUploadBusyChanged(false);
+                    emit blueprintUploadProgress(0, 0);
+                });
+    }
 
     connect(paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::totalCountChanged,
             this, &TableInteract::totalCountChanged);
@@ -308,6 +347,8 @@ void TableInteract::setupConnections()
             this, &TableInteract::requestEmitCurrentRange);
     connect(tableStructureController, &TableInteractTableStructureAndViewConfigurationController::blueprintIconClicked,
             cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIconClicked);
+    connect(tableStructureController, &TableInteractTableStructureAndViewConfigurationController::drillDownRequested,
+            this, &TableInteract::requestOpenDrillDownWindow);
 }
 
 void TableInteract::onBlueprintUpdateFinished(qint64 globalId, bool success, const QString &errorText)
@@ -319,6 +360,20 @@ void TableInteract::onBlueprintUpdateFinished(qint64 globalId, bool success, con
     } else {
         emit infoMessageChanged(
             errorText.isEmpty() ? QStringLiteral("Ошибка обновления чертежа") : errorText,
+            true
+        );
+    }
+}
+
+void TableInteract::onBlueprintDetailsAddFinished(qint64 detailGlobalId, bool success, const QString &errorText)
+{
+    Q_UNUSED(detailGlobalId);
+    if (success) {
+        m_forceNextDataRequest = true;
+        emit requestEmitCurrentRange();
+    } else {
+        emit infoMessageChanged(
+            errorText.isEmpty() ? QStringLiteral("Ошибка добавления чертежа") : errorText,
             true
         );
     }
@@ -430,4 +485,43 @@ void TableInteract::onTableColumnsErrorForFind(const QString &message)
         txt = QStringLiteral("не удалось загрузить структуру таблицы");
     }
     emit infoMessageChanged(QStringLiteral("Ошибка загрузки таблицы для поиска: %1").arg(txt), true);
+}
+
+void TableInteract::onTableColumnsReceivedForDrillDown(
+    int nodeId,
+    const QString &table,
+    const QVector<ColumnDescriptor> &columns,
+    quint64 requestSeq
+)
+{
+    Q_UNUSED(table);
+    Q_UNUSED(columns);
+    Q_UNUSED(requestSeq);
+
+    if (!m_pendingDrillDownActive) {
+        return;
+    }
+    if (nodeId != m_pendingDrillDownRequest.targetNodeId) {
+        return;
+    }
+    if (!paginationFilteringController) {
+        m_pendingDrillDownActive = false;
+        m_pendingDrillDownRequest = DrillDownRequest{};
+        return;
+    }
+
+    paginationFilteringController->applyOneShotEqualsFilters(m_pendingDrillDownRequest.equalsFilters);
+    m_pendingDrillDownActive = false;
+    m_pendingDrillDownRequest = DrillDownRequest{};
+}
+
+void TableInteract::onTableColumnsErrorForDrillDown(const QString &message)
+{
+    Q_UNUSED(message);
+
+    if (!m_pendingDrillDownActive) {
+        return;
+    }
+    m_pendingDrillDownActive = false;
+    m_pendingDrillDownRequest = DrillDownRequest{};
 }

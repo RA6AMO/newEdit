@@ -1,6 +1,9 @@
 #include "TableInteract/TableInteractNewRowCreationWizardController.h"
 
+#include "Dialogs_for_row_add/BlueprintAdd.h"
+#include "Dialogs_for_row_add/NumAdd.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
+#include "Lan/BlueprintDetailsAddConnector.h"
 #include "Lan/RowAddConnector.h"
 #include "Table/MainTable.h"
 #include "Table/TableDataModel.h"
@@ -131,6 +134,7 @@ TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardCo
     MainTable *tableView,
     TableDataModel *tableModel,
     RowAddConnector *rowAddConnector,
+    BlueprintDetailsAddConnector *blueprintDetailsAddConnector,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
     QObject *parent
@@ -139,6 +143,7 @@ TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardCo
     , m_tableView(tableView)
     , m_tableModel(tableModel)
     , m_rowAddConnector(rowAddConnector)
+    , m_blueprintDetailsAddConnector(blueprintDetailsAddConnector)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
 {
@@ -165,6 +170,14 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
         tableName = m_currentTableData->first;
         columns = m_currentTableData->second;
+    }
+
+    const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
+                                            ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
+                                            : tableName.trimmed().toLower();
+    if (normalizedTableName == QStringLiteral("blueprint_details")) {
+        createBlueprintDetailsRow();
+        return;
     }
 
     NewRowDraft row;
@@ -227,5 +240,103 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
 
     if (m_rowAddConnector) {
         m_rowAddConnector->sendNewRow(row);
+    }
+}
+
+void TableInteractNewRowCreationWizardController::createBlueprintDetailsRow()
+{
+    if (!m_blueprintDetailsAddConnector) {
+        return;
+    }
+
+    EditResult detailIdResult;
+    detailIdResult.itsNullable = false;
+    detailIdResult.itsNull = false;
+    detailIdResult.setScalarPayload(QVariant::fromValue<qint64>(0));
+
+    EditResult blueprintResult;
+    blueprintResult.itsNullable = false;
+    blueprintResult.itsNull = false;
+
+    int step = 0;
+    while (step >= 0 && step < 2) {
+        if (step == 0) {
+            detailIdResult = NumAddDialog::edit(
+                m_tableView,
+                NumAddDialog::NumberMode::Integer,
+                QStringLiteral("Глобальный ID детали"),
+                detailIdResult,
+                false,
+                false
+            );
+            if (detailIdResult.nav == EditNav::Cancel) {
+                return;
+            }
+            if (detailIdResult.nav == EditNav::Next) {
+                const auto value = detailIdResult.effectiveValue();
+                if (!value || !value->isValid()) {
+                    continue;
+                }
+                bool ok = false;
+                const qint64 detailGlobalId = value->toLongLong(&ok);
+                if (!ok || detailGlobalId <= 0) {
+                    continue;
+                }
+                step = 1;
+            }
+            continue;
+        }
+
+        blueprintResult = BlueprintAddDialog::edit(
+            m_tableView,
+            QStringLiteral("Данные чертежа"),
+            blueprintResult,
+            true,
+            true
+        );
+
+        if (blueprintResult.nav == EditNav::Cancel) {
+            return;
+        }
+        if (blueprintResult.nav == EditNav::Prev) {
+            step = 0;
+            continue;
+        }
+        if (blueprintResult.nav == EditNav::Next) {
+            const auto idValue = detailIdResult.effectiveValue();
+            if (!idValue || !idValue->isValid()) {
+                step = 0;
+                continue;
+            }
+
+            bool ok = false;
+            const qint64 detailGlobalId = idValue->toLongLong(&ok);
+            if (!ok || detailGlobalId <= 0) {
+                step = 0;
+                continue;
+            }
+
+            QVariantMap draft;
+            if (blueprintResult.payload
+                && blueprintResult.payload->kind == EditPayload::Kind::BlueprintDraft) {
+                draft = blueprintResult.payload->meta;
+            } else if (blueprintResult.value
+                       && blueprintResult.value->isValid()
+                       && blueprintResult.value->canConvert<QVariantMap>()) {
+                draft = blueprintResult.value->toMap();
+            }
+
+            if (draft.isEmpty()) {
+                continue;
+            }
+
+            const QString filePath = draft.value(QStringLiteral("filePath")).toString().trimmed();
+            if (filePath.isEmpty()) {
+                continue;
+            }
+
+            m_blueprintDetailsAddConnector->send(detailGlobalId, draft, filePath);
+            return;
+        }
     }
 }

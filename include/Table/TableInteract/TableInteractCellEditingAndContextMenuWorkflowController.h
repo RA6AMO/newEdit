@@ -57,6 +57,10 @@ private:
     bool getColumnTypeForIndex(const QModelIndex &index, TableColumnType &outType, ColumnDescriptor *outDesc = nullptr);
     bool getRowIdForIndex(const QModelIndex &index, quint64 &outRowId);
     bool getGlobalIdForIndex(const QModelIndex &index, qint64 &outGlobalId);
+    bool getBlueprintRequestContextForIndex(const QModelIndex &index,
+                                            qint64 &outGlobalId,
+                                            qint64 &outBlueprintGlobalId,
+                                            bool &outIsSpecificDrawing);
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;

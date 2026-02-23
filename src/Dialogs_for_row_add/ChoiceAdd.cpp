@@ -19,6 +19,15 @@ const QHash<QString, QStringList> ChoiceAddDialog::kFieldOptions = {
           QStringLiteral("Жаропрочные сплавы"),
           QStringLiteral("Пластики (инженерные)")
       } }
+    ,
+    { QStringLiteral("status"),
+        {
+            QStringLiteral("черновик"),
+            QStringLiteral("на согласовании"),
+            QStringLiteral("утвержден"),
+            QStringLiteral("архив"),
+        } }
+
 };
 
 ChoiceAddDialog::ChoiceAddDialog(QWidget* parent)

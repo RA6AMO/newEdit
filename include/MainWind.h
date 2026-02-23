@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QVariantMap>
 #include <QPointer>
+#include "Table/DrillDownRequest.h"
 #include "TableInteract.h"
 #include "Lan/connectToServer.h"
 
@@ -26,6 +27,7 @@ public:
 
 private:
     void openAdditionalWindow();
+    void openDrillDownWindow(const DrillDownRequest &request);
     void setBlueprintUploadBusy(bool busy);
     void setBlueprintDownloadBusy(bool busy);
     void setBlueprintUpdateUploadBusy(bool busy);

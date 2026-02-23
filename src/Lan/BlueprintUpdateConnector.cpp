@@ -35,6 +35,7 @@ BlueprintUpdateConnector::BlueprintUpdateConnector(QObject *parent)
 
 void BlueprintUpdateConnector::setEndpointPath(QString path)
 {
+    // Нормализует и сохраняет путь API обновления, чтобы uploadOne работал с нужным endpoint.
     if (path.isEmpty()) {
         return;
     }
@@ -46,6 +47,8 @@ void BlueprintUpdateConnector::setEndpointPath(QString path)
 
 void BlueprintUpdateConnector::uploadOne(qint64 globalId, const QVariantMap &draft, const QString &filePath)
 {
+    // Главная точка обновления чертежа: проверяет входные данные, формирует multipart-запрос
+    // и централизованно обрабатывает таймаут, ошибки сети/HTTP и корректность ответа сервера.
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
     }

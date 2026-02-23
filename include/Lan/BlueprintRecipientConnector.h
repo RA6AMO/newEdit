@@ -20,7 +20,8 @@ public:
 
 public slots:
     void requestMainBlueprint(qint64 globalId, bool detail = true,
-                              const QString &savePath = QString(), bool copy = false);
+                              const QString &savePath = QString(), bool copy = false,
+                              qint64 blueprintGlobalId = 0, bool isSpecificDrawing = false);
 
 signals:
     void downloadBusyChanged(bool busy);

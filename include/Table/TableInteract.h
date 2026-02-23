@@ -10,6 +10,7 @@
 #include <shared_mutex>
 #include <utility>
 
+#include "Table/DrillDownRequest.h"
 #include "Table/TableColumnType.h"
 
 class MainTable;
@@ -23,6 +24,7 @@ class RowDeleteConnector;
 class ImageRecipientConnector;
 class BlueprintRecipientConnector;
 class BlueprintUpdateConnector;
+class BlueprintDetailsAddConnector;
 class FilterDialog;
 class TableInteractTableStructureAndViewConfigurationController;
 class TableInteractPaginationFilteringAndDataRequestController;
@@ -52,6 +54,7 @@ public slots:
     void addRowFromButton();
     void showFiltersDlg();
     void findByIdRequested(const QString &idText);
+    void executeDrillDown(const DrillDownRequest &request);
 
     // Приходит из PageTable: уже готовые offset/limit для запроса.
     void onRangeChanged(int offset, int limit, int page, int rowsPerPage);
@@ -66,6 +69,7 @@ signals:
     // Просим просто эмитнуть текущий rangeChanged без изменения состояния.
     void requestEmitCurrentRange();
     void infoMessageChanged(const QString &message, bool isError);
+    void requestOpenDrillDownWindow(const DrillDownRequest &request);
     void blueprintUploadBusyChanged(bool busy);
     void blueprintUploadProgress(qint64 sent, qint64 total);
     void blueprintDownloadBusyChanged(bool busy);
@@ -85,6 +89,7 @@ private:
     ImageRecipientConnector *imageRecipientConnector;
     BlueprintRecipientConnector *blueprintRecipientConnector;
     BlueprintUpdateConnector *blueprintUpdateConnector;
+    BlueprintDetailsAddConnector *blueprintDetailsAddConnector;
     FilterDialog *filterDialog;
     TableInteractTableStructureAndViewConfigurationController *tableStructureController;
     TableInteractPaginationFilteringAndDataRequestController *paginationFilteringController;
@@ -105,6 +110,8 @@ private:
     qint64 m_pendingFindId = 0;
     int m_pendingFindNodeId = 0;
     quint64 m_pendingFindSeq = 0;
+    bool m_pendingDrillDownActive = false;
+    DrillDownRequest m_pendingDrillDownRequest;
 
     // Если true — следующий rangeChanged обязан отправить запрос, даже если дедуп совпал.
     bool m_forceNextDataRequest = false;
@@ -114,6 +121,7 @@ private:
 
 private slots:
     void onBlueprintUpdateFinished(qint64 globalId, bool success, const QString &errorText);
+    void onBlueprintDetailsAddFinished(qint64 detailGlobalId, bool success, const QString &errorText);
     void onFindResolved(qint64 globalId, bool exists, int nodeId, quint64 findSeq);
     void onFindError(QString message, quint64 findSeq);
     void onTableColumnsReceivedForFind(int nodeId,
@@ -121,4 +129,9 @@ private slots:
                                        const QVector<ColumnDescriptor> &columns,
                                        quint64 requestSeq);
     void onTableColumnsErrorForFind(const QString &message);
+    void onTableColumnsReceivedForDrillDown(int nodeId,
+                                            const QString &table,
+                                            const QVector<ColumnDescriptor> &columns,
+                                            quint64 requestSeq);
+    void onTableColumnsErrorForDrillDown(const QString &message);
 };

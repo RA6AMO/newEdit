@@ -51,8 +51,7 @@ void BlueprintCellDelegate::paint(QPainter *painter,
         painter->drawPixmap(iconRect.topLeft(), pm);
     }
 
-    QRect textRect = option.rect.adjusted(kPaddingX, kPaddingY, -kPaddingX, -kPaddingY);
-    textRect.setRight(iconRect.left() - kIconTextSpacing);
+    const QRect textRect = textRectForOption(option);
     if (textRect.isValid()) {
         const QColor textColor =
             (option.state & QStyle::State_Selected)
@@ -87,6 +86,12 @@ bool BlueprintCellDelegate::editorEvent(QEvent *event,
             emit iconClicked(index);
             return true;
         }
+
+        const QRect textRect = textRectForOption(option);
+        if (textRect.contains(mouseEvent->pos())) {
+            emit textClicked(index);
+            return true;
+        }
     }
 
     return false;
@@ -106,4 +111,14 @@ QRect BlueprintCellDelegate::iconRectForOption(const QStyleOptionViewItem &optio
     const int y = contentRect.top() + (contentRect.height() - iconSide) / 2;
     const int x = contentRect.right() - iconSide + 1;
     return QRect(x, y, iconSide, iconSide);
+}
+
+QRect BlueprintCellDelegate::textRectForOption(const QStyleOptionViewItem &option) const
+{
+    QRect textRect = option.rect.adjusted(kPaddingX, kPaddingY, -kPaddingX, -kPaddingY);
+    const QRect iconRect = iconRectForOption(option);
+    if (iconRect.isValid()) {
+        textRect.setRight(iconRect.left() - kIconTextSpacing);
+    }
+    return textRect;
 }

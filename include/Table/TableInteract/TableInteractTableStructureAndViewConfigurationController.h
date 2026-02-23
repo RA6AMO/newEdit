@@ -7,6 +7,7 @@
 #include <shared_mutex>
 #include <utility>
 
+#include "Table/DrillDownRequest.h"
 #include "Table/TableColumnType.h"
 
 class MainTable;
@@ -35,6 +36,7 @@ public:
 signals:
     void requestResetToFirstPage();
     void blueprintIconClicked(const QModelIndex &index);
+    void drillDownRequested(const DrillDownRequest &request);
 
 public slots:
     void handleTableColumnsReceived(int nodeId, const QString &table, const QVector<ColumnDescriptor> &columns, quint64 requestSeq);
@@ -49,6 +51,7 @@ private:
     void applyInitialColumnSizing();
     void handleButtonDelegateClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
     void handleBlueprintIconClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
+    void handleBlueprintTextClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;

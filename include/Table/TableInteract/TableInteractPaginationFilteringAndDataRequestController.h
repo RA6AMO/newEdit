@@ -7,6 +7,7 @@
 #include <shared_mutex>
 #include <utility>
 
+#include "Table/DrillDownRequest.h"
 #include "Table/FilterDialog.h"
 #include "Table/TableColumnType.h"
 
@@ -36,6 +37,7 @@ public:
 
     void resetFiltersForNewTable();
     void applyOneShotFilterByGlobalId(qint64 id);
+    void applyOneShotEqualsFilters(const QVector<DrillDownFilterEquals> &filters);
 
 signals:
     void totalCountChanged(qint64 totalCount);
@@ -78,8 +80,8 @@ private:
     QString m_lastReqSortBy;
     QString m_lastReqSortDir;
 
-    bool m_hasOneShotGlobalIdFilter = false;
-    qint64 m_oneShotGlobalId = 0;
+    bool m_hasOneShotEqFilters = false;
+    QVector<FilterDialog::FilterSpec> m_oneShotEqFilters;
     quint64 m_oneShotRequestSeq = 0;
 
     QString m_sortBy = QStringLiteral("id");

@@ -26,6 +26,7 @@ BlueprintUploadConnector::BlueprintUploadConnector(QString serverBaseUrl, QObjec
 
 void BlueprintUploadConnector::setEndpointPath(QString path)
 {
+    // Нормализует и сохраняет путь API, чтобы uploadOne отправлял запрос в корректный endpoint.
     if (path.isEmpty()) {
         return;
     }
@@ -37,6 +38,8 @@ void BlueprintUploadConnector::setEndpointPath(QString path)
 
 void BlueprintUploadConnector::uploadOne(const UploadRequest &request, const QString &token)
 {
+    // Главная точка загрузки чертежа: валидирует вход, собирает multipart-запрос
+    // и завершает операцию единым результатом через сигналы прогресса/успеха/ошибки.
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
     }

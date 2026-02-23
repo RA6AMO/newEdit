@@ -143,15 +143,24 @@ bool TableInteractCellEditingAndContextMenuWorkflowController::getGlobalIdForInd
         return false;
     }
 
+    QString tableName;
     QVector<ColumnDescriptor> columns;
     {
         std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        tableName = m_currentTableData->first;
         columns = m_currentTableData->second;
     }
 
+    const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
+        ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
+        : tableName.trimmed().toLower();
+    const QString idColumnName = (normalizedTableName == QStringLiteral("blueprint_details"))
+        ? QStringLiteral("detail_global_id")
+        : QStringLiteral("global_id");
+
     int globalIdColIdx = -1;
     for (int i = 0; i < columns.size(); ++i) {
-        if (columns[i].dbName == QStringLiteral("global_id")) {
+        if (columns[i].dbName == idColumnName) {
             globalIdColIdx = i;
             break;
         }
@@ -169,6 +178,62 @@ bool TableInteractCellEditingAndContextMenuWorkflowController::getGlobalIdForInd
     }
 
     outGlobalId = globalId;
+    return true;
+}
+
+bool TableInteractCellEditingAndContextMenuWorkflowController::getBlueprintRequestContextForIndex(
+    const QModelIndex &index,
+    qint64 &outGlobalId,
+    qint64 &outBlueprintGlobalId,
+    bool &outIsSpecificDrawing
+)
+{
+    outBlueprintGlobalId = 0;
+    outIsSpecificDrawing = false;
+
+    if (!getGlobalIdForIndex(index, outGlobalId)) {
+        return false;
+    }
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return false;
+    }
+
+    QString tableName;
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        tableName = m_currentTableData->first;
+        columns = m_currentTableData->second;
+    }
+
+    const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
+        ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
+        : tableName.trimmed().toLower();
+    if (normalizedTableName != QStringLiteral("blueprint_details")) {
+        return true;
+    }
+
+    int blueprintGlobalIdColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == QStringLiteral("global_id")) {
+            blueprintGlobalIdColIdx = i;
+            break;
+        }
+    }
+    if (blueprintGlobalIdColIdx < 0) {
+        return false;
+    }
+
+    const QModelIndex blueprintGlobalIdIndex = m_tableModel->index(index.row(), blueprintGlobalIdColIdx);
+    const QVariant blueprintGlobalIdValue = m_tableModel->data(blueprintGlobalIdIndex, Qt::EditRole);
+    bool ok = false;
+    const qint64 blueprintGlobalId = blueprintGlobalIdValue.toLongLong(&ok);
+    if (!ok || blueprintGlobalId <= 0) {
+        return false;
+    }
+
+    outBlueprintGlobalId = blueprintGlobalId;
+    outIsSpecificDrawing = true;
     return true;
 }
 
@@ -337,14 +402,21 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                     break;
                 }
                 qint64 globalId = 0;
-                if (!getGlobalIdForIndex(index, globalId)) {
+                qint64 blueprintGlobalId = 0;
+                bool isSpecificDrawing = false;
+                if (!getBlueprintRequestContextForIndex(index, globalId, blueprintGlobalId, isSpecificDrawing)) {
                     QMessageBox::warning(m_tableView,
                                          QStringLiteral("Ошибка"),
                                          QStringLiteral("Не удалось определить global_id детали"),
                                          QMessageBox::Ok);
                     break;
                 }
-                m_blueprintRecipientConnector->requestMainBlueprint(globalId, true, QString(), true);
+                m_blueprintRecipientConnector->requestMainBlueprint(globalId,
+                                                                    true,
+                                                                    QString(),
+                                                                    true,
+                                                                    blueprintGlobalId,
+                                                                    isSpecificDrawing);
                 break;
             }
 
@@ -606,7 +678,9 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIc
     }
 
     qint64 globalId = 0;
-    if (!getGlobalIdForIndex(index, globalId)) {
+    qint64 blueprintGlobalId = 0;
+    bool isSpecificDrawing = false;
+    if (!getBlueprintRequestContextForIndex(index, globalId, blueprintGlobalId, isSpecificDrawing)) {
         if (m_tableView) {
             QMessageBox::warning(m_tableView,
                                  QStringLiteral("Ошибка"),
@@ -616,7 +690,12 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIc
         return;
     }
 
-    m_blueprintRecipientConnector->requestMainBlueprint(globalId, /*detail=*/true);
+    m_blueprintRecipientConnector->requestMainBlueprint(globalId,
+                                                        /*detail=*/true,
+                                                        QString(),
+                                                        false,
+                                                        blueprintGlobalId,
+                                                        isSpecificDrawing);
 }
 
 void TableInteractCellEditingAndContextMenuWorkflowController::handleCellUpdateOk(quint64 rowId, const QString &dbName)
