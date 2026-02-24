@@ -40,19 +40,28 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return DateAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Image:
-        return ImageWithLinkAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
-
-    case TableColumnType::Blueprint:
-        return BlueprintAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
-
-    case TableColumnType::TechProcess:
     {
-        qWarning() << "TechProcess editor is not implemented yet for field:" << fieldDbName;
+        qWarning() << "Delegate editor is not implemented yet for field:" << fieldDbName;
         EditResult r;
         r.nav = EditNav::Next;
         r.setScalarPayload(QVariant());
         return r;
     }
+
+    {
+        qWarning() << "Delegate editor is not implemented yet for field:" << fieldDbName;
+        EditResult r;
+        r.nav = EditNav::Next;
+        r.setScalarPayload(QVariant());
+        return r;
+    }
+
+        return ImageWithLinkAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
+
+    case TableColumnType::Blueprint:
+    case TableColumnType::TechProcess:
+    case TableColumnType::Version:
+        return BlueprintAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::File:
     case TableColumnType::FileWithLink:

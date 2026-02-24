@@ -38,6 +38,51 @@ bool isEditableColumn(const ColumnDescriptor &c)
     return c.type != TableColumnType::ButtonDelegate && c.type != TableColumnType::CustomDelegate;
 }
 
+bool shouldSkipColumnOnRowCreate(
+    const QString &normalizedTableName,
+    const ColumnDescriptor &c
+)
+{
+    return normalizedTableName == QStringLiteral("tech_process_catalog")
+           && c.dbName == QStringLiteral("version_quantity");
+}
+
+std::optional<qint64> requestDetailGlobalIdForTechProcessCatalog(QWidget *parent)
+{
+    EditResult detailIdResult;
+    detailIdResult.itsNullable = false;
+    detailIdResult.itsNull = false;
+    detailIdResult.setScalarPayload(QVariant::fromValue<qint64>(0));
+
+    while (true) {
+        detailIdResult = NumAddDialog::edit(
+            parent,
+            NumAddDialog::NumberMode::Integer,
+            QStringLiteral("Глобальный ID детали"),
+            detailIdResult,
+            false,
+            false
+        );
+
+        if (detailIdResult.nav == EditNav::Cancel) {
+            return std::nullopt;
+        }
+
+        const auto value = detailIdResult.effectiveValue();
+        if (!value || !value->isValid()) {
+            continue;
+        }
+
+        bool ok = false;
+        const qint64 detailGlobalId = value->toLongLong(&ok);
+        if (!ok || detailGlobalId <= 0) {
+            continue;
+        }
+
+        return detailGlobalId;
+    }
+}
+
 QVariant buildDefaultFieldValue(const ColumnDescriptor &c)
 {
     if (c.defaultValue.isValid()) {
@@ -182,11 +227,13 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         createBlueprintDetailsRow();
         return;
     }
-
     NewRowDraft row;
     row.table = tableName;
 
     for (const ColumnDescriptor &c : columns) {
+        if (shouldSkipColumnOnRowCreate(normalizedTableName, c)) {
+            continue;
+        }
         if (c.dbName == QStringLiteral("global_id")) {
             row.fields.insert(c.dbName, QVariant()); // для INSERT отправляем NULL
             row.Types.insert(c.dbName, c.type);
@@ -196,12 +243,20 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         row.Types.insert(c.dbName, c.type);
     }
 
+    if (normalizedTableName == QStringLiteral("tech_process_catalog")) {
+        const auto detailGlobalId = requestDetailGlobalIdForTechProcessCatalog(m_tableView);
+        if (!detailGlobalId) {
+            return;
+        }
+        row.fields[QStringLiteral("detail_global_id")] = QVariant::fromValue(*detailGlobalId);
+    }
+
     // Собираем только те колонки, которые реально редактируются.
     // Это делает Prev/Next предсказуемыми и корректно вычисляет "последний шаг" (isLast).
     QVector<int> editableColumnIdx;
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
-        if (isEditableColumn(columns[i])) {
+        if (isEditableColumn(columns[i]) && !shouldSkipColumnOnRowCreate(normalizedTableName, columns[i])) {
             editableColumnIdx.push_back(i);
         }
     }

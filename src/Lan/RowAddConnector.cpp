@@ -49,6 +49,7 @@ QString tableColumnTypeToString(TableColumnType t)
     case TableColumnType::CustomDelegate: return QStringLiteral("CustomDelegate");
     case TableColumnType::Blueprint:      return QStringLiteral("Blueprint");
     case TableColumnType::TechProcess:    return QStringLiteral("TechProcess");
+    case TableColumnType::Version:        return QStringLiteral("Version");
     }
     return QStringLiteral("Unknown");
 }
@@ -548,6 +549,7 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
             break;
 
         case TableColumnType::TechProcess:
+        case TableColumnType::Version:
         case TableColumnType::Blueprint: {
             plan.kindByDbName.insert(dbName, FieldPayloadKind::Simple);
             if (type == TableColumnType::Blueprint) {
@@ -557,7 +559,8 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
                     blueprintCorrelationsMeta.insert(dbName, correlationId);
                 }
             }
-            if (v.isValid() && !v.isNull() && type == TableColumnType::TechProcess) {
+            if (v.isValid() && !v.isNull()
+                && (type == TableColumnType::TechProcess || type == TableColumnType::Version)) {
                 qWarning() << "[RowAddConnector] placeholder payload for unsupported type"
                            << tableColumnTypeToString(type) << "dbName:" << dbName;
             }

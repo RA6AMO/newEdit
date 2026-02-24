@@ -137,9 +137,6 @@ void MainWindow::openDrillDownWindow(const DrillDownRequest &request)
         }
         return;
     }
-    if (!isPrimaryWindow) {
-        return;
-    }
     if (s_openWindows >= MAX_WINDOWS) {
         QMessageBox::information(this,
                                  QStringLiteral("Информация"),

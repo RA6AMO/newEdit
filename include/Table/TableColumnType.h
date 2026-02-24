@@ -20,7 +20,8 @@ enum class TableColumnType
     ButtonDelegate,
     CustomDelegate,
     Blueprint,
-    TechProcess
+    TechProcess,
+    Version
 };
 
 enum class ImageRequestReason

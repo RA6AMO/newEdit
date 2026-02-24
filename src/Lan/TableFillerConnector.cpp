@@ -127,7 +127,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("process_kind"), QStringLiteral("Вид техпроцесса") },
         { QStringLiteral("status"), QStringLiteral("Статус") },
         { QStringLiteral("notes"), QStringLiteral("Примечания") },
-        { QStringLiteral("version_of_process"), QStringLiteral("Версия техпроцесса") },
+        { QStringLiteral("version_quantity"), QStringLiteral("Количество версий") },
         { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
         { QStringLiteral("created_at"), QStringLiteral("Создана") },
@@ -323,6 +323,8 @@ void TableFillerConnector::ReplyAboutTable()
             d.type = TableColumnType::Blueprint;
         } else if (dbName.startsWith(QStringLiteral("tech_process_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::TechProcess;
+        } else if (dbName.startsWith(QStringLiteral("version_"), Qt::CaseInsensitive)) {
+            d.type = TableColumnType::Version;
         } else {
             const QString t = dbType.toLower();
             if (t == QStringLiteral("smallint") || t == QStringLiteral("integer") || t == QStringLiteral("bigint")) {

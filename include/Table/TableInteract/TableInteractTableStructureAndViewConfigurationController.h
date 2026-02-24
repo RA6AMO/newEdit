@@ -53,6 +53,7 @@ private:
     void handleBlueprintIconClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
     void handleBlueprintTextClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
     void handleTechProcessClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
+    void handleVersionClick(const QString &tableName, const QString &dbName, const QModelIndex &index);
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;

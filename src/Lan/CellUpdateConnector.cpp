@@ -40,6 +40,9 @@ QString tableColumnTypeToString(TableColumnType t)
     case TableColumnType::Link:           return QStringLiteral("Link");
     case TableColumnType::ButtonDelegate: return QStringLiteral("ButtonDelegate");
     case TableColumnType::CustomDelegate: return QStringLiteral("CustomDelegate");
+    case TableColumnType::Blueprint:      return QStringLiteral("Blueprint");
+    case TableColumnType::TechProcess:    return QStringLiteral("TechProcess");
+    case TableColumnType::Version:        return QStringLiteral("Version");
     }
     return QStringLiteral("Unknown");
 }
@@ -331,6 +334,9 @@ CellUpdateConnector::CellUpdatePlan CellUpdateConnector::buildCellUpdatePlanOrTh
     }
     case TableColumnType::ButtonDelegate:
     case TableColumnType::CustomDelegate:
+    case TableColumnType::Blueprint:
+    case TableColumnType::TechProcess:
+    case TableColumnType::Version:
         break;
     }
 
