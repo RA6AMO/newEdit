@@ -14,7 +14,8 @@ std::vector<TreeStruct> treeNodes = {
     {"Оснастка", 0, 2},
     {"Детали", 0, 3},
     {"Чертежи", 0, 4},
-    {"Техпроцессы", 0, 5}
+    {"Техпроцессы", 0, 5},
+    {"Версии техпроцессов", 5, 6}
 };
 
 LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)

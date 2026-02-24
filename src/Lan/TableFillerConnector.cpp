@@ -117,6 +117,42 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
     };
 
+    static const QHash<QString, QString> techProcessCatalogRu = {
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
+        { QStringLiteral("global_id"), QStringLiteral("Глобальный ID") },
+        { QStringLiteral("detail_id"), QStringLiteral("Локальный ID детали") },
+        { QStringLiteral("detail_global_id"), QStringLiteral("Глобальный ID детали") },
+        { QStringLiteral("process_code"), QStringLiteral("Код техпроцесса") },
+        { QStringLiteral("name"), QStringLiteral("Наименование") },
+        { QStringLiteral("process_kind"), QStringLiteral("Вид техпроцесса") },
+        { QStringLiteral("status"), QStringLiteral("Статус") },
+        { QStringLiteral("notes"), QStringLiteral("Примечания") },
+        { QStringLiteral("version_of_process"), QStringLiteral("Версия техпроцесса") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("created_at"), QStringLiteral("Создана") },
+        { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+    };
+
+    static const QHash<QString, QString> techProcessVersionsRu = {
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
+        { QStringLiteral("tech_process_id"), QStringLiteral("ID техпроцесса") },
+        { QStringLiteral("version_num"), QStringLiteral("Номер версии") },
+        { QStringLiteral("revision"), QStringLiteral("Ревизия") },
+        { QStringLiteral("status"), QStringLiteral("Статус") },
+        { QStringLiteral("change_reason"), QStringLiteral("Причина изменения") },
+        { QStringLiteral("change_summary"), QStringLiteral("Краткое описание изменения") },
+        { QStringLiteral("effective_from"), QStringLiteral("Действует с") },
+        { QStringLiteral("effective_to"), QStringLiteral("Действует до") },
+        { QStringLiteral("approved_by"), QStringLiteral("Утвердил") },
+        { QStringLiteral("approved_at"), QStringLiteral("Дата утверждения") },
+        { QStringLiteral("notes"), QStringLiteral("Примечания") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("created_at"), QStringLiteral("Создана") },
+        { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+    };
+
     const QHash<QString, QString> *ruMap = nullptr;
     if (normalizedTableName == QStringLiteral("milling_tool_catalog") ||
         normalizedTableName == QStringLiteral("mills_catalog")) {
@@ -125,6 +161,10 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         ruMap = &detailsRu;
     } else if (normalizedTableName == QStringLiteral("blueprint_details")) {
         ruMap = &blueprintDetailsRu;
+    } else if (normalizedTableName == QStringLiteral("tech_process_catalog")) {
+        ruMap = &techProcessCatalogRu;
+    } else if (normalizedTableName == QStringLiteral("tech_process_versions")) {
+        ruMap = &techProcessVersionsRu;
     }
 
     if (ruMap == nullptr) {
@@ -301,6 +341,7 @@ void TableFillerConnector::ReplyAboutTable()
         columns.push_back(std::move(d));
     }
 
+    /*
     if (!hasGlobalId) {
         ColumnDescriptor d;
         d.dbName = QStringLiteral("global_id");
@@ -309,7 +350,7 @@ void TableFillerConnector::ReplyAboutTable()
         d.isNullable = true;
         columns.push_back(std::move(d));
     }
-
+*/
      const quint64 requestSeq = reply->property("requestSeq").toULongLong();
     emit tableColumnsReceived(nodeId, table, columns, requestSeq);
     cleanup();

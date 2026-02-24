@@ -86,7 +86,11 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
                 QStringLiteral("filename_original"),
                 QStringLiteral("mime_type"),
                 QStringLiteral("size_bytes")
-                //,QStringLiteral("blue_code")
+            };
+        }
+        if (normalizedTableName == QStringLiteral("tech_process_catalog")) {
+            columnsToHide += {
+                QStringLiteral("detail_id")
             };
         }
 

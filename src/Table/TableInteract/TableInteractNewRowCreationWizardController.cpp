@@ -29,7 +29,10 @@ bool isEditableColumn(const ColumnDescriptor &c)
         || c.dbName == QStringLiteral("global_id")
         || c.dbName == QStringLiteral("child_type_id")
         || c.dbName == QStringLiteral("is_deleted")
-        || c.dbName == QStringLiteral("deleted_at")) {
+        || c.dbName == QStringLiteral("deleted_at")
+        || c.dbName == QStringLiteral("detail_id")
+        || c.dbName == QStringLiteral("detail_global_id")
+    ) {
         return false;
     }
     return c.type != TableColumnType::ButtonDelegate && c.type != TableColumnType::CustomDelegate;
