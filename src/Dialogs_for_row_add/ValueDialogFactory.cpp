@@ -59,9 +59,10 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
         return ImageWithLinkAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::Blueprint:
+        return BlueprintAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
+
     case TableColumnType::TechProcess:
     case TableColumnType::Version:
-        return BlueprintAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
     case TableColumnType::File:
     case TableColumnType::FileWithLink:

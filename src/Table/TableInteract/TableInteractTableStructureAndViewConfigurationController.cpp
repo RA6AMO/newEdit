@@ -502,7 +502,7 @@ void TableInteractTableStructureAndViewConfigurationController::handleVersionCli
     if (normalizedTableName != QStringLiteral("tech_process_catalog")) {
         return;
     }
-    if (dbName != QStringLiteral("version_quantity")) {
+    if (dbName != QStringLiteral("version_of_process")) {
         return;
     }
 

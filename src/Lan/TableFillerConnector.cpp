@@ -127,7 +127,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("process_kind"), QStringLiteral("Вид техпроцесса") },
         { QStringLiteral("status"), QStringLiteral("Статус") },
         { QStringLiteral("notes"), QStringLiteral("Примечания") },
-        { QStringLiteral("version_quantity"), QStringLiteral("Количество версий") },
+        { QStringLiteral("version_of_process"), QStringLiteral("Количество версий") },
         { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
         { QStringLiteral("created_at"), QStringLiteral("Создана") },
@@ -136,7 +136,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
 
     static const QHash<QString, QString> techProcessVersionsRu = {
         { QStringLiteral("id"), QStringLiteral("Локальный ID") },
-        { QStringLiteral("tech_process_id"), QStringLiteral("ID техпроцесса") },
+        { QStringLiteral("techc_process_id"), QStringLiteral("ID техпроцесса") },
         { QStringLiteral("version_num"), QStringLiteral("Номер версии") },
         { QStringLiteral("revision"), QStringLiteral("Ревизия") },
         { QStringLiteral("status"), QStringLiteral("Статус") },
@@ -151,6 +151,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
         { QStringLiteral("created_at"), QStringLiteral("Создана") },
         { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+        { QStringLiteral("file_version_quantity"), QStringLiteral("Количество Файлов в версии")}
     };
 
     const QHash<QString, QString> *ruMap = nullptr;

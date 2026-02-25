@@ -43,8 +43,17 @@ bool shouldSkipColumnOnRowCreate(
     const ColumnDescriptor &c
 )
 {
-    return normalizedTableName == QStringLiteral("tech_process_catalog")
-           && c.dbName == QStringLiteral("version_quantity");
+    if (normalizedTableName == QStringLiteral("tech_process_catalog")
+        && c.dbName == QStringLiteral("version_of_process")) {
+        return true;
+    }
+
+    if (normalizedTableName == QStringLiteral("tech_process_versions")
+        && c.dbName == QStringLiteral("file_version_quantity")) {
+        return true;
+    }
+
+    return false;
 }
 
 std::optional<qint64> requestDetailGlobalIdForTechProcessCatalog(QWidget *parent)
