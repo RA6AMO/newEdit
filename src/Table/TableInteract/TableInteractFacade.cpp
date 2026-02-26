@@ -296,6 +296,10 @@ void TableInteract::setupConnections()
                 this, &TableInteract::blueprintUploadBusyChanged);
         connect(rowAddConnector, &RowAddConnector::blueprintUploadProgress,
                 this, &TableInteract::blueprintUploadProgress);
+        connect(rowAddConnector, &RowAddConnector::techProcessFilesUploadBusyChanged,
+                this, &TableInteract::techProcessFilesUploadBusyChanged);
+        connect(rowAddConnector, &RowAddConnector::techProcessFilesUploadProgress,
+                this, &TableInteract::techProcessFilesUploadProgress);
     }
     if (blueprintRecipientConnector) {
         connect(blueprintRecipientConnector, &BlueprintRecipientConnector::downloadBusyChanged,

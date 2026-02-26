@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <memory>
 
+#include "Dialogs_for_row_add/ValueDialogFactory.h"
 #include "Dialogs_for_row_add/FilesAdd/FileEntry.h"
 #include "Dialogs_for_row_add/FilesAdd/ui_FileTPAdd.h"
 
@@ -15,6 +16,9 @@ class FilesTpAddDialog : public QDialog, private Ui::FilesForTpAdd
 {
     Q_OBJECT
 public:
+    static constexpr int ResultPrev = 5001;
+    static constexpr int ResultNext = 5002;
+
     explicit FilesTpAddDialog(QWidget* parent = nullptr);
     ~FilesTpAddDialog() override;
 
@@ -27,6 +31,12 @@ public:
 
     // Результат подтверждения действия пользователем.
     FilesDialogResult result() const;
+
+    static EditResult editForRowCreate(QWidget *parent,
+                                       const QString &fieldTitle,
+                                       const EditResult &initial,
+                                       bool canGoBack,
+                                       bool isLast);
 
 private:
     // Владеемые объектом ресурсы диалога.

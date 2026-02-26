@@ -24,7 +24,7 @@ struct FileEntry {
     QString fileId;                   // Идентификатор файла на сервере (актуален для download).
     qint64 size = 0;                  // Размер файла в байтах.
     QString mime;                     // MIME-тип файла.
-    QString fileRole;                 // Роль файла в доменной модели.
+    // QString fileRole;              // file_role временно отключен.
     FileSource source = FileSource::Local;
     bool checked = true;              // Текущее состояние выбора в дереве.
     bool isReadOnly = false;          // Зафиксированный элемент: нельзя менять/удалять в UI.

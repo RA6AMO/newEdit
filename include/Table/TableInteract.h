@@ -76,6 +76,8 @@ signals:
     void blueprintDownloadProgress(qint64 sent, qint64 total);
     void blueprintUpdateUploadBusyChanged(bool busy);
     void blueprintUpdateUploadProgress(qint64 sent, qint64 total);
+    void techProcessFilesUploadBusyChanged(bool busy);
+    void techProcessFilesUploadProgress(qint64 sent, qint64 total);
 
 private:
     TableDataModel *tableModel;

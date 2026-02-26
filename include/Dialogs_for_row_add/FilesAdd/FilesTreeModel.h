@@ -32,8 +32,8 @@ public:
         IsReadOnlyRole,
         SourceRole,
         FileSizeRole,
-        MimeRole,
-        FileRoleRole
+        MimeRole
+        // FileRoleRole // file_role временно отключен.
     };
 
     explicit FilesTreeModel(QObject* parent = nullptr);

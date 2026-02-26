@@ -136,7 +136,7 @@ FileEntry FilesTreeModel::entryFromItem(const QStandardItem* item)
     entry.fileId = item->data(FileIdRole).toString();
     entry.size = item->data(FileSizeRole).toLongLong();
     entry.mime = item->data(MimeRole).toString();
-    entry.fileRole = item->data(FileRoleRole).toString();
+    // entry.fileRole = item->data(FileRoleRole).toString(); // file_role временно отключен.
     entry.source = static_cast<FileSource>(item->data(SourceRole).toInt());
     entry.isReadOnly = item->data(IsReadOnlyRole).toBool();
     entry.checked = (item->flags() & Qt::ItemIsUserCheckable) ? (item->checkState() == Qt::Checked) : true;

@@ -1,6 +1,8 @@
 #include "TableInteract/TableInteractNewRowCreationWizardController.h"
 
 #include "Dialogs_for_row_add/BlueprintAdd.h"
+#include "Dialogs_for_row_add/FilesAdd/FilesSelectionStats.h"
+#include "Dialogs_for_row_add/FilesAdd/FileEntry.h"
 #include "Dialogs_for_row_add/NumAdd.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
 #include "Lan/BlueprintDetailsAddConnector.h"
@@ -10,6 +12,8 @@
 
 #include <QDateTime>
 #include <QImage>
+#include <QMessageBox>
+#include <QUuid>
 
 namespace {
 
@@ -185,6 +189,39 @@ bool commitSimpleOrImageEdit(NewRowDraft &row, const ColumnDescriptor &col, cons
     return true;
 }
 
+QVector<FileEntry> decodeSelectedFiles(const EditResult &result)
+{
+    QVector<FileEntry> entries;
+    if (!result.payload) {
+        return entries;
+    }
+    const QVariant raw = result.payload->meta.value(QStringLiteral("selectedFiles"));
+    if (!raw.isValid()) {
+        return entries;
+    }
+
+    const QVariantList list = raw.toList();
+    entries.reserve(list.size());
+    for (const QVariant &entryVar : list) {
+        const QVariantMap m = entryVar.toMap();
+        if (m.isEmpty()) {
+            continue;
+        }
+        FileEntry e;
+        e.relativePath = m.value(QStringLiteral("relativePath")).toString();
+        e.localPath = m.value(QStringLiteral("localPath")).toString();
+        e.fileId = m.value(QStringLiteral("fileId")).toString();
+        e.size = m.value(QStringLiteral("size")).toLongLong();
+        e.mime = m.value(QStringLiteral("mime")).toString();
+        // e.fileRole = m.value(QStringLiteral("fileRole")).toString(); // file_role временно отключен.
+        e.source = static_cast<FileSource>(m.value(QStringLiteral("source")).toInt());
+        e.checked = m.value(QStringLiteral("checked")).toBool();
+        e.isReadOnly = m.value(QStringLiteral("isReadOnly")).toBool();
+        entries.push_back(std::move(e));
+    }
+    return entries;
+}
+
 } // namespace
 
 TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardController(
@@ -211,12 +248,22 @@ void TableInteractNewRowCreationWizardController::handleRowAddRequested()
     if (!m_tableModel) {
         return;
     }
+    if (m_fileUploadFlowInProgress) {
+        QMessageBox::information(
+            m_tableView,
+            QStringLiteral("Ожидание"),
+            QStringLiteral("Завершите текущий сценарий добавления версии с файлами."));
+        return;
+    }
 
+    m_fileUploadFlowInProgress = true;
     createNewRowforCurrentTable();
+    m_fileUploadFlowInProgress = false;
 }
 
 void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
 {
+    clearPendingFileUploadState();
     if (!m_tableModel || !m_currentTableMutex || !m_currentTableData) {
         return;
     }
@@ -291,6 +338,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
 
         switch (tempResult.nav) {
         case EditNav::Cancel:
+            clearPendingFileUploadState();
             return; // отменить создание строки целиком
 
         case EditNav::Prev:
@@ -298,6 +346,29 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
             break;
 
         case EditNav::Next:
+            if (col.type == TableColumnType::File) {
+                const QVector<FileEntry> selectedFiles = decodeSelectedFiles(tempResult);
+                const qint64 totalBytes = FilesSelectionStats::totalBytes(selectedFiles);
+                if (totalBytes > FilesSelectionStats::MaxTotalBytes) {
+                    QMessageBox::warning(
+                        m_tableView,
+                        QStringLiteral("Слишком большой объем"),
+                        QStringLiteral("Суммарный размер файлов не должен превышать 1 ГБ."));
+                    break;
+                }
+
+                if (commitSimpleOrImageEdit(row, col, tempResult)) {
+                    m_pendingSelectedFiles = selectedFiles;
+                    m_pendingSelectedFilesBytes = totalBytes;
+                    m_pendingFileDbName = col.dbName;
+                    m_pendingFileTable = row.table;
+                    m_pendingFileCorrelationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                    row.fileCorrelationIds.insert(col.dbName, m_pendingFileCorrelationId);
+                    step++;
+                }
+                break;
+            }
+
             if (commitSimpleOrImageEdit(row, col, tempResult)) {
                 step++;
             }
@@ -306,8 +377,34 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     }
 
     if (m_rowAddConnector) {
+        if (!m_pendingFileCorrelationId.isEmpty()) {
+            const bool staged = m_rowAddConnector->stageTechProcessFilesPending(
+                m_pendingFileCorrelationId,
+                m_pendingFileTable,
+                m_pendingFileDbName,
+                m_pendingSelectedFiles,
+                m_pendingSelectedFilesBytes);
+            if (!staged) {
+                clearPendingFileUploadState();
+                QMessageBox::warning(
+                    m_tableView,
+                    QStringLiteral("Ошибка"),
+                    QStringLiteral("Не удалось подготовить отправку файлов версии."));
+                return;
+            }
+        }
         m_rowAddConnector->sendNewRow(row);
     }
+    clearPendingFileUploadState();
+}
+
+void TableInteractNewRowCreationWizardController::clearPendingFileUploadState()
+{
+    m_pendingFileCorrelationId.clear();
+    m_pendingFileDbName.clear();
+    m_pendingFileTable.clear();
+    m_pendingSelectedFiles.clear();
+    m_pendingSelectedFilesBytes = 0;
 }
 
 void TableInteractNewRowCreationWizardController::createBlueprintDetailsRow()

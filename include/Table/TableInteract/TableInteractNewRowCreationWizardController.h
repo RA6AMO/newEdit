@@ -7,6 +7,7 @@
 #include <shared_mutex>
 #include <utility>
 
+#include "Dialogs_for_row_add/FilesAdd/FileEntry.h"
 #include "Table/TableColumnType.h"
 
 class MainTable;
@@ -34,6 +35,7 @@ public slots:
 private:
     void createNewRowforCurrentTable();
     void createBlueprintDetailsRow();
+    void clearPendingFileUploadState();
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;
@@ -41,4 +43,10 @@ private:
     BlueprintDetailsAddConnector *m_blueprintDetailsAddConnector = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
+    bool m_fileUploadFlowInProgress = false;
+    QString m_pendingFileCorrelationId;
+    QString m_pendingFileDbName;
+    QString m_pendingFileTable;
+    QVector<FileEntry> m_pendingSelectedFiles;
+    qint64 m_pendingSelectedFilesBytes = 0;
 };

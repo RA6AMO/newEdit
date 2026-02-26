@@ -52,13 +52,13 @@ QList<QStandardItem*> makeFileRow(const FileEntry& entry, const QString& fileNam
     nameItem->setData(static_cast<int>(entry.source), FilesTreeModel::SourceRole);
     nameItem->setData(entry.size, FilesTreeModel::FileSizeRole);
     nameItem->setData(entry.mime, FilesTreeModel::MimeRole);
-    nameItem->setData(entry.fileRole, FilesTreeModel::FileRoleRole);
+    // nameItem->setData(entry.fileRole, FilesTreeModel::FileRoleRole); // file_role временно отключен.
 
     auto* sizeItem = new QStandardItem(QLocale().formattedDataSize(entry.size));
     sizeItem->setEditable(false);
     auto* mimeItem = new QStandardItem(entry.mime);
     mimeItem->setEditable(false);
-    auto* roleItem = new QStandardItem(entry.fileRole);
+    auto* roleItem = new QStandardItem(QString()); // file_role временно отключен.
     roleItem->setEditable(false);
     auto* sourceItem = new QStandardItem(sourceToString(entry.source));
     sourceItem->setEditable(false);

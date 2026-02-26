@@ -10,10 +10,12 @@
 #include <QVector>
 #include <QtGlobal>
 
+#include "Dialogs_for_row_add/FilesAdd/FileEntry.h"
 #include "Lan/NewRowDraft.h"
 #include "Table/TableColumnType.h"
 
 class BlueprintUploadConnector;
+class TechProcessFilesUploadConnector;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QWidget;
@@ -32,6 +34,12 @@ public:
 
     void setAddEndpointPath(QString path);
     void setDialogParent(QWidget *parent);
+    bool stageTechProcessFilesPending(const QString &correlationId,
+                                      const QString &table,
+                                      const QString &dbName,
+                                      const QVector<FileEntry> &files,
+                                      qint64 totalBytes);
+    void discardTechProcessFilesPending(const QString &correlationId);
 
 public slots:
     void sendNewRow(const NewRowDraft &draft);
@@ -41,6 +49,8 @@ signals:
     void rowAdd(quint64 rowId);
     void blueprintUploadBusyChanged(bool busy);
     void blueprintUploadProgress(qint64 sent, qint64 total);
+    void techProcessFilesUploadBusyChanged(bool busy);
+    void techProcessFilesUploadProgress(qint64 sent, qint64 total);
 
 public:
     struct ValidationIssue {
@@ -53,6 +63,9 @@ private slots:
     void onBlueprintUploadStarted(const QString &correlationId);
     void onBlueprintUploadProgress(const QString &correlationId, qint64 sent, qint64 total);
     void onBlueprintUploadFinished(const QString &correlationId, bool success, const QString &errorText);
+    void onTechProcessFilesUploadStarted(const QString &correlationId);
+    void onTechProcessFilesUploadProgress(const QString &correlationId, qint64 sent, qint64 total);
+    void onTechProcessFilesUploadFinished(const QString &correlationId, bool success, const QString &errorText);
 
 private:
     struct Attachment {
@@ -70,6 +83,7 @@ private:
         QJsonObject types;
         QJsonObject meta;
         QHash<QString, QString> blueprintCorrelationByDbName;
+        QHash<QString, QString> techProcessFilesCorrelationByDbName;
         QVector<Attachment> attachments;
     };
 
@@ -84,6 +98,7 @@ private:
     RowSendPlan buildPlanOrThrow(const NewRowDraft &draft);
     QNetworkReply *postWholeRow(const RowSendPlan &plan);
     void emitAggregatedBlueprintUploadProgress();
+    void emitAggregatedTechProcessFilesUploadProgress();
 
 private:
     QString m_serverBaseUrl;
@@ -92,12 +107,16 @@ private:
 
     QNetworkAccessManager *m_networkManager = nullptr;
     BlueprintUploadConnector *m_blueprintUploadConnector = nullptr;
+    TechProcessFilesUploadConnector *m_techProcessFilesUploadConnector = nullptr;
 
     QHash<QNetworkReply *, QSharedPointer<RowSendPlan>> m_addRow;
     QHash<QString, PendingBlueprintDraft> m_pendingBlueprintDrafts;
     QHash<QString, qint64> m_uploadSentByCorrelation;
     QHash<QString, qint64> m_uploadTotalByCorrelation;
     int m_activeBlueprintUploads = 0;
+    QHash<QString, qint64> m_tpUploadSentByCorrelation;
+    QHash<QString, qint64> m_tpUploadTotalByCorrelation;
+    int m_activeTechProcessFileUploads = 0;
 
     QPointer<QWidget> m_dialogParent;
 };

@@ -13,4 +13,5 @@ struct NewRowDraft {
     QHash<QString, TableColumnType> Types; // dbName -> type
     QHash<QString, QString> filesPathOpt; // dbName -> file path
     QHash<QString, QString> blueprintCorrelationIds; // dbName -> correlationId
+    QHash<QString, QString> fileCorrelationIds; // dbName -> correlationId for follow-up file upload
 };

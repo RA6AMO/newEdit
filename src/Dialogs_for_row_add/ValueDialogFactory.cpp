@@ -7,6 +7,7 @@
 #include "Dialogs_for_row_add/BoolAdd.h" // BoolAddDialog
 #include "Dialogs_for_row_add/ChoiceAdd.h" // ChoiceAddDialog
 #include "Dialogs_for_row_add/BlueprintAdd.h" // BlueprintAddDialog
+#include "Dialogs_for_row_add/FilesAdd/FilesTpAddDialog.h"
 #include <QDebug>
 
 // + другие диалоги: image...
@@ -65,6 +66,8 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
     case TableColumnType::Version:
 
     case TableColumnType::File:
+        return FilesTpAddDialog::editForRowCreate(parent, fieldTitle, initial, canGoBack, isLast);
+
     case TableColumnType::FileWithLink:
     case TableColumnType::Folder:
     case TableColumnType::Link:

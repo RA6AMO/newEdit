@@ -133,7 +133,7 @@ void FilesTpAddController::onSubmitClicked()
         }
     }
     m_result.excludedRelativePaths = m_model->collectExcludedRelativePaths();
-    m_dialog->accept();
+    m_dialog->done(FilesTpAddDialog::ResultNext);
 }
 
 void FilesTpAddController::onCancelClicked()
@@ -145,7 +145,7 @@ void FilesTpAddController::onCancelClicked()
 void FilesTpAddController::onBackClicked()
 {
     m_result = FilesDialogResult {};
-    m_dialog->reject();
+    m_dialog->done(FilesTpAddDialog::ResultPrev);
 }
 
 void FilesTpAddController::connectUi()

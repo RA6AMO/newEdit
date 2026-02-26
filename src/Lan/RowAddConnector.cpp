@@ -1,5 +1,6 @@
 #include "Lan/RowAddConnector.h"
 #include "Lan/BlueprintUploadConnector.h"
+#include "Lan/TechProcessFilesUploadConnector.h"
 #include "Lan/LanReplyUtils.h"
 
 #include "adressConfig.h"
@@ -235,7 +236,8 @@ RowAddConnector::RowAddConnector(QObject *parent)
     : QObject(parent),
       m_serverBaseUrl(buildServerBaseUrl()),
       m_networkManager(new QNetworkAccessManager(this)),
-      m_blueprintUploadConnector(new BlueprintUploadConnector(m_serverBaseUrl, this))
+      m_blueprintUploadConnector(new BlueprintUploadConnector(m_serverBaseUrl, this)),
+      m_techProcessFilesUploadConnector(new TechProcessFilesUploadConnector(m_serverBaseUrl, this))
 {
     QSettings settings("App", "Client");
     m_token = settings.value(TOKEN_KEY).toString();
@@ -251,13 +253,26 @@ RowAddConnector::RowAddConnector(QObject *parent)
             &BlueprintUploadConnector::uploadFinished,
             this,
             &RowAddConnector::onBlueprintUploadFinished);
+    connect(m_techProcessFilesUploadConnector,
+            &TechProcessFilesUploadConnector::uploadStarted,
+            this,
+            &RowAddConnector::onTechProcessFilesUploadStarted);
+    connect(m_techProcessFilesUploadConnector,
+            &TechProcessFilesUploadConnector::uploadProgress,
+            this,
+            &RowAddConnector::onTechProcessFilesUploadProgress);
+    connect(m_techProcessFilesUploadConnector,
+            &TechProcessFilesUploadConnector::uploadFinished,
+            this,
+            &RowAddConnector::onTechProcessFilesUploadFinished);
 }
 
 RowAddConnector::RowAddConnector(QString serverBaseUrl, QObject *parent)
     : QObject(parent),
       m_serverBaseUrl(std::move(serverBaseUrl)),
       m_networkManager(new QNetworkAccessManager(this)),
-      m_blueprintUploadConnector(new BlueprintUploadConnector(m_serverBaseUrl, this))
+      m_blueprintUploadConnector(new BlueprintUploadConnector(m_serverBaseUrl, this)),
+      m_techProcessFilesUploadConnector(new TechProcessFilesUploadConnector(m_serverBaseUrl, this))
 {
     QSettings settings("App", "Client");
     m_token = settings.value(TOKEN_KEY).toString();
@@ -273,6 +288,18 @@ RowAddConnector::RowAddConnector(QString serverBaseUrl, QObject *parent)
             &BlueprintUploadConnector::uploadFinished,
             this,
             &RowAddConnector::onBlueprintUploadFinished);
+    connect(m_techProcessFilesUploadConnector,
+            &TechProcessFilesUploadConnector::uploadStarted,
+            this,
+            &RowAddConnector::onTechProcessFilesUploadStarted);
+    connect(m_techProcessFilesUploadConnector,
+            &TechProcessFilesUploadConnector::uploadProgress,
+            this,
+            &RowAddConnector::onTechProcessFilesUploadProgress);
+    connect(m_techProcessFilesUploadConnector,
+            &TechProcessFilesUploadConnector::uploadFinished,
+            this,
+            &RowAddConnector::onTechProcessFilesUploadFinished);
 }
 
 RowAddConnector::~RowAddConnector() = default;
@@ -289,12 +316,40 @@ void RowAddConnector::setDialogParent(QWidget *parent)
     m_dialogParent = parent;
 }
 
+bool RowAddConnector::stageTechProcessFilesPending(
+    const QString &correlationId,
+    const QString &table,
+    const QString &dbName,
+    const QVector<FileEntry> &files,
+    qint64 totalBytes)
+{
+    if (!m_techProcessFilesUploadConnector) {
+        return false;
+    }
+    TechProcessFilesUploadConnector::PendingUpload pending;
+    pending.table = table;
+    pending.dbName = dbName;
+    pending.files = files;
+    pending.totalBytes = totalBytes;
+    return m_techProcessFilesUploadConnector->stagePending(correlationId, pending);
+}
+
+void RowAddConnector::discardTechProcessFilesPending(const QString &correlationId)
+{
+    if (m_techProcessFilesUploadConnector) {
+        m_techProcessFilesUploadConnector->discardPending(correlationId);
+    }
+}
+
 void RowAddConnector::sendNewRow(const NewRowDraft &draft)
 {
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
     }
     if (m_token.isEmpty()) {
+        if (m_techProcessFilesUploadConnector) {
+            m_techProcessFilesUploadConnector->discardMany(draft.fileCorrelationIds);
+        }
         emit rowAddError(QStringLiteral("auth: token is empty"));
         return;
     }
@@ -352,6 +407,9 @@ void RowAddConnector::sendNewRow(const NewRowDraft &draft)
         for (const QString &correlationId : createdBlueprintCorrelationIds) {
             m_pendingBlueprintDrafts.remove(correlationId);
         }
+        if (m_techProcessFilesUploadConnector) {
+            m_techProcessFilesUploadConnector->discardMany(normalized.fileCorrelationIds);
+        }
         emit rowAddError(QStringLiteral("validation: %1").arg(QString::fromUtf8(e.what())));
         return;
     }
@@ -360,6 +418,9 @@ void RowAddConnector::sendNewRow(const NewRowDraft &draft)
     if (!reply) {
         for (const QString &correlationId : createdBlueprintCorrelationIds) {
             m_pendingBlueprintDrafts.remove(correlationId);
+        }
+        if (m_techProcessFilesUploadConnector) {
+            m_techProcessFilesUploadConnector->discardMany(normalized.fileCorrelationIds);
         }
         emit rowAddError(QStringLiteral("network: failed to create addRow request"));
         return;
@@ -390,6 +451,7 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
     plan.table = table;
 
     QJsonObject blueprintCorrelationsMeta;
+    QJsonObject techProcessFilesCorrelationsMeta;
 
     for (auto it = draft.Types.constBegin(); it != draft.Types.constEnd(); ++it) {
         const QString dbName = it.key();
@@ -451,7 +513,6 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
         case TableColumnType::String:
         case TableColumnType::Folder:
         case TableColumnType::Link:
-        case TableColumnType::File:
         case TableColumnType::FileWithLink: {
             plan.kindByDbName.insert(dbName, FieldPayloadKind::Simple);
             if (!v.isValid() || v.isNull()) {
@@ -459,6 +520,27 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
                 break;
             }
             plan.simpleFields.insert(dbName, QJsonValue(v.toString()));
+            break;
+        }
+        case TableColumnType::File: {
+            plan.kindByDbName.insert(dbName, FieldPayloadKind::Simple);
+            if (!v.isValid() || v.isNull()) {
+                addNullSimple();
+                break;
+            }
+            bool ok = false;
+            const qint64 n = v.toLongLong(&ok);
+            if (!ok || n < 0) {
+                issues.push_back({ dbName, QStringLiteral("ожидалось неотрицательное количество файлов (Integer)") });
+                break;
+            }
+            plan.simpleFields.insert(dbName, toJsonIntegerLossy(n));
+
+            const QString correlationId = draft.fileCorrelationIds.value(dbName).trimmed();
+            if (!correlationId.isEmpty()) {
+                plan.techProcessFilesCorrelationByDbName.insert(dbName, correlationId);
+                techProcessFilesCorrelationsMeta.insert(dbName, correlationId);
+            }
             break;
         }
         case TableColumnType::Date: {
@@ -573,6 +655,15 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
     if (!blueprintCorrelationsMeta.isEmpty()) {
         plan.meta.insert(QStringLiteral("blueprintCorrelations"), blueprintCorrelationsMeta);
     }
+    if (!techProcessFilesCorrelationsMeta.isEmpty()) {
+        if (techProcessFilesCorrelationsMeta.size() == 1) {
+            plan.meta.insert(
+                QStringLiteral("techProcessFilesCorrelationId"),
+                techProcessFilesCorrelationsMeta.constBegin().value().toString());
+        } else {
+            plan.meta.insert(QStringLiteral("techProcessFilesCorrelations"), techProcessFilesCorrelationsMeta);
+        }
+    }
 
     if (!issues.isEmpty()) {
         throw std::runtime_error(joinIssues(issues).toUtf8().constData());
@@ -667,6 +758,32 @@ void RowAddConnector::emitAggregatedBlueprintUploadProgress()
     emit blueprintUploadProgress(totalSent, allTotalsKnown ? totalBytes : -1);
 }
 
+void RowAddConnector::emitAggregatedTechProcessFilesUploadProgress()
+{
+    if (m_activeTechProcessFileUploads <= 0) {
+        emit techProcessFilesUploadProgress(0, 0);
+        return;
+    }
+
+    qint64 totalSent = 0;
+    qint64 totalBytes = 0;
+    bool allTotalsKnown = true;
+
+    for (auto it = m_tpUploadSentByCorrelation.constBegin(); it != m_tpUploadSentByCorrelation.constEnd(); ++it) {
+        totalSent += qMax<qint64>(0, it.value());
+    }
+    for (auto it = m_tpUploadTotalByCorrelation.constBegin(); it != m_tpUploadTotalByCorrelation.constEnd(); ++it) {
+        const qint64 value = it.value();
+        if (value <= 0) {
+            allTotalsKnown = false;
+            break;
+        }
+        totalBytes += value;
+    }
+
+    emit techProcessFilesUploadProgress(totalSent, allTotalsKnown ? totalBytes : -1);
+}
+
 void RowAddConnector::onBlueprintUploadStarted(const QString &correlationId)
 {
     const QString corr = correlationId.trimmed();
@@ -697,6 +814,36 @@ void RowAddConnector::onBlueprintUploadProgress(const QString &correlationId, qi
     emitAggregatedBlueprintUploadProgress();
 }
 
+void RowAddConnector::onTechProcessFilesUploadStarted(const QString &correlationId)
+{
+    const QString corr = correlationId.trimmed();
+    if (corr.isEmpty() || m_tpUploadSentByCorrelation.contains(corr)) {
+        return;
+    }
+
+    const bool wasBusy = (m_activeTechProcessFileUploads > 0);
+    ++m_activeTechProcessFileUploads;
+    m_tpUploadSentByCorrelation.insert(corr, 0);
+    m_tpUploadTotalByCorrelation.insert(corr, -1);
+
+    if (!wasBusy) {
+        emit techProcessFilesUploadBusyChanged(true);
+    }
+    emitAggregatedTechProcessFilesUploadProgress();
+}
+
+void RowAddConnector::onTechProcessFilesUploadProgress(const QString &correlationId, qint64 sent, qint64 total)
+{
+    const QString corr = correlationId.trimmed();
+    if (corr.isEmpty() || !m_tpUploadSentByCorrelation.contains(corr)) {
+        return;
+    }
+
+    m_tpUploadSentByCorrelation[corr] = qMax<qint64>(0, sent);
+    m_tpUploadTotalByCorrelation[corr] = total;
+    emitAggregatedTechProcessFilesUploadProgress();
+}
+
 void RowAddConnector::onAddFinished()
 {
     QNetworkReply *reply = qobject_cast<QNetworkReply *>(sender());
@@ -714,6 +861,9 @@ void RowAddConnector::onAddFinished()
              it != addPlan->blueprintCorrelationByDbName.constEnd();
              ++it) {
             m_pendingBlueprintDrafts.remove(it.value());
+        }
+        if (m_techProcessFilesUploadConnector) {
+            m_techProcessFilesUploadConnector->discardMany(addPlan->techProcessFilesCorrelationByDbName);
         }
     };
 
@@ -846,6 +996,21 @@ void RowAddConnector::onAddFinished()
         }
     }
 
+    if (addPlan && !addPlan->techProcessFilesCorrelationByDbName.isEmpty()) {
+        for (auto it = addPlan->techProcessFilesCorrelationByDbName.constBegin();
+             it != addPlan->techProcessFilesCorrelationByDbName.constEnd();
+             ++it) {
+            const QString correlationId = it.value().trimmed();
+            if (correlationId.isEmpty()) {
+                continue;
+            }
+
+            if (m_techProcessFilesUploadConnector) {
+                m_techProcessFilesUploadConnector->startUpload(correlationId, rowId, m_token);
+            }
+        }
+    }
+
     emit rowAdd(rowId);
 }
 
@@ -876,5 +1041,33 @@ void RowAddConnector::onBlueprintUploadFinished(const QString &correlationId, bo
                                       .arg(corr, errorText);
         emit rowAddError(msg);
         qWarning() << "[RowAddConnector] blueprint upload failed:" << msg;
+    }
+}
+
+void RowAddConnector::onTechProcessFilesUploadFinished(const QString &correlationId, bool success, const QString &errorText)
+{
+    const QString corr = correlationId.trimmed();
+    if (corr.isEmpty()) {
+        return;
+    }
+
+    const bool hadTracking = m_tpUploadSentByCorrelation.contains(corr);
+    m_tpUploadSentByCorrelation.remove(corr);
+    m_tpUploadTotalByCorrelation.remove(corr);
+    if (hadTracking && m_activeTechProcessFileUploads > 0) {
+        --m_activeTechProcessFileUploads;
+    }
+    emitAggregatedTechProcessFilesUploadProgress();
+    if (m_activeTechProcessFileUploads == 0) {
+        emit techProcessFilesUploadBusyChanged(false);
+    }
+
+    if (!success) {
+        const QString msg = errorText.trimmed().isEmpty()
+                                ? QStringLiteral("Ошибка загрузки файлов версии для correlationId=%1").arg(corr)
+                                : QStringLiteral("Ошибка загрузки файлов версии для correlationId=%1: %2")
+                                      .arg(corr, errorText);
+        emit rowAddError(msg);
+        qWarning() << "[RowAddConnector] tech-process files upload failed:" << msg;
     }
 }
