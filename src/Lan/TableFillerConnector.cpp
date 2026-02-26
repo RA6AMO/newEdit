@@ -238,8 +238,8 @@ void TableFillerConnector::ReplyAboutTable()
     const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseErr);
     if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
         emit tableColumnsError(QStringLiteral("json: parse error (%1) at %2")
-                                   .arg(parseErr.errorString())
-                                .arg(parseErr.offset));
+                                    .arg(parseErr.errorString())
+                                    .arg(parseErr.offset));
         cleanup();
         return;
     }
@@ -310,7 +310,7 @@ void TableFillerConnector::ReplyAboutTable()
             d.type = TableColumnType::FileWithLink;
         } else if (dbName.startsWith(QStringLiteral("image_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::Image;
-        } else if (dbName.startsWith(QStringLiteral("file_"), Qt::CaseInsensitive)) {
+        } else if (dbName.startsWith(QStringLiteral("file_version_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::File;
         } else if (dbName.startsWith(QStringLiteral("folder_"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::Folder;
