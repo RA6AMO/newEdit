@@ -45,7 +45,6 @@ private:
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
     bool m_fileUploadFlowInProgress = false;
     QString m_pendingFileCorrelationId;
-    QString m_pendingFileDbName;
     QString m_pendingFileTable;
     QVector<FileEntry> m_pendingSelectedFiles;
     qint64 m_pendingSelectedFilesBytes = 0;

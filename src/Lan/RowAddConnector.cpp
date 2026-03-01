@@ -320,7 +320,6 @@ void RowAddConnector::setDialogParent(QWidget *parent)
 bool RowAddConnector::stageTechProcessFilesPending(
     const QString &correlationId,
     const QString &table,
-    const QString &dbName,
     const QVector<FileEntry> &files,
     qint64 totalBytes)
 {
@@ -329,7 +328,6 @@ bool RowAddConnector::stageTechProcessFilesPending(
     }
     TechProcessFilesUploadConnector::PendingUpload pending;
     pending.table = table;
-    pending.dbName = dbName;
     pending.files = files;
     pending.totalBytes = totalBytes;
     return m_techProcessFilesUploadConnector->stagePending(correlationId, pending);

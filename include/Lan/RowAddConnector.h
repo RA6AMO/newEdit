@@ -36,7 +36,6 @@ public:
     void setDialogParent(QWidget *parent);
     bool stageTechProcessFilesPending(const QString &correlationId,
                                       const QString &table,
-                                      const QString &dbName,
                                       const QVector<FileEntry> &files,
                                       qint64 totalBytes);
     void discardTechProcessFilesPending(const QString &correlationId);

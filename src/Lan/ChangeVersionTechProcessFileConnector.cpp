@@ -14,6 +14,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSettings>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QVariant>
@@ -59,6 +60,51 @@ bool parseStrictPositiveSafeId(const QString &raw, quint64 &outValue)
     }
     outValue = parsed;
     return true;
+}
+
+bool parseSafePositiveUInt64(const QJsonValue &value, quint64 &outValue)
+{
+    if (value.isDouble()) {
+        const double d = value.toDouble();
+        if (d <= 0.0 || d > static_cast<double>(kMaxSafeJsonInteger)) {
+            return false;
+        }
+        const quint64 n = static_cast<quint64>(d);
+        if (static_cast<double>(n) != d) {
+            return false;
+        }
+        outValue = n;
+        return true;
+    }
+
+    if (value.isString()) {
+        return parseStrictPositiveSafeId(value.toString(), outValue);
+    }
+
+    return false;
+}
+
+QString buildWarningsText(const QJsonArray &warningsArray)
+{
+    QStringList warnings;
+    warnings.reserve(warningsArray.size());
+
+    for (const QJsonValue &warningValue : warningsArray) {
+        if (!warningValue.isObject()) {
+            continue;
+        }
+        const QJsonObject warningObj = warningValue.toObject();
+        QString message = warningObj.value(QStringLiteral("message")).toString().trimmed();
+        if (message.isEmpty()) {
+            message = warningObj.value(QStringLiteral("code")).toString().trimmed();
+        }
+        if (message.isEmpty()) {
+            continue;
+        }
+        warnings.push_back(message);
+    }
+
+    return warnings.join(QStringLiteral("; "));
 }
 } // namespace
 
@@ -333,13 +379,52 @@ void ChangeVersionTechProcessFileConnector::applyVersionFilesDelta(
             reply->deleteLater();
             return;
         }
-        if (root.contains(QStringLiteral("ok")) && !root.value(QStringLiteral("ok")).toBool(true)) {
+
+        if (!root.contains(QStringLiteral("ok")) || !root.value(QStringLiteral("ok")).isBool()) {
+            emit versionFilesDeltaUploadFinished(
+                versionId,
+                false,
+                QStringLiteral("change-version files delta invalid response: missing boolean ok"));
+            reply->deleteLater();
+            return;
+        }
+        if (!root.value(QStringLiteral("ok")).toBool()) {
             emit versionFilesDeltaUploadFinished(versionId, false, QStringLiteral("change-version files delta operation failed"));
             reply->deleteLater();
             return;
         }
 
-        emit versionFilesDeltaUploadFinished(versionId, true, QString());
+        const QJsonValue dataValue = root.value(QStringLiteral("data"));
+        if (!dataValue.isObject()) {
+            emit versionFilesDeltaUploadFinished(
+                versionId,
+                false,
+                QStringLiteral("change-version files delta invalid response: missing data object"));
+            reply->deleteLater();
+            return;
+        }
+
+        const QJsonObject dataObj = dataValue.toObject();
+        quint64 responseVersionId = 0;
+        if (!parseSafePositiveUInt64(dataObj.value(QStringLiteral("versionId")), responseVersionId)) {
+            emit versionFilesDeltaUploadFinished(
+                versionId,
+                false,
+                QStringLiteral("change-version files delta invalid response: data.versionId is missing or invalid"));
+            reply->deleteLater();
+            return;
+        }
+        if (responseVersionId != versionId) {
+            emit versionFilesDeltaUploadFinished(
+                versionId,
+                false,
+                QStringLiteral("change-version files delta invalid response: data.versionId mismatch"));
+            reply->deleteLater();
+            return;
+        }
+
+        const QString warningsText = buildWarningsText(dataObj.value(QStringLiteral("warnings")).toArray());
+        emit versionFilesDeltaUploadFinished(versionId, true, warningsText);
         reply->deleteLater();
     });
 }

@@ -101,9 +101,18 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
 
                     if (success) {
                         m_pendingTechProcessFileEditsByVersionId.remove(versionId);
-                        emit infoMessageRequested(
-                            QStringLiteral("Изменения файлов версии %1 успешно отправлены").arg(versionId),
-                            false);
+                        const QString warningsText = errorText.trimmed();
+                        if (warningsText.isEmpty()) {
+                            emit infoMessageRequested(
+                                QStringLiteral("Изменения файлов версии %1 успешно отправлены").arg(versionId),
+                                false);
+                        } else {
+                            emit infoMessageRequested(
+                                QStringLiteral("Изменения файлов версии %1 успешно отправлены, но есть предупреждения: %2")
+                                    .arg(versionId)
+                                    .arg(warningsText),
+                                false);
+                        }
                         return;
                     }
 

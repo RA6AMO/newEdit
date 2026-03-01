@@ -15,7 +15,6 @@ class TechProcessFilesUploadConnector : public QObject
 public:
     struct PendingUpload {
         QString table;
-        QString dbName;
         qint64 totalBytes = 0;
         QVector<FileEntry> files;
     };

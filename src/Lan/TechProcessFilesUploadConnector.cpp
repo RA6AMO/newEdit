@@ -113,7 +113,6 @@ void TechProcessFilesUploadConnector::startUploadInternal(
     QJsonObject payloadObj;
     payloadObj.insert(QStringLiteral("versionId"), static_cast<qint64>(rowId));
     payloadObj.insert(QStringLiteral("table"), pending.table);
-    payloadObj.insert(QStringLiteral("dbName"), pending.dbName);
     payloadObj.insert(QStringLiteral("correlationId"), correlationId);
     payloadObj.insert(QStringLiteral("totalBytes"), totalBytes);
     payloadObj.insert(QStringLiteral("files"), FilesSelectionStats::buildUploadManifest(pending.files));
