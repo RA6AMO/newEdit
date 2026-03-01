@@ -98,6 +98,14 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
             this, &MainWindow::setBlueprintUploadBusy);
     connect(tableInteract, &TableInteract::blueprintUploadProgress,
             this, &MainWindow::updateBlueprintUploadProgress);
+    connect(tableInteract, &TableInteract::techProcessFilesUploadBusyChanged,
+            this, &MainWindow::setTechProcessFilesUploadBusy);
+    connect(tableInteract, &TableInteract::techProcessFilesUploadProgress,
+            this, &MainWindow::updateTechProcessFilesUploadProgress);
+    connect(tableInteract, &TableInteract::techProcessFilesEditUploadBusyChanged,
+            this, &MainWindow::setTechProcessFilesEditUploadBusy);
+    connect(tableInteract, &TableInteract::techProcessFilesEditUploadProgress,
+            this, &MainWindow::updateTechProcessFilesEditUploadProgress);
     connect(tableInteract, &TableInteract::blueprintDownloadBusyChanged,
             this, &MainWindow::setBlueprintDownloadBusy);
     connect(tableInteract, &TableInteract::blueprintDownloadProgress,
@@ -170,7 +178,11 @@ void MainWindow::setBlueprintUploadBusy(bool busy)
 {
     m_blueprintUploadBusy = busy;
 
-    if (m_blueprintUploadBusy || m_blueprintDownloadBusy || m_blueprintUpdateUploadBusy) {
+    if (m_blueprintUploadBusy
+        || m_techProcessFilesUploadBusy
+        || m_techProcessFilesEditUploadBusy
+        || m_blueprintDownloadBusy
+        || m_blueprintUpdateUploadBusy) {
         if (m_progressBarMain) {
             m_progressBarMain->show();
         }
@@ -182,6 +194,18 @@ void MainWindow::setBlueprintUploadBusy(bool busy)
     }
 
     resetBlueprintUploadUi();
+}
+
+void MainWindow::setTechProcessFilesUploadBusy(bool busy)
+{
+    m_techProcessFilesUploadBusy = busy;
+    setBlueprintUploadBusy(m_blueprintUploadBusy);
+}
+
+void MainWindow::setTechProcessFilesEditUploadBusy(bool busy)
+{
+    m_techProcessFilesEditUploadBusy = busy;
+    setBlueprintUploadBusy(m_blueprintUploadBusy);
 }
 
 void MainWindow::setBlueprintDownloadBusy(bool busy)
@@ -224,6 +248,16 @@ void MainWindow::updateBlueprintDownloadProgress(qint64 sent, qint64 total)
     updateBlueprintUploadProgress(sent, total);
 }
 
+void MainWindow::updateTechProcessFilesUploadProgress(qint64 sent, qint64 total)
+{
+    updateBlueprintUploadProgress(sent, total);
+}
+
+void MainWindow::updateTechProcessFilesEditUploadProgress(qint64 sent, qint64 total)
+{
+    updateBlueprintUploadProgress(sent, total);
+}
+
 void MainWindow::updateBlueprintUpdateUploadProgress(qint64 sent, qint64 total)
 {
     updateBlueprintUploadProgress(sent, total);
@@ -232,6 +266,8 @@ void MainWindow::updateBlueprintUpdateUploadProgress(qint64 sent, qint64 total)
 void MainWindow::resetBlueprintUploadUi()
 {
     m_blueprintUploadBusy = false;
+    m_techProcessFilesUploadBusy = false;
+    m_techProcessFilesEditUploadBusy = false;
     m_blueprintDownloadBusy = false;
     m_blueprintUpdateUploadBusy = false;
 

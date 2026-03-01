@@ -52,11 +52,6 @@ bool shouldSkipColumnOnRowCreate(
         return true;
     }
 
-    if (normalizedTableName == QStringLiteral("tech_process_versions")
-        && c.dbName == QStringLiteral("file_version_quantity")) {
-        return true;
-    }
-
     return false;
 }
 
@@ -222,6 +217,19 @@ QVector<FileEntry> decodeSelectedFiles(const EditResult &result)
     return entries;
 }
 
+qint64 decodeSelectedFilesTotalBytes(const EditResult &result, const QVector<FileEntry> &selectedFiles)
+{
+    if (result.payload) {
+        const QVariant totalBytesVar = result.payload->meta.value(QStringLiteral("totalBytes"));
+        bool ok = false;
+        const qint64 totalBytes = totalBytesVar.toLongLong(&ok);
+        if (ok && totalBytes >= 0) {
+            return totalBytes;
+        }
+    }
+    return FilesSelectionStats::totalBytes(selectedFiles);
+}
+
 } // namespace
 
 TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardController(
@@ -348,22 +356,20 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         case EditNav::Next:
             if (col.type == TableColumnType::File) {
                 const QVector<FileEntry> selectedFiles = decodeSelectedFiles(tempResult);
-                const qint64 totalBytes = FilesSelectionStats::totalBytes(selectedFiles);
-                if (totalBytes > FilesSelectionStats::MaxTotalBytes) {
-                    QMessageBox::warning(
-                        m_tableView,
-                        QStringLiteral("Слишком большой объем"),
-                        QStringLiteral("Суммарный размер файлов не должен превышать 1 ГБ."));
-                    break;
-                }
+                const qint64 totalBytes = decodeSelectedFilesTotalBytes(tempResult, selectedFiles);
 
                 if (commitSimpleOrImageEdit(row, col, tempResult)) {
-                    m_pendingSelectedFiles = selectedFiles;
-                    m_pendingSelectedFilesBytes = totalBytes;
-                    m_pendingFileDbName = col.dbName;
-                    m_pendingFileTable = row.table;
-                    m_pendingFileCorrelationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-                    row.fileCorrelationIds.insert(col.dbName, m_pendingFileCorrelationId);
+                    if (selectedFiles.isEmpty()) {
+                        clearPendingFileUploadState();
+                        row.fileCorrelationIds.remove(col.dbName);
+                    } else {
+                        m_pendingSelectedFiles = selectedFiles;
+                        m_pendingSelectedFilesBytes = totalBytes;
+                        m_pendingFileDbName = col.dbName;
+                        m_pendingFileTable = row.table;
+                        m_pendingFileCorrelationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                        row.fileCorrelationIds.insert(col.dbName, m_pendingFileCorrelationId);
+                    }
                     step++;
                 }
                 break;

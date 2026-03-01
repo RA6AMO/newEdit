@@ -137,7 +137,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
     static const QHash<QString, QString> techProcessVersionsRu = {
         { QStringLiteral("id"), QStringLiteral("Локальный ID") },
         { QStringLiteral("techc_process_id"), QStringLiteral("ID техпроцесса") },
-        { QStringLiteral("version_num"), QStringLiteral("Номер версии") },
+        { QStringLiteral("versionname_num"), QStringLiteral("Номер версии") },
         { QStringLiteral("revision"), QStringLiteral("Ревизия") },
         { QStringLiteral("status"), QStringLiteral("Статус") },
         { QStringLiteral("change_reason"), QStringLiteral("Причина изменения") },

@@ -90,6 +90,11 @@ void FilesTpAddDialog::setDownloadMode(const QVector<FileEntry>& serverEntries)
     m_controller->initDownloadMode(serverEntries);
 }
 
+void FilesTpAddDialog::setEditMode(const QVector<FileEntry>& serverEntries)
+{
+    m_controller->initEditMode(serverEntries);
+}
+
 FilesDialogResult FilesTpAddDialog::result() const
 {
     return m_controller ? m_controller->result() : FilesDialogResult {};

@@ -2,12 +2,14 @@
 
 #include <QObject>
 #include <QPoint>
+#include <QHash>
 #include <QVector>
 
 #include <shared_mutex>
 #include <utility>
 
 #include "Table/TableColumnType.h"
+#include "Dialogs_for_row_add/FilesAdd/FileEntry.h"
 
 class MainTable;
 class TableDataModel;
@@ -15,6 +17,7 @@ class CellUpdateConnector;
 class RowDeleteConnector;
 class BlueprintRecipientConnector;
 class BlueprintUpdateConnector;
+class ChangeVersionTechProcessFileConnector;
 class TableInteractImageRequestAndClipboardIntegrationController;
 class QModelIndex;
 
@@ -29,6 +32,7 @@ public:
         RowDeleteConnector *rowDeleteConnector,
         BlueprintRecipientConnector *blueprintRecipientConnector,
         BlueprintUpdateConnector *blueprintUpdateConnector,
+        ChangeVersionTechProcessFileConnector *changeVersionTechProcessFileConnector,
         TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
         std::shared_mutex *currentTableMutex,
         std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
@@ -39,6 +43,9 @@ public:
 
 signals:
     void requestEmitCurrentRange();
+    void infoMessageRequested(const QString &message, bool isError);
+    void techProcessFilesEditUploadBusyChanged(bool busy);
+    void techProcessFilesEditUploadProgress(qint64 sent, qint64 total);
 
 public slots:
     void determineCellType(const QModelIndex &index);
@@ -61,6 +68,8 @@ private:
                                             qint64 &outGlobalId,
                                             qint64 &outBlueprintGlobalId,
                                             bool &outIsSpecificDrawing);
+    void openTechProcessFilesEditDialog(quint64 versionId, const QVector<FileEntry> &serverFiles);
+    void submitPendingTechProcessFilesEdit(quint64 versionId);
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;
@@ -68,9 +77,12 @@ private:
     RowDeleteConnector *m_rowDeleteConnector = nullptr;
     BlueprintRecipientConnector *m_blueprintRecipientConnector = nullptr;
     BlueprintUpdateConnector *m_blueprintUpdateConnector = nullptr;
+    ChangeVersionTechProcessFileConnector *m_changeVersionTechProcessFileConnector = nullptr;
     TableInteractImageRequestAndClipboardIntegrationController *m_imageRequestController = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
     int *m_currentNodeId = nullptr;
     bool *m_forceNextDataRequest = nullptr;
+    QHash<quint64, FilesDialogResult> m_pendingTechProcessFileEditsByVersionId;
+    int m_activeTechProcessFilesEditUploads = 0;
 };

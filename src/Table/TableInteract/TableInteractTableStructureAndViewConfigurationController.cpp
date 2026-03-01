@@ -123,7 +123,7 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
     QMessageBox::critical(
         m_tableView,
         QStringLiteral("Ошибка"),
-        QStringLiteral("Повторите позже, ошибка сервера."),
+        QStringLiteral("Повторите позже, ошибка сервера 666."),
         QMessageBox::Ok
     );
 }

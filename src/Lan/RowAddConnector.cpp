@@ -2,6 +2,7 @@
 #include "Lan/BlueprintUploadConnector.h"
 #include "Lan/TechProcessFilesUploadConnector.h"
 #include "Lan/LanReplyUtils.h"
+#include "Helps/JsonFileLogger.h"
 
 #include "adressConfig.h"
 
@@ -927,6 +928,7 @@ void RowAddConnector::onAddFinished()
                       .arg(parseError.offset));
         return;
     }
+    //JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
 
     if (!doc.isObject()) {
         showError(QStringLiteral("Ошибка JSON: ожидался объект, получен %1")
