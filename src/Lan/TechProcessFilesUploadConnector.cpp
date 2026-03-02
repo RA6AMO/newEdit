@@ -113,7 +113,6 @@ void TechProcessFilesUploadConnector::startUploadInternal(
     QJsonObject payloadObj;
     payloadObj.insert(QStringLiteral("versionId"), static_cast<qint64>(rowId));
     payloadObj.insert(QStringLiteral("table"), pending.table);
-    payloadObj.insert(QStringLiteral("dbName"), pending.dbName);
     payloadObj.insert(QStringLiteral("correlationId"), correlationId);
     payloadObj.insert(QStringLiteral("totalBytes"), totalBytes);
     payloadObj.insert(QStringLiteral("files"), FilesSelectionStats::buildUploadManifest(pending.files));
@@ -167,9 +166,23 @@ void TechProcessFilesUploadConnector::startUploadInternal(
     reply->setProperty("correlationId", correlationId);
     reply->setProperty("timeoutTriggered", false);
     emit uploadStarted(correlationId);
+    emit uploadProgress(correlationId, 0, totalBytes > 0 ? totalBytes : -1);
 
-    connect(reply, &QNetworkReply::uploadProgress, this, [this, correlationId](qint64 sent, qint64 total) {
-        emit uploadProgress(correlationId, sent, total);
+    connect(reply, &QNetworkReply::uploadProgress, this, [this, correlationId, totalBytes](qint64 sent, qint64 total) {
+        qint64 effectiveTotal = total;
+        qint64 effectiveSent = sent;
+
+        if (effectiveTotal <= 0 && totalBytes > 0) {
+            effectiveTotal = totalBytes;
+            effectiveSent = qMin<qint64>(qMax<qint64>(0, sent), totalBytes);
+        } else if (effectiveTotal > 0 && totalBytes > 0) {
+            // Progress in QNetworkReply includes multipart overhead; map it to pure files bytes for UI.
+            const qint64 safeSent = qMin<qint64>(qMax<qint64>(0, sent), effectiveTotal);
+            effectiveTotal = totalBytes;
+            effectiveSent = (safeSent * totalBytes) / total;
+        }
+
+        emit uploadProgress(correlationId, effectiveSent, effectiveTotal);
     });
 
     auto *timer = new QTimer(reply);
@@ -183,7 +196,7 @@ void TechProcessFilesUploadConnector::startUploadInternal(
     });
     timer->start(kUploadTimeoutMs);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, timer]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, timer, totalBytes]() {
         const QString corr = reply->property("correlationId").toString();
         timer->stop();
 
@@ -246,6 +259,7 @@ void TechProcessFilesUploadConnector::startUploadInternal(
         }
 
         discardPending(corr);
+        emit uploadProgress(corr, totalBytes > 0 ? totalBytes : 0, totalBytes > 0 ? totalBytes : 0);
         emit uploadFinished(corr, true, QString());
         reply->deleteLater();
     });

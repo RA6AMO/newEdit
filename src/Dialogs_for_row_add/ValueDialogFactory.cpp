@@ -119,8 +119,10 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
             }
 
             // Нормализуем payload в одном месте: count + selectedFiles + totalBytes.
+            const QVariantMap preservedMeta = out.payload ? out.payload->meta : QVariantMap{};
             out.setScalarPayload(selectedFiles.size());
             if (out.payload) {
+                out.payload->meta = preservedMeta;
                 out.payload->meta.insert(QStringLiteral("totalBytes"), totalBytes);
             }
             return out;

@@ -1,5 +1,6 @@
 #include "Dialogs_for_row_add/FilesAdd/FilesTpAddController.h"
 
+#include <QHash>
 #include <QItemSelectionModel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -67,6 +68,29 @@ void FilesTpAddController::initDownloadMode(const QVector<FileEntry>& serverEntr
     }
 }
 
+void FilesTpAddController::initEditMode(const QVector<FileEntry>& serverEntries)
+{
+    m_mode = DialogMode::Edit;
+    m_result = FilesDialogResult {};
+
+    QStringList errors;
+    m_editableEntries.clear();
+    m_readOnlyEntries = PathNormalizer::normalizeEntries(serverEntries, &errors);
+    for (FileEntry& entry : m_readOnlyEntries) {
+        entry.source = FileSource::Server;
+        entry.isReadOnly = false;
+        entry.checked = true;
+    }
+    rebuildTree();
+    applyModeToUi();
+
+    if (!errors.isEmpty()) {
+        QMessageBox::warning(m_dialog,
+                             QStringLiteral("Часть путей пропущена"),
+                             errors.join(QLatin1Char('\n')));
+    }
+}
+
 FilesDialogResult FilesTpAddController::result() const
 {
     return m_result;
@@ -104,12 +128,30 @@ void FilesTpAddController::onDeleteSelectedClicked()
     if (!selectionModel) {
         return;
     }
-    m_model->removeSelected(selectionModel->selectedRows(FilesTreeModel::Name), false);
+
+    QModelIndexList rowsToRemove = selectionModel->selectedRows(FilesTreeModel::Name);
+    if (m_mode == DialogMode::Edit) {
+        QModelIndexList localRows;
+        localRows.reserve(rowsToRemove.size());
+        for (const QModelIndex &idx : rowsToRemove) {
+            const int source = idx.data(FilesTreeModel::SourceRole).toInt();
+            if (static_cast<FileSource>(source) == FileSource::Local) {
+                localRows.push_back(idx);
+            }
+        }
+        rowsToRemove = localRows;
+    }
+
+    m_model->removeSelected(rowsToRemove, false);
     QVector<FileEntry> allFiles = m_model->collectAllFiles();
     QVector<FileEntry> editableOnly;
     editableOnly.reserve(allFiles.size());
     for (const FileEntry& entry : allFiles) {
-        if (!entry.isReadOnly) {
+        if (m_mode == DialogMode::Edit) {
+            if (entry.source == FileSource::Local) {
+                editableOnly.push_back(entry);
+            }
+        } else if (!entry.isReadOnly) {
             editableOnly.push_back(entry);
         }
     }
@@ -124,14 +166,28 @@ void FilesTpAddController::onExcludeCheckedClicked()
 void FilesTpAddController::onSubmitClicked()
 {
     m_result.accepted = true;
+    m_result.serverFileIdsToDelete.clear();
     const QVector<FileEntry> checkedFiles = m_model->collectCheckedFiles();
     m_result.selectedFiles.clear();
     m_result.selectedFiles.reserve(checkedFiles.size());
     for (const FileEntry& entry : checkedFiles) {
-        if (!entry.isReadOnly) {
+        const bool isEditableForCurrentMode = (m_mode == DialogMode::Edit)
+                                                  ? (entry.source == FileSource::Local)
+                                                  : !entry.isReadOnly;
+        if (isEditableForCurrentMode) {
             m_result.selectedFiles.push_back(entry);
         }
     }
+
+    if (m_mode == DialogMode::Edit) {
+        const QVector<FileEntry> allFiles = m_model->collectAllFiles();
+        for (const FileEntry &entry : allFiles) {
+            if (entry.source == FileSource::Server && !entry.checked && !entry.fileId.trimmed().isEmpty()) {
+                m_result.serverFileIdsToDelete.push_back(entry.fileId);
+            }
+        }
+    }
+
     m_result.excludedRelativePaths = m_model->collectExcludedRelativePaths();
     m_dialog->done(FilesTpAddDialog::ResultNext);
 }
@@ -190,13 +246,16 @@ void FilesTpAddController::mergeEditableEntries(const QVector<FileEntry>& incomi
         return;
     }
 
-    QSet<QString> existing;
-    existing.reserve(m_editableEntries.size() + m_readOnlyEntries.size());
+    QSet<QString> existingEditable;
+    existingEditable.reserve(m_editableEntries.size());
     for (const FileEntry& entry : m_editableEntries) {
-        existing.insert(entry.relativePath.toLower());
+        existingEditable.insert(entry.relativePath.toLower());
     }
-    for (const FileEntry& entry : m_readOnlyEntries) {
-        existing.insert(entry.relativePath.toLower());
+
+    QHash<QString, int> serverIndexByPath;
+    serverIndexByPath.reserve(m_readOnlyEntries.size());
+    for (int i = 0; i < m_readOnlyEntries.size(); ++i) {
+        serverIndexByPath.insert(m_readOnlyEntries[i].relativePath.toLower(), i);
     }
 
     QStringList duplicates;
@@ -204,13 +263,20 @@ void FilesTpAddController::mergeEditableEntries(const QVector<FileEntry>& incomi
     toAppend.reserve(normalizedIncoming.size());
     for (const FileEntry& entry : normalizedIncoming) {
         const QString key = entry.relativePath.toLower();
-        if (existing.contains(key)) {
+        if (existingEditable.contains(key)) {
             duplicates.append(entry.relativePath);
             continue;
         }
-        existing.insert(key);
+
+        if (m_mode == DialogMode::Edit && serverIndexByPath.contains(key)) {
+            FileEntry &serverEntry = m_readOnlyEntries[serverIndexByPath.value(key)];
+            serverEntry.checked = false;
+        }
+
+        existingEditable.insert(key);
         FileEntry editableEntry = entry;
         editableEntry.isReadOnly = false;
+        editableEntry.source = FileSource::Local;
         toAppend.push_back(editableEntry);
     }
 
@@ -230,11 +296,19 @@ void FilesTpAddController::mergeEditableEntries(const QVector<FileEntry>& incomi
 void FilesTpAddController::applyModeToUi()
 {
     const bool uploadMode = (m_mode == DialogMode::Upload);
+    const bool editMode = (m_mode == DialogMode::Edit);
+    const bool allowsLocalManagement = uploadMode || editMode;
 
-    m_dialog->pushButtonAddFile->setVisible(uploadMode);
-    m_dialog->pushButtonAddFolder->setVisible(uploadMode);
-    m_dialog->pushButtonDelete->setEnabled(uploadMode);
-    m_dialog->pushButtonDelete->setVisible(uploadMode);
+    m_dialog->pushButtonAddFile->setVisible(allowsLocalManagement);
+    m_dialog->pushButtonAddFolder->setVisible(allowsLocalManagement);
+    m_dialog->pushButtonDelete->setEnabled(allowsLocalManagement);
+    m_dialog->pushButtonDelete->setVisible(allowsLocalManagement);
 
-    m_dialog->pushButtonSendOrDonwload->setText(uploadMode ? QStringLiteral("Отправить") : QStringLiteral("Скачать"));
+    if (uploadMode) {
+        m_dialog->pushButtonSendOrDonwload->setText(QStringLiteral("Отправить"));
+    } else if (editMode) {
+        m_dialog->pushButtonSendOrDonwload->setText(QStringLiteral("Изменить"));
+    } else {
+        m_dialog->pushButtonSendOrDonwload->setText(QStringLiteral("Скачать"));
+    }
 }

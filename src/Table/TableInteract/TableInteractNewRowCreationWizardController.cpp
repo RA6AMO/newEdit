@@ -359,12 +359,16 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
                 const qint64 totalBytes = decodeSelectedFilesTotalBytes(tempResult, selectedFiles);
 
                 if (commitSimpleOrImageEdit(row, col, tempResult)) {
-                    m_pendingSelectedFiles = selectedFiles;
-                    m_pendingSelectedFilesBytes = totalBytes;
-                    m_pendingFileDbName = col.dbName;
-                    m_pendingFileTable = row.table;
-                    m_pendingFileCorrelationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-                    row.fileCorrelationIds.insert(col.dbName, m_pendingFileCorrelationId);
+                    if (selectedFiles.isEmpty()) {
+                        clearPendingFileUploadState();
+                        row.fileCorrelationIds.remove(col.dbName);
+                    } else {
+                        m_pendingSelectedFiles = selectedFiles;
+                        m_pendingSelectedFilesBytes = totalBytes;
+                        m_pendingFileTable = row.table;
+                        m_pendingFileCorrelationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                        row.fileCorrelationIds.insert(col.dbName, m_pendingFileCorrelationId);
+                    }
                     step++;
                 }
                 break;
@@ -382,7 +386,6 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
             const bool staged = m_rowAddConnector->stageTechProcessFilesPending(
                 m_pendingFileCorrelationId,
                 m_pendingFileTable,
-                m_pendingFileDbName,
                 m_pendingSelectedFiles,
                 m_pendingSelectedFilesBytes);
             if (!staged) {
@@ -402,7 +405,6 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
 void TableInteractNewRowCreationWizardController::clearPendingFileUploadState()
 {
     m_pendingFileCorrelationId.clear();
-    m_pendingFileDbName.clear();
     m_pendingFileTable.clear();
     m_pendingSelectedFiles.clear();
     m_pendingSelectedFilesBytes = 0;

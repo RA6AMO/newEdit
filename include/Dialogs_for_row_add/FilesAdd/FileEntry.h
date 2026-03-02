@@ -8,7 +8,8 @@
 // Upload — формирование набора для отправки, Download — выбор элементов для скачивания.
 enum class DialogMode {
     Upload,
-    Download
+    Download,
+    Edit
 };
 
 // Источник файла в дереве: локальная ФС или серверные метаданные.
@@ -35,4 +36,5 @@ struct FilesDialogResult {
     bool accepted = false;                    // true только при подтверждении действия.
     QVector<FileEntry> selectedFiles;         // Только выбранные (checked) файлы.
     QSet<QString> excludedRelativePaths;      // Отмеченные как исключенные relative_path.
+    QVector<QString> serverFileIdsToDelete;   // Серверные fileId, снятые в режиме Edit.
 };

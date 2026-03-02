@@ -22,6 +22,7 @@ public:
 
     // Инициализирует download-режим из серверного списка метаданных.
     void initDownloadMode(const QVector<FileEntry>& serverEntries);
+    void initEditMode(const QVector<FileEntry>& serverEntries);
 
     // Последний собранный результат подтверждения.
     FilesDialogResult result() const;

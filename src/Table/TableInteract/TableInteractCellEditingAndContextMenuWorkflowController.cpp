@@ -1,10 +1,12 @@
 #include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
 
 #include "Dialogs_for_row_add/BlueprintAdd.h"
+#include "Dialogs_for_row_add/FilesAdd/FilesTpAddDialog.h"
 #include "Dialogs_for_row_add/ValueDialogFactory.h"
 #include "Lan/BlueprintRecipientConnector.h"
 #include "Lan/BlueprintUpdateConnector.h"
 #include "Lan/CellUpdateConnector.h"
+#include "Lan/ChangeVersionTechProcessFileConnector.h"
 #include "Lan/RowDeleteConnector.h"
 #include "Table/MainTable.h"
 #include "Table/TableCellImage.h"
@@ -28,6 +30,7 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     RowDeleteConnector *rowDeleteConnector,
     BlueprintRecipientConnector *blueprintRecipientConnector,
     BlueprintUpdateConnector *blueprintUpdateConnector,
+    ChangeVersionTechProcessFileConnector *changeVersionTechProcessFileConnector,
     TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
@@ -42,12 +45,83 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     , m_rowDeleteConnector(rowDeleteConnector)
     , m_blueprintRecipientConnector(blueprintRecipientConnector)
     , m_blueprintUpdateConnector(blueprintUpdateConnector)
+    , m_changeVersionTechProcessFileConnector(changeVersionTechProcessFileConnector)
     , m_imageRequestController(imageRequestController)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
     , m_currentNodeId(currentNodeId)
     , m_forceNextDataRequest(forceNextDataRequest)
 {
+    if (m_changeVersionTechProcessFileConnector) {
+        connect(m_changeVersionTechProcessFileConnector,
+                &ChangeVersionTechProcessFileConnector::changeVersionFilesLoaded,
+                this,
+                [this](quint64 versionId, const QVector<FileEntry> &serverFiles) {
+                    openTechProcessFilesEditDialog(versionId, serverFiles);
+                });
+        connect(m_changeVersionTechProcessFileConnector,
+                &ChangeVersionTechProcessFileConnector::changeVersionError,
+                this,
+                [this](const QString &message) {
+                    emit infoMessageRequested(
+                        message.trimmed().isEmpty()
+                            ? QStringLiteral("Ошибка изменения версии техпроцесса")
+                            : message,
+                        true);
+                });
+        connect(m_changeVersionTechProcessFileConnector,
+                &ChangeVersionTechProcessFileConnector::versionFilesDeltaUploadStarted,
+                this,
+                [this](quint64 versionId) {
+                    ++m_activeTechProcessFilesEditUploads;
+                    if (m_activeTechProcessFilesEditUploads == 1) {
+                        emit techProcessFilesEditUploadBusyChanged(true);
+                    }
+                    emit infoMessageRequested(
+                        QStringLiteral("Отправка изменений файлов версии %1...").arg(versionId),
+                        false);
+                });
+        connect(m_changeVersionTechProcessFileConnector,
+                &ChangeVersionTechProcessFileConnector::versionFilesDeltaUploadProgress,
+                this,
+                [this](quint64, qint64 sent, qint64 total) {
+                    emit techProcessFilesEditUploadProgress(sent, total);
+                });
+        connect(m_changeVersionTechProcessFileConnector,
+                &ChangeVersionTechProcessFileConnector::versionFilesDeltaUploadFinished,
+                this,
+                [this](quint64 versionId, bool success, const QString &errorText) {
+                    if (m_activeTechProcessFilesEditUploads > 0) {
+                        --m_activeTechProcessFilesEditUploads;
+                    }
+                    if (m_activeTechProcessFilesEditUploads == 0) {
+                        emit techProcessFilesEditUploadBusyChanged(false);
+                        emit techProcessFilesEditUploadProgress(0, 0);
+                    }
+
+                    if (success) {
+                        m_pendingTechProcessFileEditsByVersionId.remove(versionId);
+                        const QString warningsText = errorText.trimmed();
+                        if (warningsText.isEmpty()) {
+                            emit infoMessageRequested(
+                                QStringLiteral("Изменения файлов версии %1 успешно отправлены").arg(versionId),
+                                false);
+                        } else {
+                            emit infoMessageRequested(
+                                QStringLiteral("Изменения файлов версии %1 успешно отправлены, но есть предупреждения: %2")
+                                    .arg(versionId)
+                                    .arg(warningsText),
+                                false);
+                        }
+                        return;
+                    }
+
+                    const QString text = errorText.trimmed().isEmpty()
+                                             ? QStringLiteral("Ошибка изменения файлов версии %1").arg(versionId)
+                                             : errorText;
+                    emit infoMessageRequested(text, true);
+                });
+    }
 }
 
 void TableInteractCellEditingAndContextMenuWorkflowController::determineCellType(const QModelIndex &index)
@@ -335,7 +409,8 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
     case TableColumnType::Double:
     case TableColumnType::Boolean:
     case TableColumnType::Date:
-    case TableColumnType::String: {
+    case TableColumnType::String:
+    case TableColumnType::File: {
         bool rowIsDeleted = false;
         if (m_tableModel && m_currentTableMutex && m_currentTableData) {
             int isDeletedCol = -1;
@@ -445,6 +520,41 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             QGuiApplication::clipboard()->setText(text);
         } else if (picked == editAction) {
             if (!m_tableModel) {
+                break;
+            }
+
+            if (type == TableColumnType::File) {
+                QString tableName;
+                if (m_currentTableMutex && m_currentTableData) {
+                    std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+                    tableName = m_currentTableData->first;
+                }
+                const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
+                    ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
+                    : tableName.trimmed().toLower();
+                if (normalizedTableName != QStringLiteral("tech_process_versions")) {
+                    emit infoMessageRequested(
+                        QStringLiteral("Изменение версии доступно только в таблице tech_process_versions"),
+                        true);
+                    break;
+                }
+
+                quint64 versionId = 0;
+                if (!getRowIdForIndex(index, versionId)) {
+                    emit infoMessageRequested(
+                        QStringLiteral("Не удалось определить id версии техпроцесса"),
+                        true);
+                    break;
+                }
+
+                if (!m_changeVersionTechProcessFileConnector) {
+                    emit infoMessageRequested(
+                        QStringLiteral("Коннектор изменения версии недоступен"),
+                        true);
+                    break;
+                }
+
+                m_changeVersionTechProcessFileConnector->requestChangeVersionById(versionId);
                 break;
             }
 
@@ -646,7 +756,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
     }
     case TableColumnType::ButtonDelegate:
     case TableColumnType::CustomDelegate:
-    case TableColumnType::File:
     case TableColumnType::FileWithLink:
     case TableColumnType::Folder:
     case TableColumnType::Link:
@@ -766,4 +875,59 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleRowRestoreO
 void TableInteractCellEditingAndContextMenuWorkflowController::handleRowRestoreError(const QString &message)
 {
     qWarning() << "rowRestoreError:" << message;
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::openTechProcessFilesEditDialog(
+    quint64 versionId,
+    const QVector<FileEntry> &serverFiles)
+{
+    if (!m_tableView) {
+        return;
+    }
+
+    FilesTpAddDialog dlg(m_tableView);
+    dlg.setEditMode(serverFiles);
+    const int resultCode = dlg.exec();
+    if (resultCode != FilesTpAddDialog::ResultNext) {
+        return;
+    }
+
+    const FilesDialogResult result = dlg.result();
+    if (!result.accepted) {
+        return;
+    }
+
+    m_pendingTechProcessFileEditsByVersionId.insert(versionId, result);
+    submitPendingTechProcessFilesEdit(versionId);
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::submitPendingTechProcessFilesEdit(quint64 versionId)
+{
+    const auto it = m_pendingTechProcessFileEditsByVersionId.constFind(versionId);
+    if (it == m_pendingTechProcessFileEditsByVersionId.constEnd()) {
+        emit infoMessageRequested(
+            QStringLiteral("Не найдены сохранённые изменения файлов версии %1").arg(versionId),
+            true);
+        return;
+    }
+    if (!m_changeVersionTechProcessFileConnector) {
+        emit infoMessageRequested(
+            QStringLiteral("Коннектор изменения версии недоступен"),
+            true);
+        return;
+    }
+
+    const FilesDialogResult pending = it.value();
+    if (pending.serverFileIdsToDelete.isEmpty() && pending.selectedFiles.isEmpty()) {
+        m_pendingTechProcessFileEditsByVersionId.remove(versionId);
+        emit infoMessageRequested(
+            QStringLiteral("Нет изменений"),
+            false);
+        return;
+    }
+
+    m_changeVersionTechProcessFileConnector->applyVersionFilesDelta(
+        versionId,
+        pending.serverFileIdsToDelete,
+        pending.selectedFiles);
 }

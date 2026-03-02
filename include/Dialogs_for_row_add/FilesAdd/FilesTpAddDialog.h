@@ -28,6 +28,7 @@ public:
 
     // Режим выбора серверных файлов для скачивания.
     void setDownloadMode(const QVector<FileEntry>& serverEntries);
+    void setEditMode(const QVector<FileEntry>& serverEntries);
 
     // Результат подтверждения действия пользователем.
     FilesDialogResult result() const;

@@ -4,6 +4,7 @@
 #include "Lan/BlueprintRecipientConnector.h"
 #include "Lan/BlueprintDetailsAddConnector.h"
 #include "Lan/BlueprintUpdateConnector.h"
+#include "Lan/ChangeVersionTechProcessFileConnector.h"
 #include "Lan/ImageRecipientConnector.h"
 #include "Lan/FindByIdConnector.h"
 #include "Lan/RowAddConnector.h"
@@ -40,6 +41,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     blueprintRecipientConnector->setDialogParent(tableView);
     blueprintUpdateConnector = new BlueprintUpdateConnector(this);
     blueprintDetailsAddConnector = new BlueprintDetailsAddConnector(this);
+    changeVersionTechProcessFileConnector = new ChangeVersionTechProcessFileConnector(this);
 
     filterDialog = new FilterDialog(tableView);
 
@@ -86,6 +88,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
         rowDeleteConnector,
         blueprintRecipientConnector,
         blueprintUpdateConnector,
+        changeVersionTechProcessFileConnector,
         imageRequestController,
         &mut_for_current_table,
         &currentTableData,
@@ -349,6 +352,12 @@ void TableInteract::setupConnections()
             this, &TableInteract::requestResetToFirstPage);
     connect(cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::requestEmitCurrentRange,
             this, &TableInteract::requestEmitCurrentRange);
+    connect(cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::infoMessageRequested,
+            this, &TableInteract::infoMessageChanged);
+    connect(cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::techProcessFilesEditUploadBusyChanged,
+            this, &TableInteract::techProcessFilesEditUploadBusyChanged);
+    connect(cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::techProcessFilesEditUploadProgress,
+            this, &TableInteract::techProcessFilesEditUploadProgress);
     connect(tableStructureController, &TableInteractTableStructureAndViewConfigurationController::blueprintIconClicked,
             cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIconClicked);
     connect(tableStructureController, &TableInteractTableStructureAndViewConfigurationController::drillDownRequested,

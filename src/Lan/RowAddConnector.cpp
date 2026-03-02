@@ -2,6 +2,7 @@
 #include "Lan/BlueprintUploadConnector.h"
 #include "Lan/TechProcessFilesUploadConnector.h"
 #include "Lan/LanReplyUtils.h"
+#include "Helps/JsonFileLogger.h"
 
 #include "adressConfig.h"
 
@@ -319,7 +320,6 @@ void RowAddConnector::setDialogParent(QWidget *parent)
 bool RowAddConnector::stageTechProcessFilesPending(
     const QString &correlationId,
     const QString &table,
-    const QString &dbName,
     const QVector<FileEntry> &files,
     qint64 totalBytes)
 {
@@ -328,7 +328,6 @@ bool RowAddConnector::stageTechProcessFilesPending(
     }
     TechProcessFilesUploadConnector::PendingUpload pending;
     pending.table = table;
-    pending.dbName = dbName;
     pending.files = files;
     pending.totalBytes = totalBytes;
     return m_techProcessFilesUploadConnector->stagePending(correlationId, pending);
@@ -927,6 +926,7 @@ void RowAddConnector::onAddFinished()
                       .arg(parseError.offset));
         return;
     }
+    //JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
 
     if (!doc.isObject()) {
         showError(QStringLiteral("Ошибка JSON: ожидался объект, получен %1")

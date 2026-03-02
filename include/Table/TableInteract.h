@@ -25,6 +25,7 @@ class ImageRecipientConnector;
 class BlueprintRecipientConnector;
 class BlueprintUpdateConnector;
 class BlueprintDetailsAddConnector;
+class ChangeVersionTechProcessFileConnector;
 class FilterDialog;
 class TableInteractTableStructureAndViewConfigurationController;
 class TableInteractPaginationFilteringAndDataRequestController;
@@ -78,6 +79,8 @@ signals:
     void blueprintUpdateUploadProgress(qint64 sent, qint64 total);
     void techProcessFilesUploadBusyChanged(bool busy);
     void techProcessFilesUploadProgress(qint64 sent, qint64 total);
+    void techProcessFilesEditUploadBusyChanged(bool busy);
+    void techProcessFilesEditUploadProgress(qint64 sent, qint64 total);
 
 private:
     TableDataModel *tableModel;
@@ -92,6 +95,7 @@ private:
     BlueprintRecipientConnector *blueprintRecipientConnector;
     BlueprintUpdateConnector *blueprintUpdateConnector;
     BlueprintDetailsAddConnector *blueprintDetailsAddConnector;
+    ChangeVersionTechProcessFileConnector *changeVersionTechProcessFileConnector;
     FilterDialog *filterDialog;
     TableInteractTableStructureAndViewConfigurationController *tableStructureController;
     TableInteractPaginationFilteringAndDataRequestController *paginationFilteringController;
