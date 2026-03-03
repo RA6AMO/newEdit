@@ -20,17 +20,17 @@ std::vector<TreeStruct> treeNodes = {
 
 LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)
 {
-    setupContextMenu();
+    //setupContextMenu();
     iniTree();
 
     setHeaderHidden(true);
     // Подключаем сигналы
     connect(this, &QTreeWidget::itemClicked, this, &LTreeWidget::onItemClicked);
     connect(this, &QTreeWidget::itemDoubleClicked, this, &LTreeWidget::onItemDoubleClicked);
-    connect(this, &QTreeWidget::customContextMenuRequested, this, &LTreeWidget::showContextMenu);
+    //connect(this, &QTreeWidget::customContextMenuRequested, this, &LTreeWidget::showContextMenu);
 
     // Включаем контекстное меню
-    setContextMenuPolicy(Qt::CustomContextMenu);
+    //setContextMenuPolicy(Qt::CustomContextMenu);
 }
 
 LTreeWidget::~LTreeWidget()
