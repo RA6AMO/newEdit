@@ -8,6 +8,7 @@
 #include "Lan/CellUpdateConnector.h"
 #include "Lan/ChangeVersionTechProcessFileConnector.h"
 #include "Lan/RowDeleteConnector.h"
+#include "Lan/TechProcessFilesDownloadConnector.h"
 #include "Table/MainTable.h"
 #include "Table/TableCellImage.h"
 #include "Table/TableDataModel.h"
@@ -31,6 +32,7 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     BlueprintRecipientConnector *blueprintRecipientConnector,
     BlueprintUpdateConnector *blueprintUpdateConnector,
     ChangeVersionTechProcessFileConnector *changeVersionTechProcessFileConnector,
+    TechProcessFilesDownloadConnector *techProcessFilesDownloadConnector,
     TableInteractImageRequestAndClipboardIntegrationController *imageRequestController,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
@@ -46,6 +48,7 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
     , m_blueprintRecipientConnector(blueprintRecipientConnector)
     , m_blueprintUpdateConnector(blueprintUpdateConnector)
     , m_changeVersionTechProcessFileConnector(changeVersionTechProcessFileConnector)
+    , m_techProcessFilesDownloadConnector(techProcessFilesDownloadConnector)
     , m_imageRequestController(imageRequestController)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
@@ -56,8 +59,12 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
         connect(m_changeVersionTechProcessFileConnector,
                 &ChangeVersionTechProcessFileConnector::changeVersionFilesLoaded,
                 this,
-                [this](quint64 versionId, const QVector<FileEntry> &serverFiles) {
-                    openTechProcessFilesEditDialog(versionId, serverFiles);
+                [this](quint64 versionId, const QVector<FileEntry> &serverFiles, const QString &intent) {
+                    if (intent == QStringLiteral("download")) {
+                        openTechProcessFilesDownloadDialog(versionId, serverFiles);
+                    } else {
+                        openTechProcessFilesEditDialog(versionId, serverFiles);
+                    }
                 });
         connect(m_changeVersionTechProcessFileConnector,
                 &ChangeVersionTechProcessFileConnector::changeVersionError,
@@ -402,6 +409,64 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
         return;
     }
 
+    if (type == TableColumnType::File) {
+        QMenu menu(m_tableView);
+        QAction *downloadAction = menu.addAction(QStringLiteral("Скачать"));
+        QAction *editAction = menu.addAction(QStringLiteral("Изменить"));
+        QAction *picked = menu.exec(globalPos);
+        if (!picked) {
+            return;
+        }
+        if (picked == downloadAction) {
+            quint64 versionId = 0;
+            if (!getRowIdForIndex(index, versionId)) {
+                emit infoMessageRequested(
+                    QStringLiteral("Не удалось определить id для запроса списка файлов"),
+                    true);
+                return;
+            }
+            if (!m_changeVersionTechProcessFileConnector) {
+                emit infoMessageRequested(
+                    QStringLiteral("Коннектор недоступен"),
+                    true);
+                return;
+            }
+            m_changeVersionTechProcessFileConnector->requestChangeVersionById(versionId, QStringLiteral("download"));
+            return;
+        }
+        if (picked == editAction) {
+            QString tableName;
+            if (m_currentTableMutex && m_currentTableData) {
+                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+                tableName = m_currentTableData->first;
+            }
+            const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
+                ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
+                : tableName.trimmed().toLower();
+            if (normalizedTableName != QStringLiteral("tech_process_versions")) {
+                emit infoMessageRequested(
+                    QStringLiteral("Изменение версии доступно только в таблице tech_process_versions"),
+                    true);
+                return;
+            }
+            quint64 versionId = 0;
+            if (!getRowIdForIndex(index, versionId)) {
+                emit infoMessageRequested(
+                    QStringLiteral("Не удалось определить id версии техпроцесса"),
+                    true);
+                return;
+            }
+            if (!m_changeVersionTechProcessFileConnector) {
+                emit infoMessageRequested(
+                    QStringLiteral("Коннектор изменения версии недоступен"),
+                    true);
+                return;
+            }
+            m_changeVersionTechProcessFileConnector->requestChangeVersionById(versionId, QStringLiteral("edit"));
+        }
+        return;
+    }
+
     switch (type) {
     case TableColumnType::Image:
     case TableColumnType::Blueprint:
@@ -410,7 +475,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
     case TableColumnType::Boolean:
     case TableColumnType::Date:
     case TableColumnType::String:
-    case TableColumnType::File: {
+    case TableColumnType::FileWithLink: {
         bool rowIsDeleted = false;
         if (m_tableModel && m_currentTableMutex && m_currentTableData) {
             int isDeletedCol = -1;
@@ -520,41 +585,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             QGuiApplication::clipboard()->setText(text);
         } else if (picked == editAction) {
             if (!m_tableModel) {
-                break;
-            }
-
-            if (type == TableColumnType::File) {
-                QString tableName;
-                if (m_currentTableMutex && m_currentTableData) {
-                    std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
-                    tableName = m_currentTableData->first;
-                }
-                const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
-                    ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
-                    : tableName.trimmed().toLower();
-                if (normalizedTableName != QStringLiteral("tech_process_versions")) {
-                    emit infoMessageRequested(
-                        QStringLiteral("Изменение версии доступно только в таблице tech_process_versions"),
-                        true);
-                    break;
-                }
-
-                quint64 versionId = 0;
-                if (!getRowIdForIndex(index, versionId)) {
-                    emit infoMessageRequested(
-                        QStringLiteral("Не удалось определить id версии техпроцесса"),
-                        true);
-                    break;
-                }
-
-                if (!m_changeVersionTechProcessFileConnector) {
-                    emit infoMessageRequested(
-                        QStringLiteral("Коннектор изменения версии недоступен"),
-                        true);
-                    break;
-                }
-
-                m_changeVersionTechProcessFileConnector->requestChangeVersionById(versionId);
                 break;
             }
 
@@ -756,7 +786,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
     }
     case TableColumnType::ButtonDelegate:
     case TableColumnType::CustomDelegate:
-    case TableColumnType::FileWithLink:
     case TableColumnType::Folder:
     case TableColumnType::Link:
     default:
@@ -805,6 +834,26 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleBlueprintIc
                                                         false,
                                                         blueprintGlobalId,
                                                         isSpecificDrawing);
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleTechProcessFileIconClicked(const QModelIndex &index)
+{
+    if (!m_tableView || !index.isValid()) {
+        return;
+    }
+    const QRect cellRect = m_tableView->visualRect(index);
+    const QPoint globalPos = m_tableView->viewport()->mapToGlobal(cellRect.center());
+    handleCellRightClick(index, globalPos);
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleTechProcessFileTextClicked(const QModelIndex &index)
+{
+    if (!m_tableView || !index.isValid()) {
+        return;
+    }
+    const QRect cellRect = m_tableView->visualRect(index);
+    const QPoint globalPos = m_tableView->viewport()->mapToGlobal(cellRect.center());
+    handleCellRightClick(index, globalPos);
 }
 
 void TableInteractCellEditingAndContextMenuWorkflowController::handleCellUpdateOk(quint64 rowId, const QString &dbName)
@@ -899,6 +948,60 @@ void TableInteractCellEditingAndContextMenuWorkflowController::openTechProcessFi
 
     m_pendingTechProcessFileEditsByVersionId.insert(versionId, result);
     submitPendingTechProcessFilesEdit(versionId);
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::openTechProcessFilesDownloadDialog(
+    quint64 versionId,
+    const QVector<FileEntry> &serverFiles)
+{
+    Q_UNUSED(versionId);
+
+    if (!m_tableView) {
+        return;
+    }
+
+    if (!m_techProcessFilesDownloadConnector) {
+        emit infoMessageRequested(QStringLiteral("Коннектор скачивания файлов недоступен"), true);
+        return;
+    }
+
+    FilesTpAddDialog dlg(m_tableView);
+    dlg.setDownloadMode(serverFiles);
+    const int resultCode = dlg.exec();
+    if (resultCode != FilesTpAddDialog::ResultNext) {
+        return;
+    }
+
+    const FilesDialogResult result = dlg.result();
+    if (!result.accepted) {
+        return;
+    }
+
+    if (result.selectedFiles.isEmpty()) {
+        emit infoMessageRequested(QStringLiteral("Не выбрано ни одного файла для скачивания"), false);
+        return;
+    }
+
+    QVector<FileEntry> filteredFiles;
+    for (const FileEntry &entry : result.selectedFiles) {
+        if (!entry.fileId.trimmed().isEmpty()) {
+            filteredFiles.append(entry);
+        }
+    }
+
+    if (filteredFiles.isEmpty()) {
+        emit infoMessageRequested(QStringLiteral("Нет файлов с идентификатором для скачивания"), false);
+        return;
+    }
+
+    const QString saveDir = QFileDialog::getExistingDirectory(
+        m_tableView,
+        QStringLiteral("Выберите папку для сохранения"));
+    if (saveDir.isEmpty()) {
+        return;
+    }
+
+    m_techProcessFilesDownloadConnector->downloadFiles(filteredFiles, saveDir);
 }
 
 void TableInteractCellEditingAndContextMenuWorkflowController::submitPendingTechProcessFilesEdit(quint64 versionId)

@@ -150,7 +150,7 @@ void ChangeVersionTechProcessFileConnector::setApplyDeltaEndpointPath(QString pa
     m_applyDeltaEndpointPath = std::move(path);
 }
 
-void ChangeVersionTechProcessFileConnector::requestChangeVersionById(quint64 id)
+void ChangeVersionTechProcessFileConnector::requestChangeVersionById(quint64 id, const QString &intent)
 {
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
@@ -170,9 +170,11 @@ void ChangeVersionTechProcessFileConnector::requestChangeVersionById(quint64 id)
 
     QJsonObject payload;
     payload.insert(QStringLiteral("id"), toJsonIntegerLossy(id));
+    payload.insert(QStringLiteral("intent"), intent.isEmpty() ? QStringLiteral("edit") : intent);
 
     QNetworkReply *reply = m_networkManager->post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
     reply->setProperty("versionId", QVariant::fromValue(id));
+    reply->setProperty("intent", intent.isEmpty() ? QStringLiteral("edit") : intent);
     connect(reply, &QNetworkReply::finished, this, &ChangeVersionTechProcessFileConnector::onReplyFinished);
 }
 
@@ -513,6 +515,14 @@ void ChangeVersionTechProcessFileConnector::onReplyFinished()
         files.push_back(std::move(entry));
     }
 
-    emit changeVersionFilesLoaded(versionId, files);
+    QString intent = dataObj.value(QStringLiteral("intent")).toString().trimmed();
+    if (intent.isEmpty()) {
+        intent = reply->property("intent").toString();
+    }
+    if (intent.isEmpty()) {
+        intent = QStringLiteral("edit");
+    }
+
+    emit changeVersionFilesLoaded(versionId, files, intent);
     emit changeVersionOk(versionId);
 }

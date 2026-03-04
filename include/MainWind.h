@@ -32,11 +32,13 @@ private:
     void setTechProcessFilesUploadBusy(bool busy);
     void setTechProcessFilesEditUploadBusy(bool busy);
     void setBlueprintDownloadBusy(bool busy);
+    void setTechProcessFilesDownloadBusy(bool busy);
     void setBlueprintUpdateUploadBusy(bool busy);
     void updateBlueprintUploadProgress(qint64 sent, qint64 total);
     void updateTechProcessFilesUploadProgress(qint64 sent, qint64 total);
     void updateTechProcessFilesEditUploadProgress(qint64 sent, qint64 total);
     void updateBlueprintDownloadProgress(qint64 sent, qint64 total);
+    void updateTechProcessFilesDownloadProgress(qint64 received, qint64 total);
     void updateBlueprintUpdateUploadProgress(qint64 sent, qint64 total);
     void resetBlueprintUploadUi();
 
@@ -60,6 +62,7 @@ private:
     bool m_techProcessFilesUploadBusy = false;
     bool m_techProcessFilesEditUploadBusy = false;
     bool m_blueprintDownloadBusy = false;
+    bool m_techProcessFilesDownloadBusy = false;
     bool m_blueprintUpdateUploadBusy = false;
 
     bool tableCreater();

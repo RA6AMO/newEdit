@@ -3,5 +3,6 @@
         <file alias="icons/BLUEPRINT.PNG">icons/BLUEPRINT.PNG</file>
         <file alias="icons/Tech_Process.PNG">icons/Tech_Process.PNG</file>
         <file alias="icons/Tech_Process_Version.PNG">icons/Tech_Process_Version.PNG</file>
+        <file alias="icons/Tech_Process_files.PNG">icons/Tech_Process_files.PNG</file>
     </qresource>
 </RCC>

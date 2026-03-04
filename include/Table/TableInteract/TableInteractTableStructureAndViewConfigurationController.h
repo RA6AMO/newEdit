@@ -14,6 +14,7 @@ class MainTable;
 class TableDataModel;
 class TableDataConnector;
 class QModelIndex;
+class TableInteractCellEditingAndContextMenuWorkflowController;
 
 class TableInteractTableStructureAndViewConfigurationController : public QObject
 {
@@ -32,6 +33,8 @@ public:
 
     void applyRowMinHeight();
     void recalculateRowHeights();
+
+    void setCellEditingController(TableInteractCellEditingAndContextMenuWorkflowController *ctrl);
 
 signals:
     void requestResetToFirstPage();
@@ -62,4 +65,5 @@ private:
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
     int *m_currentNodeId = nullptr;
     quint64 *m_requestSeq = nullptr;
+    TableInteractCellEditingAndContextMenuWorkflowController *m_cellEditingController = nullptr;
 };

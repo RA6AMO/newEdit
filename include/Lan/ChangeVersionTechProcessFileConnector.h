@@ -22,14 +22,14 @@ public:
     void setApplyDeltaEndpointPath(QString path);
 
 public slots:
-    void requestChangeVersionById(quint64 id);
+    void requestChangeVersionById(quint64 id, const QString &intent = QStringLiteral("edit"));
     void applyVersionFilesDelta(quint64 versionId,
                                 const QVector<QString> &deleteFileIds,
                                 const QVector<FileEntry> &addFiles);
 
 signals:
     void changeVersionOk(quint64 id);
-    void changeVersionFilesLoaded(quint64 versionId, const QVector<FileEntry> &files);
+    void changeVersionFilesLoaded(quint64 versionId, const QVector<FileEntry> &files, const QString &intent);
     void changeVersionError(const QString &message);
     void versionFilesDeltaUploadStarted(quint64 versionId);
     void versionFilesDeltaUploadProgress(quint64 versionId, qint64 sent, qint64 total);

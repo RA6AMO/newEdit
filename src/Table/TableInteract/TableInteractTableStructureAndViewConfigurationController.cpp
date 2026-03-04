@@ -9,7 +9,9 @@
 #include "Table/TableCellImage.h"
 #include "Table/TableDataModel.h"
 #include "Table/TechProcessCellDelegate.h"
+#include "Table/TechProcessFileCellDelegate.h"
 #include "Table/VersionCellDelegate.h"
+#include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
 
 #include <QFontMetrics>
 #include <QHeaderView>
@@ -38,6 +40,12 @@ TableInteractTableStructureAndViewConfigurationController::TableInteractTableStr
     , m_currentNodeId(currentNodeId)
     , m_requestSeq(requestSeq)
 {
+}
+
+void TableInteractTableStructureAndViewConfigurationController::setCellEditingController(
+    TableInteractCellEditingAndContextMenuWorkflowController *ctrl)
+{
+    m_cellEditingController = ctrl;
 }
 
 void TableInteractTableStructureAndViewConfigurationController::handleTableColumnsReceived(
@@ -243,6 +251,15 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
         } else if (descriptor.type == TableColumnType::Image) {
             // Делегат для изображения: рисует превью.
             ImageCellDelegate *delegate = new ImageCellDelegate(m_tableView);
+            m_tableView->setItemDelegateForColumn(col, delegate);
+        } else if (descriptor.type == TableColumnType::File) {
+            TechProcessFileCellDelegate *delegate = new TechProcessFileCellDelegate(m_tableView);
+            if (m_cellEditingController) {
+                connect(delegate, &TechProcessFileCellDelegate::iconClicked,
+                        m_cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleTechProcessFileIconClicked);
+                connect(delegate, &TechProcessFileCellDelegate::textClicked,
+                        m_cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleTechProcessFileTextClicked);
+            }
             m_tableView->setItemDelegateForColumn(col, delegate);
         }
     }

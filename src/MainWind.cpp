@@ -110,6 +110,10 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
             this, &MainWindow::setBlueprintDownloadBusy);
     connect(tableInteract, &TableInteract::blueprintDownloadProgress,
             this, &MainWindow::updateBlueprintDownloadProgress);
+    connect(tableInteract, &TableInteract::techProcessFilesDownloadBusyChanged,
+            this, &MainWindow::setTechProcessFilesDownloadBusy);
+    connect(tableInteract, &TableInteract::techProcessFilesDownloadProgress,
+            this, &MainWindow::updateTechProcessFilesDownloadProgress);
     connect(tableInteract, &TableInteract::blueprintUpdateUploadBusyChanged,
             this, &MainWindow::setBlueprintUpdateUploadBusy);
     connect(tableInteract, &TableInteract::blueprintUpdateUploadProgress,
@@ -182,6 +186,7 @@ void MainWindow::setBlueprintUploadBusy(bool busy)
         || m_techProcessFilesUploadBusy
         || m_techProcessFilesEditUploadBusy
         || m_blueprintDownloadBusy
+        || m_techProcessFilesDownloadBusy
         || m_blueprintUpdateUploadBusy) {
         if (m_progressBarMain) {
             m_progressBarMain->show();
@@ -211,6 +216,12 @@ void MainWindow::setTechProcessFilesEditUploadBusy(bool busy)
 void MainWindow::setBlueprintDownloadBusy(bool busy)
 {
     m_blueprintDownloadBusy = busy;
+    setBlueprintUploadBusy(m_blueprintUploadBusy);
+}
+
+void MainWindow::setTechProcessFilesDownloadBusy(bool busy)
+{
+    m_techProcessFilesDownloadBusy = busy;
     setBlueprintUploadBusy(m_blueprintUploadBusy);
 }
 
@@ -248,6 +259,11 @@ void MainWindow::updateBlueprintDownloadProgress(qint64 sent, qint64 total)
     updateBlueprintUploadProgress(sent, total);
 }
 
+void MainWindow::updateTechProcessFilesDownloadProgress(qint64 received, qint64 total)
+{
+    updateBlueprintUploadProgress(received, total);
+}
+
 void MainWindow::updateTechProcessFilesUploadProgress(qint64 sent, qint64 total)
 {
     updateBlueprintUploadProgress(sent, total);
@@ -269,6 +285,7 @@ void MainWindow::resetBlueprintUploadUi()
     m_techProcessFilesUploadBusy = false;
     m_techProcessFilesEditUploadBusy = false;
     m_blueprintDownloadBusy = false;
+    m_techProcessFilesDownloadBusy = false;
     m_blueprintUpdateUploadBusy = false;
 
     if (m_progressBarMain) {

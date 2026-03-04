@@ -6,6 +6,7 @@
 #include "Lan/BlueprintUpdateConnector.h"
 #include "Lan/ChangeVersionTechProcessFileConnector.h"
 #include "Lan/ImageRecipientConnector.h"
+#include "Lan/TechProcessFilesDownloadConnector.h"
 #include "Lan/FindByIdConnector.h"
 #include "Lan/RowAddConnector.h"
 #include "Lan/RowDeleteConnector.h"
@@ -42,6 +43,8 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     blueprintUpdateConnector = new BlueprintUpdateConnector(this);
     blueprintDetailsAddConnector = new BlueprintDetailsAddConnector(this);
     changeVersionTechProcessFileConnector = new ChangeVersionTechProcessFileConnector(this);
+    techProcessFilesDownloadConnector = new TechProcessFilesDownloadConnector(this);
+    techProcessFilesDownloadConnector->setDialogParent(tableView);
 
     filterDialog = new FilterDialog(tableView);
 
@@ -89,6 +92,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
         blueprintRecipientConnector,
         blueprintUpdateConnector,
         changeVersionTechProcessFileConnector,
+        techProcessFilesDownloadConnector,
         imageRequestController,
         &mut_for_current_table,
         &currentTableData,
@@ -96,6 +100,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
         &m_forceNextDataRequest,
         this
     );
+    tableStructureController->setCellEditingController(cellEditingController);
 
     newRowWizardController = new TableInteractNewRowCreationWizardController(
         tableView,
@@ -315,6 +320,23 @@ void TableInteract::setupConnections()
                         QStringLiteral("Ошибка скачивания чертежа для global_id %1: %2").arg(globalId).arg(message),
                         true
                     );
+                });
+    }
+    if (techProcessFilesDownloadConnector) {
+        connect(techProcessFilesDownloadConnector, &TechProcessFilesDownloadConnector::downloadBusyChanged,
+                this, &TableInteract::techProcessFilesDownloadBusyChanged);
+        connect(techProcessFilesDownloadConnector, &TechProcessFilesDownloadConnector::downloadProgress,
+                this, &TableInteract::techProcessFilesDownloadProgress);
+        connect(techProcessFilesDownloadConnector, &TechProcessFilesDownloadConnector::downloadError,
+                this, [this](const QString &message) {
+                    emit infoMessageChanged(
+                        message.isEmpty() ? QStringLiteral("Ошибка скачивания файлов техпроцесса") : message,
+                        true
+                    );
+                });
+        connect(techProcessFilesDownloadConnector, &TechProcessFilesDownloadConnector::downloadFinished,
+                this, [this](const QString &summary) {
+                    emit infoMessageChanged(summary, false);
                 });
     }
     if (blueprintUpdateConnector) {
