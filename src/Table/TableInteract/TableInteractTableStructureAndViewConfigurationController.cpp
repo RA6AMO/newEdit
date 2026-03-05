@@ -529,29 +529,29 @@ void TableInteractTableStructureAndViewConfigurationController::handleVersionCli
         columns = m_currentTableData->second;
     }
 
-    int idColIdx = -1;
+    int globalIdColIdx = -1;
     for (int i = 0; i < columns.size(); ++i) {
-        if (columns[i].dbName == QStringLiteral("id")) {
-            idColIdx = i;
+        if (columns[i].dbName == QStringLiteral("global_id")) {
+            globalIdColIdx = i;
             break;
         }
     }
-    if (idColIdx < 0) {
+    if (globalIdColIdx < 0) {
         return;
     }
 
-    const QModelIndex idIndex = m_tableModel->index(index.row(), idColIdx);
-    const QVariant idValue = m_tableModel->data(idIndex, Qt::EditRole);
+    const QModelIndex globalIdIndex = m_tableModel->index(index.row(), globalIdColIdx);
+    const QVariant globalIdValue = m_tableModel->data(globalIdIndex, Qt::EditRole);
     bool ok = false;
-    const qint64 techProcessId = idValue.toLongLong(&ok);
-    if (!ok || techProcessId <= 0) {
+    const qint64 techProcessGlobalId = globalIdValue.toLongLong(&ok);
+    if (!ok || techProcessGlobalId <= 0) {
         return;
     }
 
     DrillDownFilterEquals filter;
-    filter.dbName = QStringLiteral("tech_process_id");
+    filter.dbName = QStringLiteral("techc_process_id");
     filter.type = TableColumnType::Integer;
-    filter.value = techProcessId;
+    filter.value = techProcessGlobalId;
 
     DrillDownRequest request;
     request.openInNewWindow = true;
