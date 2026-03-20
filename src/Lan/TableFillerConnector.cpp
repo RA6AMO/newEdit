@@ -65,6 +65,10 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
         { QStringLiteral("cutting_materials"), QStringLiteral("Материал который обрабатывается") },
+        { QStringLiteral("tool_material"), QStringLiteral("Материал инструмента") },
+        { QStringLiteral("rotation_direction"), QStringLiteral("Направление вращения") },
+        { QStringLiteral("helix_angle_deg"), QStringLiteral("Угол наклона винтовой линии, град") },
+        { QStringLiteral("inserts_milling"), QStringLiteral("Пластины для фрезерования") },
     };
 
     static const QHash<QString, QString> detailsRu = {

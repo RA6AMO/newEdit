@@ -1,0 +1,187 @@
+#include "Dialogs_for_row_add/ChoiceOnlyOneAdd.h"
+#include "Dialogs_for_row_add/DialogUiUtils.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+
+const QHash<QString, QStringList> ChoiceOnlyOneAddDialog::kSingleChoiceFieldOptions = {
+    { QStringLiteral("status"),
+      {
+          QStringLiteral("черновик"),
+          QStringLiteral("на согласовании"),
+          QStringLiteral("утвержден"),
+          QStringLiteral("архив"),
+      } },
+    { QStringLiteral("rotation_direction"),
+      {
+          QStringLiteral("лево"),
+          QStringLiteral("право"),
+      } }
+};
+
+ChoiceOnlyOneAddDialog::ChoiceOnlyOneAddDialog(QWidget* parent)
+    : QDialog(parent)
+{
+    setupUi(this);
+
+    connect(BackBTN, &QPushButton::clicked, this, &ChoiceOnlyOneAddDialog::onBackClicked);
+    connect(CancelBTN, &QPushButton::clicked, this, &ChoiceOnlyOneAddDialog::onCancelClicked);
+    connect(NextBTN, &QPushButton::clicked, this, &ChoiceOnlyOneAddDialog::onNextClicked);
+}
+
+QStringList ChoiceOnlyOneAddDialog::optionsForField(const QString& fieldDbName) const
+{
+    return kSingleChoiceFieldOptions.value(fieldDbName.trimmed().toLower());
+}
+
+void ChoiceOnlyOneAddDialog::setupOptions(const QString& fieldDbName, const EditResult& initial)
+{
+    m_fieldDbName = fieldDbName;
+    m_selectedOption.clear();
+
+    const QStringList allOptions = optionsForField(fieldDbName);
+    comboBox->clear();
+    comboBox->addItems(allOptions);
+
+    const auto initialValue = initial.effectiveValue();
+    const QString initialText =
+        (initialValue && initialValue->isValid()) ? initialValue->toString().trimmed() : QString();
+    if (!initialText.isEmpty() && allOptions.contains(initialText)) {
+        const int idx = comboBox->findText(initialText);
+        if (idx >= 0) {
+            comboBox->setCurrentIndex(idx);
+        }
+        m_selectedOption = initialText;
+    } else if (comboBox->count() > 0) {
+        comboBox->setCurrentIndex(0);
+        m_selectedOption = comboBox->currentText();
+    }
+}
+
+void ChoiceOnlyOneAddDialog::setupOptionsForFilter(const QString& fieldDbName, const QString& initial)
+{
+    m_fieldDbName = fieldDbName;
+    m_selectedOption.clear();
+
+    const QStringList allOptions = optionsForField(fieldDbName);
+    comboBox->clear();
+    comboBox->addItems(allOptions);
+
+    const QString trimmed = initial.trimmed();
+    if (!trimmed.isEmpty() && allOptions.contains(trimmed)) {
+        const int idx = comboBox->findText(trimmed);
+        if (idx >= 0) {
+            comboBox->setCurrentIndex(idx);
+        }
+        m_selectedOption = trimmed;
+    } else if (comboBox->count() > 0) {
+        comboBox->setCurrentIndex(0);
+        m_selectedOption = comboBox->currentText();
+    }
+}
+
+QString ChoiceOnlyOneAddDialog::resultValueString() const
+{
+    const QString text = comboBox->currentText().trimmed();
+    return text.isEmpty() ? m_selectedOption : text;
+}
+
+void ChoiceOnlyOneAddDialog::onBackClicked()
+{
+    done(ResultPrev);
+}
+
+void ChoiceOnlyOneAddDialog::onCancelClicked()
+{
+    reject();
+}
+
+void ChoiceOnlyOneAddDialog::onNextClicked()
+{
+    done(ResultNext);
+}
+
+EditResult ChoiceOnlyOneAddDialog::edit(QWidget* parent,
+                                        const QString& fieldDbName,
+                                        const QString& fieldTitle,
+                                        const EditResult& initial,
+                                        bool canGoBack,
+                                        bool isLast)
+{
+    ChoiceOnlyOneAddDialog dlg(parent);
+    DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
+    dlg.setupOptions(fieldDbName, initial);
+
+    dlg.checkBox_Nullble->setVisible(initial.itsNullable);
+    dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
+
+    int cachedIndex = -1;
+    bool hasCache = false;
+    auto applyNullState = [&]() {
+        const bool isNull = dlg.checkBox_Nullble->isChecked();
+        if (isNull) {
+            if (!hasCache) {
+                cachedIndex = dlg.comboBox->currentIndex();
+                hasCache = true;
+            }
+            dlg.comboBox->setCurrentIndex(-1);
+            dlg.comboBox->setEnabled(false);
+        } else {
+            dlg.comboBox->setEnabled(true);
+            if (hasCache && cachedIndex >= 0 && cachedIndex < dlg.comboBox->count()) {
+                dlg.comboBox->setCurrentIndex(cachedIndex);
+            } else if (dlg.comboBox->count() > 0 && dlg.comboBox->currentIndex() < 0) {
+                dlg.comboBox->setCurrentIndex(0);
+            }
+        }
+    };
+    QObject::connect(dlg.checkBox_Nullble, &QCheckBox::toggled, &dlg, [&]() { applyNullState(); });
+    applyNullState();
+
+    DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, canGoBack, isLast);
+
+    const int result = dlg.exec();
+
+    EditResult editResult;
+    editResult.itsNullable = initial.itsNullable;
+    editResult.itsNull = initial.itsNullable && dlg.checkBox_Nullble->isChecked();
+
+    if (result == ResultPrev) {
+        editResult.nav = EditNav::Prev;
+    } else if (result == ResultNext) {
+        editResult.nav = EditNav::Next;
+        if (!editResult.itsNull) {
+            editResult.setScalarPayload(QVariant::fromValue(dlg.resultValueString()));
+        }
+    } else {
+        editResult.nav = EditNav::Cancel;
+    }
+
+    return editResult;
+}
+
+QString ChoiceOnlyOneAddDialog::selectForFilter(QWidget* parent,
+                                                const QString& fieldDbName,
+                                                const QString& fieldTitle,
+                                                const QString& initial)
+{
+    ChoiceOnlyOneAddDialog dlg(parent);
+    DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
+    dlg.setupOptionsForFilter(fieldDbName, initial);
+
+    dlg.checkBox_Nullble->setVisible(false);
+    dlg.BackBTN->setVisible(false);
+    dlg.CancelBTN->setVisible(true);
+
+    DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN,
+                                       /*canGoBack=*/false,
+                                       /*isLast=*/true,
+                                       QStringLiteral("Применить"),
+                                       QStringLiteral("Применить"));
+
+    const int result = dlg.exec();
+    if (result == ResultNext) {
+        return dlg.resultValueString();
+    }
+    return initial;
+}

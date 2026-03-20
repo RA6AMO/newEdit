@@ -1,0 +1,52 @@
+#pragma once
+
+#include <QDialog>
+#include <QHash>
+#include <QString>
+#include <QStringList>
+
+#include "Dialogs_for_row_add/ui_ChoiceOnlyOneAdd.h"
+#include "ValueDialogFactory.h" // EditResult
+
+class ChoiceOnlyOneAddDialog : public QDialog, private Ui::ChoiceOnlyOneAdd
+{
+    Q_OBJECT
+public:
+    explicit ChoiceOnlyOneAddDialog(QWidget* parent = nullptr);
+
+    static EditResult edit(QWidget* parent,
+                           const QString& fieldDbName,
+                           const QString& fieldTitle,
+                           const EditResult& initial,
+                           bool canGoBack,
+                           bool isLast);
+
+    // Упрощённый вариант для выбора значения фильтра (без Back/Next/Null).
+    // Возвращает выбранное значение; при отмене — возвращает initial.
+    static QString selectForFilter(QWidget* parent,
+                                   const QString& fieldDbName,
+                                   const QString& fieldTitle,
+                                   const QString& initial);
+
+    // Реестр предопределённых вариантов для single-select колонок (dbName -> список значений).
+    static const QHash<QString, QStringList> kSingleChoiceFieldOptions;
+
+private slots:
+    void onBackClicked();
+    void onCancelClicked();
+    void onNextClicked();
+
+private:
+    QStringList optionsForField(const QString& fieldDbName) const;
+    void setupOptions(const QString& fieldDbName, const EditResult& initial);
+    void setupOptionsForFilter(const QString& fieldDbName, const QString& initial);
+    QString resultValueString() const;
+
+private:
+    QString m_fieldDbName;
+    QString m_selectedOption;
+
+private:
+    static constexpr int ResultPrev = 5001;
+    static constexpr int ResultNext = 5002;
+};

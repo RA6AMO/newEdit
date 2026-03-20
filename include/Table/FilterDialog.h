@@ -86,6 +86,7 @@ private:
         QPointer<QLabel> choiceLabel;       // отображение выбранных значений
         QStringList choiceSelected;         // хранение выбранных опций
         bool isChoiceBased = false;         // true = choice-popup, false = free-text
+        bool isSingleChoice = false;        // true = Equals (одно значение), false = In (список)
     };
 
     using CreatorFn = std::function<void(const ColumnDescriptor &)>;
@@ -96,8 +97,10 @@ private:
     void addDoubleRange(const ColumnDescriptor &col);
     void addBooleanTriState(const ColumnDescriptor &col);
     void addChoiceFilter(const ColumnDescriptor &col);
+    void addSingleChoiceFilter(const ColumnDescriptor &col);
     void addFreeTextFilter(const ColumnDescriptor &col);
     void openChoicePopup(int bindingIndex);
+    void openSingleChoicePopup(int bindingIndex);
     QComboBox *createNullModeCombo(QWidget *parent) const;
 
     QVector<FilterSpec> collectFiltersImpl() const;

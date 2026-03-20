@@ -6,6 +6,7 @@
 #include "Dialogs_for_row_add/ImageWithLinkAdd.h" // ImageWithLinkAddDialog
 #include "Dialogs_for_row_add/BoolAdd.h" // BoolAddDialog
 #include "Dialogs_for_row_add/ChoiceAdd.h" // ChoiceAddDialog
+#include "Dialogs_for_row_add/ChoiceOnlyOneAdd.h" // ChoiceOnlyOneAddDialog
 #include "Dialogs_for_row_add/BlueprintAdd.h" // BlueprintAddDialog
 #include "Dialogs_for_row_add/FilesAdd/FilesTpAddDialog.h"
 #include "Dialogs_for_row_add/FilesAdd/FilesSelectionStats.h"
@@ -66,12 +67,16 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
     case TableColumnType::Boolean:
         return BoolAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
 
-    case TableColumnType::String:
-        if (fieldDbName.trimmed().compare(QStringLiteral("cutting_materials"), Qt::CaseInsensitive) == 0 ||
-            fieldDbName.trimmed().compare(QStringLiteral("status"), Qt::CaseInsensitive) == 0) {
+    case TableColumnType::String: {
+        const QString key = fieldDbName.trimmed().toLower();
+        if (ChoiceOnlyOneAddDialog::kSingleChoiceFieldOptions.contains(key)) {
+            return ChoiceOnlyOneAddDialog::edit(parent, fieldDbName, fieldTitle, initial, canGoBack, isLast);
+        }
+        if (ChoiceAddDialog::kFieldOptions.contains(key)) {
             return ChoiceAddDialog::edit(parent, fieldDbName, fieldTitle, initial, canGoBack, isLast);
         }
         return TextAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);
+    }
 
     case TableColumnType::Date:
         return DateAddDialog::edit(parent, fieldTitle, initial, canGoBack, isLast);

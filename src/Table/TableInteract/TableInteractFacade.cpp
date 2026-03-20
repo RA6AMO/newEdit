@@ -137,6 +137,9 @@ void TableInteract::tableInitializer(int nodeId)
         return;
     }
 
+    //10000 id of all instrumments
+    if (nodeId == 10000) return;
+
     tableModel->clear();
     m_currentNodeId = nodeId;
 
