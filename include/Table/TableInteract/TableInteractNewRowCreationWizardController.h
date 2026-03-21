@@ -26,6 +26,7 @@ public:
         BlueprintDetailsAddConnector *blueprintDetailsAddConnector,
         std::shared_mutex *currentTableMutex,
         std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
+        int *currentNodeId,
         QObject *parent = nullptr
     );
 
@@ -43,6 +44,7 @@ private:
     BlueprintDetailsAddConnector *m_blueprintDetailsAddConnector = nullptr;
     std::shared_mutex *m_currentTableMutex = nullptr;
     std::pair<QString, QVector<ColumnDescriptor>> *m_currentTableData = nullptr;
+    int *m_currentNodeId = nullptr;
     bool m_fileUploadFlowInProgress = false;
     QString m_pendingFileCorrelationId;
     QString m_pendingFileTable;

@@ -12,6 +12,7 @@
 #include "Table/TechProcessFileCellDelegate.h"
 #include "Table/VersionCellDelegate.h"
 #include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
+#include "Domain/CutterTypeRegistry.h"
 
 #include <QFontMetrics>
 #include <QHeaderView>
@@ -55,9 +56,6 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
     quint64 requestSeq
 )
 {
-    Q_UNUSED(nodeId);
-    Q_UNUSED(table);
-
     if (!m_requestSeq || requestSeq != *m_requestSeq) {
         // Устаревший ответ - игнорируем
         return;
@@ -80,7 +78,8 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
 
     if (m_tableView) {
         QVector<QString> columnsToHide = {
-            QStringLiteral("id")
+            QStringLiteral("id"),
+            QStringLiteral("child_type_id")
         };
 
         const QString normalizedTableName = table.trimmed().toLower().contains(QStringLiteral("."))
@@ -100,6 +99,11 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
         if (normalizedTableName == QStringLiteral("tech_process_catalog")) {
             columnsToHide += {
                 QStringLiteral("detail_id")
+            };
+        }
+        if (shouldHideCutterTypeForNode(nodeId)) {
+            columnsToHide += {
+                QStringLiteral("cutter_type")
             };
         }
 

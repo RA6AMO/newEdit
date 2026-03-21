@@ -109,6 +109,11 @@ void TableInteractPaginationFilteringAndDataRequestController::showFiltersDlg()
     if (!m_tableModel || !m_filterDialog || !m_currentTableMutex || !m_currentTableData) {
         return;
     }
+    if (m_currentNodeId) {
+        m_filterDialog->setCurrentNodeId(*m_currentNodeId);
+    } else {
+        m_filterDialog->setCurrentNodeId(-1);
+    }
 
     // Убеждаемся, что колонки установлены
     QVector<ColumnDescriptor> columns;

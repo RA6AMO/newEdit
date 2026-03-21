@@ -109,6 +109,7 @@ TableInteract::TableInteract(MainTable *tableView, QObject *parent)
         blueprintDetailsAddConnector,
         &mut_for_current_table,
         &currentTableData,
+        &m_currentNodeId,
         this
     );
 

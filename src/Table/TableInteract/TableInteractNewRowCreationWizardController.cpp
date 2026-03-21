@@ -9,6 +9,7 @@
 #include "Lan/RowAddConnector.h"
 #include "Table/MainTable.h"
 #include "Table/TableDataModel.h"
+#include "Domain/CutterTypeRegistry.h"
 
 #include <QDateTime>
 #include <QImage>
@@ -27,7 +28,7 @@ bool isBinaryLikeColumn(const TableColumnType type)
     return isImageColumn(type) || type == TableColumnType::Blueprint || type == TableColumnType::TechProcess;
 }
 
-bool isEditableColumn(const ColumnDescriptor &c)
+bool isEditableColumn(const ColumnDescriptor &c, const int currentNodeId)
 {
     if (c.dbName == QStringLiteral("id")
         || c.dbName == QStringLiteral("global_id")
@@ -37,6 +38,9 @@ bool isEditableColumn(const ColumnDescriptor &c)
         || c.dbName == QStringLiteral("detail_id")
         || c.dbName == QStringLiteral("detail_global_id")
     ) {
+        return false;
+    }
+    if (c.dbName == QStringLiteral("cutter_type") && isConcreteCutterNode(currentNodeId)) {
         return false;
     }
     return c.type != TableColumnType::ButtonDelegate && c.type != TableColumnType::CustomDelegate;
@@ -239,6 +243,7 @@ TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardCo
     BlueprintDetailsAddConnector *blueprintDetailsAddConnector,
     std::shared_mutex *currentTableMutex,
     std::pair<QString, QVector<ColumnDescriptor>> *currentTableData,
+    int *currentNodeId,
     QObject *parent
 )
     : QObject(parent)
@@ -248,6 +253,7 @@ TableInteractNewRowCreationWizardController::TableInteractNewRowCreationWizardCo
     , m_blueprintDetailsAddConnector(blueprintDetailsAddConnector)
     , m_currentTableMutex(currentTableMutex)
     , m_currentTableData(currentTableData)
+    , m_currentNodeId(currentNodeId)
 {
 }
 
@@ -293,6 +299,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     }
     NewRowDraft row;
     row.table = tableName;
+    const int currentNodeId = m_currentNodeId ? *m_currentNodeId : -1;
 
     for (const ColumnDescriptor &c : columns) {
         if (shouldSkipColumnOnRowCreate(normalizedTableName, c)) {
@@ -305,6 +312,12 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         }
         row.fields.insert(c.dbName, buildDefaultFieldValue(c));
         row.Types.insert(c.dbName, c.type);
+    }
+    if (isConcreteCutterNode(currentNodeId) && row.fields.contains(QStringLiteral("cutter_type"))) {
+        const QString cutterType = cutterTypeForNode(currentNodeId);
+        if (!cutterType.isEmpty()) {
+            row.fields[QStringLiteral("cutter_type")] = cutterType;
+        }
     }
 
     if (normalizedTableName == QStringLiteral("tech_process_catalog")) {
@@ -320,7 +333,8 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     QVector<int> editableColumnIdx;
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
-        if (isEditableColumn(columns[i]) && !shouldSkipColumnOnRowCreate(normalizedTableName, columns[i])) {
+        if (isEditableColumn(columns[i], currentNodeId)
+            && !shouldSkipColumnOnRowCreate(normalizedTableName, columns[i])) {
             editableColumnIdx.push_back(i);
         }
     }

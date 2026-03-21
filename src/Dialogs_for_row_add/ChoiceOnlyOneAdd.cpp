@@ -1,5 +1,6 @@
 #include "Dialogs_for_row_add/ChoiceOnlyOneAdd.h"
 #include "Dialogs_for_row_add/DialogUiUtils.h"
+#include "Domain/CutterTypeRegistry.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -12,6 +13,7 @@ const QHash<QString, QStringList> ChoiceOnlyOneAddDialog::kSingleChoiceFieldOpti
           QStringLiteral("утвержден"),
           QStringLiteral("архив"),
       } },
+    { QStringLiteral("cutter_type"), allCutterTypeTitles() },
     { QStringLiteral("rotation_direction"),
       {
           QStringLiteral("лево"),

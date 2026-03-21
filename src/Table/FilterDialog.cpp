@@ -2,6 +2,7 @@
 
 #include "Dialogs_for_row_add/ChoiceAdd.h"
 #include "Dialogs_for_row_add/ChoiceOnlyOneAdd.h"
+#include "Domain/CutterTypeRegistry.h"
 
 #include <QComboBox>
 #include <QDoubleValidator>
@@ -19,6 +20,7 @@
 // Реестр текстовых колонок, для которых разрешена фильтрация.
 // ---------------------------------------------------------------------------
 const QSet<QString> FilterDialog::kFilterableTextColumns = {
+    QStringLiteral("cutter_type"),
     QStringLiteral("cutting_materials"),
     QStringLiteral("notes"),
     QStringLiteral("status"),
@@ -77,6 +79,11 @@ FilterDialog::~FilterDialog()
     delete ui;
 }
 
+void FilterDialog::setCurrentNodeId(const int nodeId)
+{
+    m_currentNodeId = nodeId;
+}
+
 QComboBox *FilterDialog::createNullModeCombo(QWidget *parent) const
 {
     auto *combo = new QComboBox(parent);
@@ -100,7 +107,7 @@ void FilterDialog::ensureFactory()
                       [this](const ColumnDescriptor &col) { addBooleanTriState(col); });
     m_creators.insert(static_cast<int>(TableColumnType::String),
                       [this](const ColumnDescriptor &col) {
-                          if (!kFilterableTextColumns.contains(col.dbName)) {
+                          if (!isTextColumnFilterable(col)) {
                               return; // не фильтруемая текстовая колонка
                           }
                           if (ChoiceOnlyOneAddDialog::kSingleChoiceFieldOptions.contains(col.dbName)) {
@@ -113,15 +120,30 @@ void FilterDialog::ensureFactory()
                       });
 }
 
+bool FilterDialog::isTextColumnFilterable(const ColumnDescriptor &col) const
+{
+    if (!kFilterableTextColumns.contains(col.dbName)) {
+        return false;
+    }
+    if (col.dbName == QStringLiteral("cutter_type") && shouldHideCutterTypeForNode(m_currentNodeId)) {
+        return false;
+    }
+    return true;
+}
+
 void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
 {
     // Формируем ключ по тем колонкам, для которых реально создаются поля.
     // Если ключ совпадает с предыдущим, то не пересоздаём UI и сохраняем введённые значения
     // между повторными открытиями (закрытие по X).
     QStringList parts;
-    parts.reserve(columns.size());
+    parts.reserve(columns.size() + 1);
+    parts << (QStringLiteral("node|") + QString::number(m_currentNodeId));
 
     for (const ColumnDescriptor &col : columns) {
+        if (col.dbName == QStringLiteral("child_type_id")) {
+            continue;
+        }
         if (col.title == "Локальный ID детали") continue;
         if (col.title == "Локальный ID ") continue;
         const auto it = m_creators.constFind(static_cast<int>(col.type));
@@ -129,7 +151,7 @@ void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
             continue;
         }
         // Для String-колонок включаем только те, что есть в реестре фильтруемых.
-        if (col.type == TableColumnType::String && !kFilterableTextColumns.contains(col.dbName)) {
+        if (col.type == TableColumnType::String && !isTextColumnFilterable(col)) {
             continue;
         }
         parts << (col.dbName + "|" + QString::number(static_cast<int>(col.type)));
@@ -144,6 +166,9 @@ void FilterDialog::setColumns(const QVector<ColumnDescriptor> &columns)
     clearFields();
 
     for (const ColumnDescriptor &col : columns) {
+        if (col.dbName == QStringLiteral("child_type_id")) {
+            continue;
+        }
         const auto it = m_creators.constFind(static_cast<int>(col.type));
         if (col.title == "Локальный ID детали") continue;
         if(col.title == "Локальный ID") continue;

@@ -58,6 +58,7 @@ public:
     explicit FilterDialog(QWidget *parent = nullptr);
     ~FilterDialog() override;
 
+    void setCurrentNodeId(int nodeId);
     void setColumns(const QVector<ColumnDescriptor> &columns);
     void clearFields();
 
@@ -102,6 +103,7 @@ private:
     void openChoicePopup(int bindingIndex);
     void openSingleChoicePopup(int bindingIndex);
     QComboBox *createNullModeCombo(QWidget *parent) const;
+    bool isTextColumnFilterable(const ColumnDescriptor &col) const;
 
     QVector<FilterSpec> collectFiltersImpl() const;
     // Если clearInvalid == false: при первой ошибке вернёт false, заполнит errorTextOut и focusOut.
@@ -120,6 +122,7 @@ private:
     // Сигнатура колонок, по которым реально созданы поля. Нужна, чтобы не пересоздавать поля
     // при повторном открытии диалога на тех же колонках (значения сохраняются).
     QString m_columnsKey;
+    int m_currentNodeId = -1;
 
     // Реестр dbName текстовых колонок, для которых разрешена фильтрация.
     static const QSet<QString> kFilterableTextColumns;

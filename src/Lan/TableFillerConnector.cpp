@@ -12,6 +12,7 @@
 #include <QNetworkRequest>
 #include <QSettings>
 #include <QUrl>
+#include "Domain/CutterTypeRegistry.h"
 #include "adressConfig.h"
 #include "Helps/JsonFileLogger.h"
 
@@ -47,6 +48,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("global_id"), QStringLiteral("ID") },
         { QStringLiteral("id"), QStringLiteral("Локальный ID") },
         { QStringLiteral("name"), QStringLiteral("Наименование") },
+        { QStringLiteral("cutter_type"), QStringLiteral("Тип фрезы") },
         { QStringLiteral("child_type_id"), QStringLiteral("Тип фрезы") },
         { QStringLiteral("brand_id"), QStringLiteral("Бренд") },
         { QStringLiteral("shank_type_id"), QStringLiteral("Тип хвостовика") },
@@ -160,7 +162,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
 
     const QHash<QString, QString> *ruMap = nullptr;
     if (normalizedTableName == QStringLiteral("milling_tool_catalog") ||
-        normalizedTableName == QStringLiteral("mills_catalog")) {
+        isKnownMillingTableName(normalizedTableName)) {
         ruMap = &millingRu;
     } else if (normalizedTableName == QStringLiteral("details_catalog")) {
         ruMap = &detailsRu;

@@ -1,4 +1,6 @@
 #include "LTreeWidget.h"
+#include "Domain/CutterTypeRegistry.h"
+
 #include <QMessageBox>
 
 struct TreeStruct
@@ -8,16 +10,26 @@ struct TreeStruct
     int id;
 };
 
-std::vector<TreeStruct> treeNodes = {
-    {"Инструменты", 0, 10000},
-    {"Фрезерные операции", 10000, 1},
-    {"Фрезы", 1, 1001},
-    //{"Оснастка", 0, 2},
-    {"Детали", 0, 3},
-    {"Чертежи", 0, 4},
-    {"Техпроцессы", 0, 5},
-    {"Версии техпроцессов", 5, 6}
-};
+std::vector<TreeStruct> buildTreeNodes()
+{
+    std::vector<TreeStruct> nodes = {
+        {"Инструменты", 0, 10000},
+        {"Фрезы", 10000, millingCatalogNodeId()},
+        //{"Оснастка", 0, 2},
+        {"Детали", 0, 3},
+        {"Чертежи", 0, 4},
+        {"Техпроцессы", 0, 5},
+        {"Версии техпроцессов", 5, 6}
+    };
+
+    const auto &cutterEntries = cutterTypeRegistryEntries();
+    nodes.reserve(nodes.size() + static_cast<std::size_t>(cutterEntries.size()));
+    for (const CutterTypeRegistryEntry &entry : cutterEntries) {
+        nodes.push_back({entry.treeTitleRu, entry.parentNodeId, entry.nodeId});
+    }
+
+    return nodes;
+}
 
 LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)
 {
@@ -58,6 +70,7 @@ void LTreeWidget::iniTree()
     clear();
     itemMap.clear();
 
+    const std::vector<TreeStruct> treeNodes = buildTreeNodes();
 
     int maxId = 0;
 
