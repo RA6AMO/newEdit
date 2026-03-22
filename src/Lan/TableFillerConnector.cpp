@@ -68,8 +68,12 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
         { QStringLiteral("cutting_materials"), QStringLiteral("Материал который обрабатывается") },
         { QStringLiteral("tool_material"), QStringLiteral("Материал инструмента") },
+        { QStringLiteral("tool_construction"), QStringLiteral("Конструкция фрезы") },
+        { QStringLiteral("mounting_type"), QStringLiteral("Тип крепления/посадки") },
         { QStringLiteral("rotation_direction"), QStringLiteral("Направление вращения") },
         { QStringLiteral("helix_angle_deg"), QStringLiteral("Угол наклона винтовой линии, град") },
+        { QStringLiteral("teeth_count"), QStringLiteral("Количество зубьев (Z)") },
+        { QStringLiteral("max_ramp_angle_deg"), QStringLiteral("Макс. угол наклонного врезания, град") },
         { QStringLiteral("inserts_milling"), QStringLiteral("Пластины для фрезерования") },
     };
 

@@ -3,16 +3,14 @@
 namespace {
 
 constexpr int kMillingCatalogNodeId = 1;
-constexpr int kMillsRootNodeId = 1001;
+constexpr int kMillsRootNodeId = kMillingCatalogNodeId;
 
 const QVector<CutterTypeRegistryEntry> kEntries = {
-    { 1002, kMillingCatalogNodeId, QStringLiteral("end_mills_catalog"), QStringLiteral("Концевые"), QStringLiteral("Концевые"), QStringLiteral("Концевые") },
-    { 1003, kMillingCatalogNodeId, QStringLiteral("ball_end_mills_catalog"), QStringLiteral("Шаровые"), QStringLiteral("Шаровые"), QStringLiteral("Шаровые") },
-    { 1004, kMillingCatalogNodeId, QStringLiteral("corner_radius_end_mills_catalog"), QStringLiteral("Радиусные"), QStringLiteral("Радиусные"), QStringLiteral("Радиусные") },
-    { 1005, kMillingCatalogNodeId, QStringLiteral("face_mills_catalog"), QStringLiteral("Торцевые"), QStringLiteral("Торцевые"), QStringLiteral("Торцевые") },
-    { 1006, kMillingCatalogNodeId, QStringLiteral("slot_mills_catalog"), QStringLiteral("Пазовые"), QStringLiteral("Пазовые"), QStringLiteral("Пазовые") },
-    { 1007, kMillingCatalogNodeId, QStringLiteral("chamfer_mills_catalog"), QStringLiteral("Фасочные"), QStringLiteral("Фасочные"), QStringLiteral("Фасочные") },
-    { 1008, kMillingCatalogNodeId, QStringLiteral("taper_mills_catalog"), QStringLiteral("Конические"), QStringLiteral("Конические"), QStringLiteral("Конические") },
+    { 1001, kMillingCatalogNodeId, QStringLiteral("end_mills_catalog"), QStringLiteral("Концевые"), QStringLiteral("Концевые"), QStringLiteral("Концевые") },
+    { 1002, kMillingCatalogNodeId, QStringLiteral("ball_end_mills_catalog"), QStringLiteral("Шаровые"), QStringLiteral("Шаровые"), QStringLiteral("Шаровые") },
+    { 1003, kMillingCatalogNodeId, QStringLiteral("corner_radius_end_mills_catalog"), QStringLiteral("Радиусные"), QStringLiteral("Радиусные"), QStringLiteral("Радиусные") },
+    { 1004, kMillingCatalogNodeId, QStringLiteral("face_mills_catalog"), QStringLiteral("Торцевые"), QStringLiteral("Торцевые"), QStringLiteral("Торцевые") },
+    { 1005, kMillingCatalogNodeId, QStringLiteral("chamfer_mills_catalog"), QStringLiteral("Фасочные"), QStringLiteral("Фасочные"), QStringLiteral("Фасочные") },
 };
 
 } // namespace
