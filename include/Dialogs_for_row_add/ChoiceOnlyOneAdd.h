@@ -1,10 +1,9 @@
 #pragma once
 
 #include <QDialog>
-#include <QHash>
 #include <QString>
-#include <QStringList>
 
+#include "Domain/CutterTypeRegistry.h"
 #include "Dialogs_for_row_add/ui_ChoiceOnlyOneAdd.h"
 #include "ValueDialogFactory.h" // EditResult
 
@@ -22,14 +21,14 @@ public:
                            bool isLast);
 
     // Упрощённый вариант для выбора значения фильтра (без Back/Next/Null).
-    // Возвращает выбранное значение; при отмене — возвращает initial.
+    // Возвращает canonical значение; при отмене — возвращает initial.
     static QString selectForFilter(QWidget* parent,
                                    const QString& fieldDbName,
                                    const QString& fieldTitle,
                                    const QString& initial);
 
-    // Реестр предопределённых вариантов для single-select колонок (dbName -> список значений).
-    static const QHash<QString, QStringList> kSingleChoiceFieldOptions;
+    static bool hasOptionsForField(const QString &fieldDbName);
+    static QString displayLabelForFieldValue(const QString &fieldDbName, const QString &value);
 
 private slots:
     void onBackClicked();
@@ -37,14 +36,14 @@ private slots:
     void onNextClicked();
 
 private:
-    QStringList optionsForField(const QString& fieldDbName) const;
+    QVector<ChoiceOptionEntry> optionsForField(const QString& fieldDbName) const;
     void setupOptions(const QString& fieldDbName, const EditResult& initial);
     void setupOptionsForFilter(const QString& fieldDbName, const QString& initial);
     QString resultValueString() const;
 
 private:
     QString m_fieldDbName;
-    QString m_selectedOption;
+    QString m_selectedCanonicalValue;
 
 private:
     static constexpr int ResultPrev = 5001;

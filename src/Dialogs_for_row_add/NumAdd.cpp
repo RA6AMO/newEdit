@@ -5,6 +5,8 @@
 #include <QCheckBox>
 #include <QLocale>
 #include <QMetaType>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 
 
 
@@ -29,9 +31,9 @@ void NumAddDialog::configureForMode(NumberMode mode)
     if (mode == NumberMode::Integer) {
         label->setText("Целое число");
         lineEditWhole->setValidator(
-            new QIntValidator(std::numeric_limits<int>::min(),
-                              std::numeric_limits<int>::max(),
-                              lineEditWhole)
+            new QRegularExpressionValidator(
+                QRegularExpression(QStringLiteral("^-?\\d*$")),
+                lineEditWhole)
         );
         return;
     }

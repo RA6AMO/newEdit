@@ -8,11 +8,12 @@
 #include <QDoubleValidator>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QIntValidator>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 
 #include <limits>
 
@@ -20,10 +21,13 @@
 // Реестр текстовых колонок, для которых разрешена фильтрация.
 // ---------------------------------------------------------------------------
 const QSet<QString> FilterDialog::kFilterableTextColumns = {
+    QStringLiteral("name"),
     QStringLiteral("cutter_type"),
     QStringLiteral("cutting_materials"),
     QStringLiteral("notes"),
     QStringLiteral("status"),
+    QStringLiteral("tool_construction"),
+    QStringLiteral("mounting_type"),
     QStringLiteral("tool_material"),
     QStringLiteral("rotation_direction")
 };
@@ -50,6 +54,12 @@ QWidget *buildRangeEditor(QWidget *parent, QLineEdit *&minEditOut, QLineEdit *&m
     minEditOut = minEdit;
     maxEditOut = maxEdit;
     return w;
+}
+
+QValidator *createInt64Validator(QObject *parent)
+{
+    static const QRegularExpression re(QStringLiteral("^-?\\d*$"));
+    return new QRegularExpressionValidator(re, parent);
 }
 } // namespace
 
@@ -110,7 +120,7 @@ void FilterDialog::ensureFactory()
                           if (!isTextColumnFilterable(col)) {
                               return; // не фильтруемая текстовая колонка
                           }
-                          if (ChoiceOnlyOneAddDialog::kSingleChoiceFieldOptions.contains(col.dbName)) {
+                          if (ChoiceOnlyOneAddDialog::hasOptionsForField(col.dbName)) {
                               addSingleChoiceFilter(col);
                           } else if (ChoiceAddDialog::kFieldOptions.contains(col.dbName)) {
                               addChoiceFilter(col);
@@ -220,10 +230,8 @@ void FilterDialog::addIntegerRange(const ColumnDescriptor &col)
     QLineEdit *maxEdit = nullptr;
     QWidget *editor = buildRangeEditor(ui->scrollAreaWidgetContents, minEdit, maxEdit);
 
-    auto *vMin = new QIntValidator(std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), minEdit);
-    auto *vMax = new QIntValidator(std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), maxEdit);
-    minEdit->setValidator(vMin);
-    maxEdit->setValidator(vMax);
+    minEdit->setValidator(createInt64Validator(minEdit));
+    maxEdit->setValidator(createInt64Validator(maxEdit));
 
     QComboBox *nullCombo = nullptr;
     if (col.isNullable) {
@@ -447,7 +455,9 @@ void FilterDialog::openSingleChoicePopup(int bindingIndex)
 
     b.choiceSelected = result.isEmpty() ? QStringList() : QStringList{result};
     if (b.choiceLabel) {
-        b.choiceLabel->setText(result.isEmpty() ? tr("не выбрано") : result);
+        b.choiceLabel->setText(result.isEmpty()
+                                   ? tr("не выбрано")
+                                   : ChoiceOnlyOneAddDialog::displayLabelForFieldValue(b.col.dbName, result));
     }
 }
 
@@ -539,16 +549,16 @@ QVector<FilterDialog::FilterSpec> FilterDialog::collectFiltersImpl() const
             QVariant v2;
             if (!minText.isEmpty()) {
                 bool ok = false;
-                const int x = minText.toInt(&ok);
+                const qint64 x = minText.toLongLong(&ok);
                 if (ok) {
-                    v1 = x;
+                    v1 = QVariant::fromValue(x);
                 }
             }
             if (!maxText.isEmpty()) {
                 bool ok = false;
-                const int x = maxText.toInt(&ok);
+                const qint64 x = maxText.toLongLong(&ok);
                 if (ok) {
-                    v2 = x;
+                    v2 = QVariant::fromValue(x);
                 }
             }
 
@@ -719,8 +729,8 @@ bool FilterDialog::validateRangeFields(bool clearInvalid, QString *errorTextOut,
         QLineEdit *focus = b.minEdit;
 
         if (b.col.type == TableColumnType::Integer) {
-            const int minVal = minText.toInt(&okMin);
-            const int maxVal = maxText.toInt(&okMax);
+            const qint64 minVal = minText.toLongLong(&okMin);
+            const qint64 maxVal = maxText.toLongLong(&okMax);
             if (!okMin || !okMax) {
                 invalid = true;
                 err = tr("Ошибка: для «%1» некорректное число.").arg(b.col.title);

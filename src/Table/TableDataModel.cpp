@@ -1,5 +1,7 @@
 #include "TableDataModel.h"
 
+#include "Domain/CutterTypeRegistry.h"
+
 TableDataModel::TableDataModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
@@ -297,8 +299,12 @@ QVariant TableDataModel::data(const QModelIndex &index, int role) const
         return v.toString();
     }
 
-    case TableColumnType::String:
-        return v.toString();
+    case TableColumnType::String: {
+        const QString dbName = (index.column() < m_columns.size())
+                                   ? m_columns[index.column()].dbName
+                                   : QString();
+        return displayLabelForChoiceFieldValue(dbName, v.toString());
+    }
 
     case TableColumnType::Blueprint: {
         bool ok = false;

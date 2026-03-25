@@ -30,7 +30,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         ? fullTableName.section(QStringLiteral("."), -1)
         : fullTableName;
 
-    const bool isKnownTable = std::any_of(
+    const bool isKnownTable = isKnownInstrumentTableName(normalizedTableName) || std::any_of(
         kTableNames.cbegin(),
         kTableNames.cend(),
         [&normalizedTableName](const auto &entry) {
@@ -75,6 +75,19 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("teeth_count"), QStringLiteral("Количество зубьев (Z)") },
         { QStringLiteral("max_ramp_angle_deg"), QStringLiteral("Макс. угол наклонного врезания, град") },
         { QStringLiteral("inserts_milling"), QStringLiteral("Пластины для фрезерования") },
+        { QStringLiteral("cutting_width_mm"), QStringLiteral("Ширина реза, мм") },
+        { QStringLiteral("arbor_hole_diameter_mm"), QStringLiteral("Диаметр посадочного отверстия, мм") },
+        { QStringLiteral("hub_diameter_mm"), QStringLiteral("Диаметр ступицы, мм") },
+        { QStringLiteral("barrel_radius_mm"), QStringLiteral("Радиус бочкообразной части, мм") },
+        { QStringLiteral("effective_radius_mm"), QStringLiteral("Эффективный радиус, мм") },
+        { QStringLiteral("profile_height_mm"), QStringLiteral("Высота профиля, мм") },
+        { QStringLiteral("contact_width_mm"), QStringLiteral("Ширина контакта, мм") },
+        { QStringLiteral("head_diameter_mm"), QStringLiteral("Диаметр головки, мм") },
+        { QStringLiteral("neck_diameter_mm"), QStringLiteral("Диаметр шейки, мм") },
+        { QStringLiteral("neck_length_mm"), QStringLiteral("Длина шейки, мм") },
+        { QStringLiteral("reach_length_mm"), QStringLiteral("Длина вылета, мм") },
+        { QStringLiteral("undercut_depth_mm"), QStringLiteral("Глубина подрезки, мм") },
+        { QStringLiteral("image_main"), QStringLiteral("Основное изображение") },
     };
 
     static const QHash<QString, QString> detailsRu = {
@@ -165,8 +178,7 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
     };
 
     const QHash<QString, QString> *ruMap = nullptr;
-    if (normalizedTableName == QStringLiteral("milling_tool_catalog") ||
-        isKnownMillingTableName(normalizedTableName)) {
+    if (isKnownInstrumentTableName(normalizedTableName)) {
         ruMap = &millingRu;
     } else if (normalizedTableName == QStringLiteral("details_catalog")) {
         ruMap = &detailsRu;

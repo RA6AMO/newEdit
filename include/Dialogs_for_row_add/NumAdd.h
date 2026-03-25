@@ -3,10 +3,8 @@
 #include <QDialog>
 #include <QVariant>
 #include <optional>
-#include <QIntValidator>
 #include <QMessageBox>
 #include <QPushButton>
-#include <limits>
 
 #include "ui_NumAdd.h"
 #include "ValueDialogFactory.h"  // EditResult

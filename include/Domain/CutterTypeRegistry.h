@@ -4,23 +4,49 @@
 #include <QStringList>
 #include <QVector>
 
+struct InstrumentCatalogRootEntry
+{
+    int nodeId = 0;
+    QString tableName;
+    QString treeTitleRu;
+};
+
+struct ChoiceOptionEntry
+{
+    QString canonicalValue;
+    QString titleRu;
+    QStringList aliases;
+    bool showInSelector = true;
+};
+
 struct CutterTypeRegistryEntry
 {
     int nodeId = 0;
     int parentNodeId = 0;
     QString tableName;
+    QString baseTableName;
     QString dbValue;
     QString titleRu;
     QString treeTitleRu;
+    QStringList aliases;
 };
 
 int millingCatalogNodeId();
+int specialMillingCatalogNodeId();
 int millsRootNodeId();
+const QVector<InstrumentCatalogRootEntry> &instrumentCatalogRootEntries();
 const QVector<CutterTypeRegistryEntry> &cutterTypeRegistryEntries();
+QString expectedTableNameForNode(int nodeId);
+bool doesNodeAcceptTableName(int nodeId, const QString &tableName);
 QStringList allCutterTypeTitles();
 bool isMillsRootNode(int nodeId);
 bool isConcreteCutterNode(int nodeId);
 QString cutterTypeForNode(int nodeId);
 QString cutterTreeTitleForNode(int nodeId);
 bool shouldHideCutterTypeForNode(int nodeId);
+bool isKnownInstrumentTableName(const QString &tableName);
 bool isKnownMillingTableName(const QString &tableName);
+QVector<ChoiceOptionEntry> singleChoiceOptionsForField(const QString &fieldDbName);
+bool hasSingleChoiceOptionsForField(const QString &fieldDbName);
+QString canonicalChoiceValueForField(const QString &fieldDbName, const QString &value);
+QString displayLabelForChoiceFieldValue(const QString &fieldDbName, const QString &value);

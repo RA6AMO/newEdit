@@ -1,25 +1,58 @@
 #include "Dialogs_for_row_add/ChoiceOnlyOneAdd.h"
 #include "Dialogs_for_row_add/DialogUiUtils.h"
-#include "Domain/CutterTypeRegistry.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 
-const QHash<QString, QStringList> ChoiceOnlyOneAddDialog::kSingleChoiceFieldOptions = {
-    { QStringLiteral("status"),
-      {
-          QStringLiteral("черновик"),
-          QStringLiteral("на согласовании"),
-          QStringLiteral("утвержден"),
-          QStringLiteral("архив"),
-      } },
-    { QStringLiteral("cutter_type"), allCutterTypeTitles() },
-    { QStringLiteral("rotation_direction"),
-      {
-          QStringLiteral("лево"),
-          QStringLiteral("право"),
-      } }
-};
+namespace {
+
+QString canonicalOrRawValue(const QString &fieldDbName, const QString &value)
+{
+    const QString canonical = canonicalChoiceValueForField(fieldDbName, value);
+    return canonical.trimmed().isEmpty() ? value.trimmed() : canonical;
+}
+
+void populateChoiceCombo(QComboBox *comboBox,
+                         const QString &fieldDbName,
+                         const QVector<ChoiceOptionEntry> &options,
+                         QString &selectedCanonicalValue,
+                         const QString &initialValue)
+{
+    comboBox->clear();
+    selectedCanonicalValue.clear();
+
+    const QString normalizedInitial = initialValue.trimmed();
+    const QString initialCanonical = canonicalOrRawValue(fieldDbName, normalizedInitial);
+    bool currentInserted = false;
+
+    for (const ChoiceOptionEntry &option : options) {
+        if (!option.showInSelector) {
+            continue;
+        }
+        comboBox->addItem(option.titleRu, option.canonicalValue);
+        if (!initialCanonical.isEmpty() && option.canonicalValue == initialCanonical) {
+            comboBox->setCurrentIndex(comboBox->count() - 1);
+            selectedCanonicalValue = option.canonicalValue;
+            currentInserted = true;
+        }
+    }
+
+    if (!initialCanonical.isEmpty() && !currentInserted) {
+        comboBox->insertItem(0,
+                             displayLabelForChoiceFieldValue(fieldDbName, normalizedInitial),
+                             initialCanonical);
+        comboBox->setCurrentIndex(0);
+        selectedCanonicalValue = initialCanonical;
+        currentInserted = true;
+    }
+
+    if (!currentInserted && comboBox->count() > 0) {
+        comboBox->setCurrentIndex(0);
+        selectedCanonicalValue = comboBox->currentData().toString();
+    }
+}
+
+} // namespace
 
 ChoiceOnlyOneAddDialog::ChoiceOnlyOneAddDialog(QWidget* parent)
     : QDialog(parent)
@@ -31,61 +64,51 @@ ChoiceOnlyOneAddDialog::ChoiceOnlyOneAddDialog(QWidget* parent)
     connect(NextBTN, &QPushButton::clicked, this, &ChoiceOnlyOneAddDialog::onNextClicked);
 }
 
-QStringList ChoiceOnlyOneAddDialog::optionsForField(const QString& fieldDbName) const
+bool ChoiceOnlyOneAddDialog::hasOptionsForField(const QString &fieldDbName)
 {
-    return kSingleChoiceFieldOptions.value(fieldDbName.trimmed().toLower());
+    return hasSingleChoiceOptionsForField(fieldDbName);
+}
+
+QString ChoiceOnlyOneAddDialog::displayLabelForFieldValue(const QString &fieldDbName, const QString &value)
+{
+    return displayLabelForChoiceFieldValue(fieldDbName, value);
+}
+
+QVector<ChoiceOptionEntry> ChoiceOnlyOneAddDialog::optionsForField(const QString& fieldDbName) const
+{
+    return singleChoiceOptionsForField(fieldDbName);
 }
 
 void ChoiceOnlyOneAddDialog::setupOptions(const QString& fieldDbName, const EditResult& initial)
 {
     m_fieldDbName = fieldDbName;
-    m_selectedOption.clear();
-
-    const QStringList allOptions = optionsForField(fieldDbName);
-    comboBox->clear();
-    comboBox->addItems(allOptions);
 
     const auto initialValue = initial.effectiveValue();
     const QString initialText =
         (initialValue && initialValue->isValid()) ? initialValue->toString().trimmed() : QString();
-    if (!initialText.isEmpty() && allOptions.contains(initialText)) {
-        const int idx = comboBox->findText(initialText);
-        if (idx >= 0) {
-            comboBox->setCurrentIndex(idx);
-        }
-        m_selectedOption = initialText;
-    } else if (comboBox->count() > 0) {
-        comboBox->setCurrentIndex(0);
-        m_selectedOption = comboBox->currentText();
-    }
+
+    populateChoiceCombo(comboBox,
+                        fieldDbName,
+                        optionsForField(fieldDbName),
+                        m_selectedCanonicalValue,
+                        initialText);
 }
 
 void ChoiceOnlyOneAddDialog::setupOptionsForFilter(const QString& fieldDbName, const QString& initial)
 {
     m_fieldDbName = fieldDbName;
-    m_selectedOption.clear();
 
-    const QStringList allOptions = optionsForField(fieldDbName);
-    comboBox->clear();
-    comboBox->addItems(allOptions);
-
-    const QString trimmed = initial.trimmed();
-    if (!trimmed.isEmpty() && allOptions.contains(trimmed)) {
-        const int idx = comboBox->findText(trimmed);
-        if (idx >= 0) {
-            comboBox->setCurrentIndex(idx);
-        }
-        m_selectedOption = trimmed;
-    } else if (comboBox->count() > 0) {
-        comboBox->setCurrentIndex(0);
-        m_selectedOption = comboBox->currentText();
-    }
+    populateChoiceCombo(comboBox,
+                        fieldDbName,
+                        optionsForField(fieldDbName),
+                        m_selectedCanonicalValue,
+                        initial.trimmed());
 }
 
 QString ChoiceOnlyOneAddDialog::resultValueString() const
 {
-    const QString text = comboBox->currentText().trimmed();
-    return text.isEmpty() ? m_selectedOption : text;
+    const QString currentCanonical = comboBox->currentData().toString().trimmed();
+    return currentCanonical.isEmpty() ? m_selectedCanonicalValue : currentCanonical;
 }
 
 void ChoiceOnlyOneAddDialog::onBackClicked()

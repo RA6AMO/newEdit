@@ -69,7 +69,7 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
 
     case TableColumnType::String: {
         const QString key = fieldDbName.trimmed().toLower();
-        if (ChoiceOnlyOneAddDialog::kSingleChoiceFieldOptions.contains(key)) {
+        if (ChoiceOnlyOneAddDialog::hasOptionsForField(key)) {
             return ChoiceOnlyOneAddDialog::edit(parent, fieldDbName, fieldTitle, initial, canGoBack, isLast);
         }
         if (ChoiceAddDialog::kFieldOptions.contains(key)) {

@@ -14,7 +14,6 @@ std::vector<TreeStruct> buildTreeNodes()
 {
     std::vector<TreeStruct> nodes = {
         {"Инструменты", 0, 10000},
-        {"Фрезы", 10000, millingCatalogNodeId()},
         //{"Оснастка", 0, 2},
         {"Детали", 0, 3},
         {"Чертежи", 0, 4},
@@ -22,8 +21,15 @@ std::vector<TreeStruct> buildTreeNodes()
         {"Версии техпроцессов", 5, 6}
     };
 
+    const auto &catalogRoots = instrumentCatalogRootEntries();
+    nodes.reserve(nodes.size()
+                  + static_cast<std::size_t>(catalogRoots.size())
+                  + static_cast<std::size_t>(cutterTypeRegistryEntries().size()));
+    for (const InstrumentCatalogRootEntry &entry : catalogRoots) {
+        nodes.push_back({entry.treeTitleRu, 10000, entry.nodeId});
+    }
+
     const auto &cutterEntries = cutterTypeRegistryEntries();
-    nodes.reserve(nodes.size() + static_cast<std::size_t>(cutterEntries.size()));
     for (const CutterTypeRegistryEntry &entry : cutterEntries) {
         nodes.push_back({entry.treeTitleRu, entry.parentNodeId, entry.nodeId});
     }

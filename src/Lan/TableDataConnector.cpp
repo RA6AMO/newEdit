@@ -1,5 +1,6 @@
 #include "Lan/TableDataConnector.h"
 
+#include "Domain/CutterTypeRegistry.h"
 #include "Lan/FilterSerialization.h"
 #include "Lan/LanReplyUtils.h"
 #include "Helps/msgDialog.h"
@@ -52,11 +53,12 @@ void TableDataConnector::setExpectedColumns(int nodeId, const QVector<ColumnDesc
         m_dbNameOrder.push_back(c.dbName);
     }
 
-    const auto it = kTableNames.find(nodeId);
-    if (it != kTableNames.end()) {
-        m_expectedTableName = QString::fromStdString(it->second);
-    } else {
-        m_expectedTableName.clear();
+    m_expectedTableName = expectedTableNameForNode(nodeId);
+    if (m_expectedTableName.isEmpty()) {
+        const auto it = kTableNames.find(nodeId);
+        if (it != kTableNames.end()) {
+            m_expectedTableName = QString::fromStdString(it->second);
+        }
     }
 }
 
@@ -183,10 +185,12 @@ void TableDataConnector::onReplyAboutData()
     const int dataNodeId = dataObj.value(QStringLiteral("nodeId")).toInt(0);
     const QString dataTable = dataObj.value(QStringLiteral("table")).toString();
 
-    QString expectedTable;
-    const auto it = kTableNames.find(nodeId);
-    if (it != kTableNames.end()) {
-        expectedTable = QString::fromStdString(it->second);
+    QString expectedTable = expectedTableNameForNode(nodeId);
+    if (expectedTable.isEmpty()) {
+        const auto it = kTableNames.find(nodeId);
+        if (it != kTableNames.end()) {
+            expectedTable = QString::fromStdString(it->second);
+        }
     }
 
     if (dataNodeId != 0 && dataNodeId != nodeId) {
@@ -194,12 +198,14 @@ void TableDataConnector::onReplyAboutData()
              QStringLiteral("Ошибка сервера"));
         return;
     }
-    if (!expectedTable.isEmpty() && !dataTable.isEmpty() && dataTable != expectedTable) {
+    if (!expectedTable.isEmpty() && !dataTable.isEmpty() && !doesNodeAcceptTableName(nodeId, dataTable)) {
         fail(QStringLiteral("Несовпадение table: ожидалось=%1, пришло=%2").arg(expectedTable, dataTable),
              QStringLiteral("Ошибка сервера"));
         return;
     }
-    if (!m_expectedTableName.isEmpty() && !dataTable.isEmpty() && dataTable != m_expectedTableName) {
+    if (!m_expectedTableName.isEmpty()
+        && !dataTable.isEmpty()
+        && !doesNodeAcceptTableName(m_expectedNodeId, dataTable)) {
         fail(QStringLiteral("Несовпадение table (клиентский контекст): ожидалось=%1, пришло=%2")
                  .arg(m_expectedTableName, dataTable),
              QStringLiteral("Ошибка сервера"));
