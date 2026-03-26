@@ -115,6 +115,233 @@ QString joinIssues(const QList<RowAddConnector::ValidationIssue> &issues)
     return lines.join(QStringLiteral("\n"));
 }
 
+struct RowAddServerError {
+    QString code;
+    QString message;
+    QJsonValue details;
+
+    bool isPresent() const
+    {
+        return !code.trimmed().isEmpty()
+            || !message.trimmed().isEmpty()
+            || !details.isUndefined();
+    }
+};
+
+struct RowAddUiError {
+    QString title;
+    QString description;
+};
+
+QString normalizeTableName(QString tableName)
+{
+    tableName = tableName.trimmed().toLower();
+    if (tableName.contains(QStringLiteral("."))) {
+        tableName = tableName.section(QStringLiteral("."), -1);
+    }
+    return tableName;
+}
+
+QString formatJsonValueCompact(const QJsonValue &value)
+{
+    if (value.isUndefined() || value.isNull()) {
+        return QString();
+    }
+    if (value.isString()) {
+        return value.toString().trimmed();
+    }
+    if (value.isBool()) {
+        return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+    }
+    if (value.isDouble()) {
+        return QString::number(value.toDouble());
+    }
+    if (value.isObject()) {
+        return QString::fromUtf8(
+                   QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact))
+            .trimmed();
+    }
+    if (value.isArray()) {
+        return QString::fromUtf8(
+                   QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact))
+            .trimmed();
+    }
+    return QString();
+}
+
+QString formatServerErrorDetailsForUi(const QJsonValue &details)
+{
+    if (details.isUndefined() || details.isNull()) {
+        return QString();
+    }
+
+    if (details.isObject()) {
+        const QJsonObject detailsObj = details.toObject();
+        QStringList parts;
+        parts.reserve(detailsObj.size());
+
+        for (auto it = detailsObj.constBegin(); it != detailsObj.constEnd(); ++it) {
+            const QString valueText = formatJsonValueCompact(it.value());
+            if (valueText.isEmpty()) {
+                continue;
+            }
+            parts.push_back(QStringLiteral("%1: %2").arg(it.key(), valueText));
+        }
+        return parts.join(QStringLiteral("; "));
+    }
+
+    return formatJsonValueCompact(details);
+}
+
+RowAddServerError extractRowAddServerError(const QJsonObject &root)
+{
+    RowAddServerError result;
+
+    const QJsonValue errorValue = root.value(QStringLiteral("error"));
+    if (errorValue.isString()) {
+        result.message = errorValue.toString().trimmed();
+        return result;
+    }
+    if (errorValue.isObject()) {
+        const QJsonObject errorObj = errorValue.toObject();
+        result.code = errorObj.value(QStringLiteral("code")).toString().trimmed();
+        result.message = errorObj.value(QStringLiteral("message")).toString().trimmed();
+
+        const QJsonValue detailsValue = errorObj.value(QStringLiteral("details"));
+        if (!detailsValue.isUndefined()) {
+            result.details = detailsValue;
+        }
+        return result;
+    }
+
+    if (root.contains(QStringLiteral("success")) && !root.value(QStringLiteral("success")).toBool(true)) {
+        result.message = root.value(QStringLiteral("message")).toString().trimmed();
+        if (result.message.isEmpty()) {
+            result.message = root.value(QStringLiteral("reason")).toString().trimmed();
+        }
+        return result;
+    }
+
+    if (root.contains(QStringLiteral("ok")) && !root.value(QStringLiteral("ok")).toBool(true)) {
+        result.message = root.value(QStringLiteral("message")).toString().trimmed();
+        if (result.message.isEmpty()) {
+            result.message = root.value(QStringLiteral("reason")).toString().trimmed();
+        }
+    }
+
+    return result;
+}
+
+QString appendDetailsIfPresent(QString description, const RowAddServerError &error)
+{
+    const QString detailsText = formatServerErrorDetailsForUi(error.details);
+    if (detailsText.isEmpty()) {
+        return description.trimmed();
+    }
+
+    if (!description.trimmed().isEmpty()) {
+        description += QStringLiteral("\n\n");
+    }
+    description += QStringLiteral("Дополнительно: %1").arg(detailsText);
+    return description.trimmed();
+}
+
+QString buildRowAddServerErrorText(const RowAddServerError &error)
+{
+    QString text = error.message.trimmed();
+    const QString code = error.code.trimmed();
+    if (text.isEmpty()) {
+        text = code;
+    } else if (!code.isEmpty()) {
+        text += QStringLiteral(" (%1)").arg(code);
+    }
+
+    const QString detailsText = formatServerErrorDetailsForUi(error.details);
+    if (!detailsText.isEmpty()) {
+        if (!text.isEmpty()) {
+            text += QStringLiteral("\n");
+        }
+        text += QStringLiteral("details: %1").arg(detailsText);
+    }
+
+    return text.trimmed();
+}
+
+RowAddUiError mapRowAddServerErrorToUi(const QString &tableName,
+                                       const RowAddServerError &error,
+                                       int httpStatus)
+{
+    const QString normalizedTableName = normalizeTableName(tableName);
+    const QString errorCode = error.code.trimmed().toLower();
+    const QString errorMessage = error.message.trimmed();
+
+    if (errorCode == QStringLiteral("unauthorized") || httpStatus == 401) {
+        return {
+            QStringLiteral("Ошибка авторизации"),
+            QStringLiteral("Сессия истекла или токен недействителен. Войдите снова.")
+        };
+    }
+
+    if (normalizedTableName == QStringLiteral("tech_process_versions")
+        && (errorCode == QStringLiteral("bad_request") || httpStatus == 400)) {
+        if (errorMessage == QStringLiteral("Invalid payload: revision is required")) {
+            return {
+                QStringLiteral("Не удалось создать версию техпроцесса"),
+                QStringLiteral("Поле \"Ревизия\" обязательно. Заполните revision в форме и повторите попытку.")
+            };
+        }
+        if (errorMessage == QStringLiteral("Invalid payload: versionname_num is required")) {
+            return {
+                QStringLiteral("Не удалось создать версию техпроцесса"),
+                QStringLiteral("Поле \"Номер версии\" обязательно для заполнения. Укажите versionname_num и повторите сохранение.")
+            };
+        }
+        if (errorMessage == QStringLiteral("Invalid payload: techc_process_id is required")) {
+            return {
+                QStringLiteral("Не удалось создать версию техпроцесса"),
+                QStringLiteral("Не передан идентификатор техпроцесса. Откройте техпроцесс заново и повторите попытку.")
+            };
+        }
+
+        return {
+            QStringLiteral("Ошибка в данных формы"),
+            appendDetailsIfPresent(
+                errorMessage.isEmpty()
+                    ? QStringLiteral("Проверьте обязательные поля формы и повторите попытку.")
+                    : errorMessage,
+                error)
+        };
+    }
+
+    if (!errorMessage.isEmpty()) {
+        return {
+            QStringLiteral("Ошибка сохранения"),
+            appendDetailsIfPresent(errorMessage, error)
+        };
+    }
+
+    if (httpStatus >= 500) {
+        return {
+            QStringLiteral("Ошибка сохранения"),
+            QStringLiteral("На сервере произошла ошибка. Попробуйте еще раз позже.")
+        };
+    }
+
+    if (httpStatus >= 400) {
+        return {
+            QStringLiteral("Ошибка сохранения"),
+            appendDetailsIfPresent(
+                QStringLiteral("Сервер отклонил запрос. Проверьте данные и повторите попытку."),
+                error)
+        };
+    }
+
+    return {
+        QStringLiteral("Ошибка сохранения"),
+        QStringLiteral("На сервере произошла ошибка. Попробуйте еще раз позже.")
+    };
+}
+
 bool tryParsePositiveUInt64(const QJsonValue &v, quint64 &out)
 {
     if (v.isDouble()) {
@@ -884,19 +1111,62 @@ void RowAddConnector::onAddFinished()
         }
     };
 
-    auto showError = [&](const QString &text) {
+    auto showError = [&](const QString &technicalText,
+                         const QString &title = QStringLiteral("Ошибка"),
+                         const QString &description = QString()) {
         clearPendingForPlan();
-        emit rowAddError(text);
-        qWarning() << "[RowAddConnector] addRow:" << text;
-        QMessageBox::critical(m_dialogParent.data(),
-                              QStringLiteral("Ошибка"),
-                              text,
-                              QMessageBox::Ok);
+        const QString effectiveTechnicalText = technicalText.trimmed();
+        const QString effectiveTitle = title.trimmed().isEmpty()
+                                           ? QStringLiteral("Ошибка")
+                                           : title.trimmed();
+        const QString effectiveDescription = description.trimmed();
+
+        emit rowAddError(effectiveTechnicalText.isEmpty() ? effectiveTitle : effectiveTechnicalText);
+        qWarning() << "[RowAddConnector] addRow:"
+                   << (effectiveTechnicalText.isEmpty() ? effectiveTitle : effectiveTechnicalText);
+
+        QMessageBox box(m_dialogParent.data());
+        box.setIcon(QMessageBox::Critical);
+        box.setWindowTitle(QStringLiteral("Ошибка"));
+        box.setText(effectiveTitle);
+        if (!effectiveDescription.isEmpty()) {
+            box.setInformativeText(effectiveDescription);
+        } else if (!effectiveTechnicalText.isEmpty() && effectiveTechnicalText != effectiveTitle) {
+            box.setInformativeText(effectiveTechnicalText);
+        }
+        box.setStandardButtons(QMessageBox::Ok);
+        box.exec();
+    };
+
+    auto showServerError = [&](const RowAddServerError &error,
+                               const int status = 0,
+                               const QString &reasonPhrase = QString()) {
+        const RowAddUiError uiError = mapRowAddServerErrorToUi(
+            addPlan ? addPlan->table : QString(),
+            error,
+            status);
+
+        QString technicalText = buildRowAddServerErrorText(error);
+        if (status != 0) {
+            const QString httpText = QStringLiteral("Ошибка сервера (HTTP %1): %2")
+                                         .arg(status)
+                                         .arg(reasonPhrase.isEmpty()
+                                                  ? QStringLiteral("unknown")
+                                                  : reasonPhrase);
+            technicalText = technicalText.isEmpty()
+                                ? httpText
+                                : QStringLiteral("%1\n%2").arg(httpText, technicalText);
+        }
+
+        showError(technicalText, uiError.title, uiError.description);
     };
 
     if (reply->error() != QNetworkReply::NoError) {
         const QString networkError = reply->errorString();
-        showError(QStringLiteral("Ошибка сети: %1").arg(networkError));
+        showError(
+            QStringLiteral("Ошибка сети: %1").arg(networkError),
+            QStringLiteral("Ошибка сети"),
+            QStringLiteral("Не удалось связаться с сервером. Проверьте подключение и повторите попытку."));
         return;
     }
 
@@ -904,63 +1174,89 @@ void RowAddConnector::onAddFinished()
     if (httpStatus < 200 || httpStatus >= 300) {
         const QString reasonPhrase = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
         const QByteArray body = reply->readAll();
-        QString serverMessage;
+        RowAddServerError serverError;
+        QString bodyText;
 
         if (!body.isEmpty()) {
             QJsonParseError parseError;
             const QJsonDocument doc = QJsonDocument::fromJson(body, &parseError);
             if (parseError.error == QJsonParseError::NoError && doc.isObject()) {
-                serverMessage = extractCommonServerErrorMessage(doc.object());
+                serverError = extractRowAddServerError(doc.object());
             }
-            if (serverMessage.isEmpty()) {
-                serverMessage = extractShortBodyText(body, 512);
+            if (!serverError.isPresent()) {
+                bodyText = extractShortBodyText(body, 512);
             }
         }
 
-        if (serverMessage.isEmpty()) {
-            showError(QStringLiteral("Ошибка сервера (HTTP %1): %2")
-                          .arg(httpStatus)
-                          .arg(reasonPhrase.isEmpty() ? QStringLiteral("unknown") : reasonPhrase));
-        } else {
-            showError(QStringLiteral("Ошибка сервера (HTTP %1): %2\n%3")
-                          .arg(httpStatus)
-                          .arg(reasonPhrase.isEmpty() ? QStringLiteral("unknown") : reasonPhrase)
-                          .arg(serverMessage));
+        if (serverError.isPresent()) {
+            showServerError(serverError, httpStatus, reasonPhrase);
+            return;
         }
+
+        const QString technicalText = bodyText.isEmpty()
+                                          ? QStringLiteral("Ошибка сервера (HTTP %1): %2")
+                                                .arg(httpStatus)
+                                                .arg(reasonPhrase.isEmpty()
+                                                         ? QStringLiteral("unknown")
+                                                         : reasonPhrase)
+                                          : QStringLiteral("Ошибка сервера (HTTP %1): %2\n%3")
+                                                .arg(httpStatus)
+                                                .arg(reasonPhrase.isEmpty()
+                                                         ? QStringLiteral("unknown")
+                                                         : reasonPhrase)
+                                                .arg(bodyText);
+        showError(
+            technicalText,
+            QStringLiteral("Ошибка сервера"),
+            bodyText.isEmpty()
+                ? QStringLiteral("Сервер отклонил запрос. Повторите попытку позже.")
+                : bodyText);
         return;
     }
 
     const QByteArray responseBody = reply->readAll();
     if (responseBody.isEmpty()) {
-        showError(QStringLiteral("Пустой ответ от сервера"));
+        showError(
+            QStringLiteral("Пустой ответ от сервера"),
+            QStringLiteral("Некорректный ответ сервера"),
+            QStringLiteral("Сервер вернул пустой ответ. Повторите попытку позже."));
         return;
     }
 
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(responseBody, &parseError);
     if (parseError.error != QJsonParseError::NoError) {
-        showError(QStringLiteral("Ошибка JSON: %1 (offset %2)")
-                      .arg(parseError.errorString())
-                      .arg(parseError.offset));
+        showError(
+            QStringLiteral("Ошибка JSON: %1 (offset %2)")
+                .arg(parseError.errorString())
+                .arg(parseError.offset),
+            QStringLiteral("Некорректный ответ сервера"),
+            QStringLiteral("Сервер вернул ответ в неожиданном формате."));
         return;
     }
     //JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
 
     if (!doc.isObject()) {
-        showError(QStringLiteral("Ошибка JSON: ожидался объект, получен %1")
-                      .arg(doc.isArray() ? QStringLiteral("массив") : QStringLiteral("другой тип")));
+        showError(
+            QStringLiteral("Ошибка JSON: ожидался объект, получен %1")
+                .arg(doc.isArray() ? QStringLiteral("массив") : QStringLiteral("другой тип")),
+            QStringLiteral("Некорректный ответ сервера"),
+            QStringLiteral("Сервер вернул ответ в неожиданной структуре."));
         return;
     }
 
     const QJsonObject root = doc.object();
-    const QString rootErrorMessage = extractCommonServerErrorMessage(root);
-    if (!rootErrorMessage.isEmpty()) {
-        showError(rootErrorMessage);
+    const RowAddServerError rootError = extractRowAddServerError(root);
+    if (rootError.isPresent()) {
+        showServerError(rootError);
         return;
     }
 
     if (!root.contains(QStringLiteral("ok")) || !root.value(QStringLiteral("ok")).toBool(false)) {
-        showError(QStringLiteral("Операция не выполнена"));
+        showError(
+            QStringLiteral("Операция не выполнена"),
+            QStringLiteral("Ошибка сохранения"),
+            QStringLiteral("Сервер не выполнил операцию. Проверьте данные и повторите попытку."));
         return;
     }
 

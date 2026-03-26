@@ -1,9 +1,19 @@
 #include "Domain/CutterTypeRegistry.h"
+#include "Table/TableColumnType.h"
 
 #include <QHash>
 #include <QSet>
 
 namespace {
+
+QString legacyTableNameForNode(const int nodeId)
+{
+    const auto it = kTableNames.find(nodeId);
+    if (it == kTableNames.end()) {
+        return QString();
+    }
+    return QString::fromStdString(it->second);
+}
 
 constexpr int kMillingCatalogNodeId = 1;
 constexpr int kSpecialMillingCatalogNodeId = 2;
@@ -426,7 +436,7 @@ QString expectedTableNameForNode(const int nodeId)
     if (const CutterTypeRegistryEntry *entry = findEntryByNodeId(nodeId)) {
         return entry->baseTableName;
     }
-    return QString();
+    return legacyTableNameForNode(nodeId);
 }
 
 bool doesNodeAcceptTableName(const int nodeId, const QString &tableName)
@@ -444,7 +454,7 @@ bool doesNodeAcceptTableName(const int nodeId, const QString &tableName)
         return entry->baseTableName == normalized || entry->tableName == normalized;
     }
 
-    return false;
+    return legacyTableNameForNode(nodeId) == normalized;
 }
 
 QStringList allCutterTypeTitles()
