@@ -74,12 +74,12 @@ QString ChoiceOnlyOneAddDialog::displayLabelForFieldValue(const QString &fieldDb
     return displayLabelForChoiceFieldValue(fieldDbName, value);
 }
 
-QVector<ChoiceOptionEntry> ChoiceOnlyOneAddDialog::optionsForField(const QString& fieldDbName) const
+QVector<ChoiceOptionEntry> ChoiceOnlyOneAddDialog::optionsForField(const QString& fieldDbName, const int nodeId) const
 {
-    return singleChoiceOptionsForField(fieldDbName);
+    return singleChoiceOptionsForField(fieldDbName, nodeId);
 }
 
-void ChoiceOnlyOneAddDialog::setupOptions(const QString& fieldDbName, const EditResult& initial)
+void ChoiceOnlyOneAddDialog::setupOptions(const QString& fieldDbName, const EditResult& initial, const int nodeId)
 {
     m_fieldDbName = fieldDbName;
 
@@ -89,18 +89,18 @@ void ChoiceOnlyOneAddDialog::setupOptions(const QString& fieldDbName, const Edit
 
     populateChoiceCombo(comboBox,
                         fieldDbName,
-                        optionsForField(fieldDbName),
+                        optionsForField(fieldDbName, nodeId),
                         m_selectedCanonicalValue,
                         initialText);
 }
 
-void ChoiceOnlyOneAddDialog::setupOptionsForFilter(const QString& fieldDbName, const QString& initial)
+void ChoiceOnlyOneAddDialog::setupOptionsForFilter(const QString& fieldDbName, const QString& initial, const int nodeId)
 {
     m_fieldDbName = fieldDbName;
 
     populateChoiceCombo(comboBox,
                         fieldDbName,
-                        optionsForField(fieldDbName),
+                        optionsForField(fieldDbName, nodeId),
                         m_selectedCanonicalValue,
                         initial.trimmed());
 }
@@ -130,12 +130,13 @@ EditResult ChoiceOnlyOneAddDialog::edit(QWidget* parent,
                                         const QString& fieldDbName,
                                         const QString& fieldTitle,
                                         const EditResult& initial,
+                                        const int currentNodeId,
                                         bool canGoBack,
                                         bool isLast)
 {
     ChoiceOnlyOneAddDialog dlg(parent);
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
-    dlg.setupOptions(fieldDbName, initial);
+    dlg.setupOptions(fieldDbName, initial, currentNodeId);
 
     dlg.checkBox_Nullble->setVisible(initial.itsNullable);
     dlg.checkBox_Nullble->setChecked(initial.itsNullable ? initial.itsNull : false);
@@ -188,11 +189,12 @@ EditResult ChoiceOnlyOneAddDialog::edit(QWidget* parent,
 QString ChoiceOnlyOneAddDialog::selectForFilter(QWidget* parent,
                                                 const QString& fieldDbName,
                                                 const QString& fieldTitle,
-                                                const QString& initial)
+                                                const QString& initial,
+                                                const int currentNodeId)
 {
     ChoiceOnlyOneAddDialog dlg(parent);
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
-    dlg.setupOptionsForFilter(fieldDbName, initial);
+    dlg.setupOptionsForFilter(fieldDbName, initial, currentNodeId);
 
     dlg.checkBox_Nullble->setVisible(false);
     dlg.BackBTN->setVisible(false);

@@ -643,22 +643,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             }
 
             const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
-            const EditResult result = ValueDialogFactory::edit(
-                m_tableView,
-                type,
-                desc.dbName,
-                title,
-                initial,
-                false,
-                true
-            );
-            if (result.nav != EditNav::Next) {
-                break;
-            }
-
-            if (!m_cellUpdateConnector) {
-                break;
-            }
+            const int currentNodeId = (m_currentNodeId != nullptr) ? *m_currentNodeId : -1;
 
             QString tableName;
             if (m_currentTableMutex && m_currentTableData) {
@@ -670,6 +655,25 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                                      QStringLiteral("Ошибка"),
                                      QStringLiteral("Не удалось определить таблицу"),
                                      QMessageBox::Ok);
+                break;
+            }
+
+            const EditResult result = ValueDialogFactory::edit(
+                m_tableView,
+                type,
+                tableName,
+                desc.dbName,
+                title,
+                initial,
+                currentNodeId,
+                false,
+                true
+            );
+            if (result.nav != EditNav::Next) {
+                break;
+            }
+
+            if (!m_cellUpdateConnector) {
                 break;
             }
 

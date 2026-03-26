@@ -98,9 +98,11 @@ class QWidget;
 struct ValueDialogFactory {
     static EditResult edit(QWidget* parent,
                           TableColumnType type,
+                          const QString& tableName,
                           const QString& fieldDbName,
                           const QString& fieldTitle,
                           const EditResult& initial,
+                          int currentNodeId,
                           bool canGoBack,
                           bool isLast);
 };

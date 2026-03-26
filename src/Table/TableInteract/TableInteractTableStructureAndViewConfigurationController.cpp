@@ -101,14 +101,9 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
                 QStringLiteral("detail_id")
             };
         }
-        if (shouldHideCutterTypeForNode(nodeId)) {
-            columnsToHide += {
-                QStringLiteral("cutter_type")
-            };
-        }
-
         for (int i = 0; i < columns.size(); ++i) {
-            if (columnsToHide.contains(columns[i].dbName)) {
+            if (columnsToHide.contains(columns[i].dbName)
+                || shouldHideTypeFieldForNode(nodeId, columns[i].dbName)) {
                 m_tableView->setColumnHidden(i, true);
             }
         }

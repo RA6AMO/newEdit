@@ -40,7 +40,7 @@ bool isEditableColumn(const ColumnDescriptor &c, const int currentNodeId)
     ) {
         return false;
     }
-    if (c.dbName == QStringLiteral("cutter_type") && isConcreteCutterNode(currentNodeId)) {
+    if (shouldHideTypeFieldForNode(currentNodeId, c.dbName)) {
         return false;
     }
     return c.type != TableColumnType::ButtonDelegate && c.type != TableColumnType::CustomDelegate;
@@ -308,15 +308,20 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         if (c.dbName == QStringLiteral("global_id")) {
             row.fields.insert(c.dbName, QVariant()); // для INSERT отправляем NULL
             row.Types.insert(c.dbName, c.type);
+            row.Nullables.insert(c.dbName, true);
             continue;
         }
         row.fields.insert(c.dbName, buildDefaultFieldValue(c));
         row.Types.insert(c.dbName, c.type);
+        row.Nullables.insert(c.dbName, c.isNullable);
     }
-    if (isConcreteCutterNode(currentNodeId) && row.fields.contains(QStringLiteral("cutter_type"))) {
-        const QString cutterType = cutterTypeForNode(currentNodeId);
-        if (!cutterType.isEmpty()) {
-            row.fields[QStringLiteral("cutter_type")] = cutterType;
+    // Для concrete instrument child узлов (milling/drilling/...) type-поле
+    // проставляется автоматически canonical значением из реестра.
+    const QString typeField = activeTypeFieldForNode(currentNodeId);
+    if (!typeField.isEmpty() && row.fields.contains(typeField)) {
+        const QString canonicalTypeValue = autoTypeFieldValueForNode(currentNodeId, typeField);
+        if (!canonicalTypeValue.isEmpty()) {
+            row.fields[typeField] = canonicalTypeValue;
         }
     }
 
@@ -351,9 +356,11 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         const EditResult tempResult = ValueDialogFactory::edit(
             m_tableView,
             col.type,
+            tableName,
             col.dbName,
             col.title,
             initial,
+            currentNodeId,
             canGoBack,
             isLast
         );

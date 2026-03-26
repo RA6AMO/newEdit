@@ -2,7 +2,7 @@
 #include "Lan/BlueprintUploadConnector.h"
 #include "Lan/TechProcessFilesUploadConnector.h"
 #include "Lan/LanReplyUtils.h"
-#include "Helps/JsonFileLogger.h"
+#include "Domain/ClientValueValidation.h"
 
 #include "adressConfig.h"
 
@@ -467,7 +467,25 @@ RowAddConnector::RowSendPlan RowAddConnector::buildPlanOrThrow(const NewRowDraft
             plan.simpleFields.insert(dbName, QJsonValue(QJsonValue::Null));
         };
 
-        const QVariant v = draft.fields.value(dbName);
+        const QVariant rawValue = draft.fields.value(dbName);
+
+        ValidationContext validationContext;
+        validationContext.table = table;
+        validationContext.dbName = dbName;
+        validationContext.type = type;
+        validationContext.isNullable = draft.Nullables.value(dbName, true);
+        validationContext.stage = ClientValidationStage::ConnectorGuard;
+
+        const bool isNullValue = !rawValue.isValid() || rawValue.isNull();
+        const ValidationResult validation = validateAndNormalize(validationContext, rawValue, isNullValue);
+        if (!validation.ok) {
+            issues.push_back({ dbName, validation.message.isEmpty()
+                                           ? QStringLiteral("значение не прошло клиентскую валидацию")
+                                           : validation.message });
+            continue;
+        }
+
+        const QVariant v = validation.normalizedValue.has_value() ? *validation.normalizedValue : rawValue;
 
         switch (type) {
         case TableColumnType::Integer: {

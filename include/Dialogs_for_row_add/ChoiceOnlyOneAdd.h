@@ -17,6 +17,7 @@ public:
                            const QString& fieldDbName,
                            const QString& fieldTitle,
                            const EditResult& initial,
+                           int currentNodeId,
                            bool canGoBack,
                            bool isLast);
 
@@ -25,7 +26,8 @@ public:
     static QString selectForFilter(QWidget* parent,
                                    const QString& fieldDbName,
                                    const QString& fieldTitle,
-                                   const QString& initial);
+                                   const QString& initial,
+                                   int currentNodeId = -1);
 
     static bool hasOptionsForField(const QString &fieldDbName);
     static QString displayLabelForFieldValue(const QString &fieldDbName, const QString &value);
@@ -36,9 +38,9 @@ private slots:
     void onNextClicked();
 
 private:
-    QVector<ChoiceOptionEntry> optionsForField(const QString& fieldDbName) const;
-    void setupOptions(const QString& fieldDbName, const EditResult& initial);
-    void setupOptionsForFilter(const QString& fieldDbName, const QString& initial);
+    QVector<ChoiceOptionEntry> optionsForField(const QString& fieldDbName, int nodeId) const;
+    void setupOptions(const QString& fieldDbName, const EditResult& initial, int nodeId);
+    void setupOptionsForFilter(const QString& fieldDbName, const QString& initial, int nodeId);
     QString resultValueString() const;
 
 private:

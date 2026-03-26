@@ -1,5 +1,6 @@
 #include "Lan/CellUpdateConnector.h"
 
+#include "Domain/ClientValueValidation.h"
 #include "adressConfig.h"
 
 #include <QBuffer>
@@ -196,12 +197,32 @@ CellUpdateConnector::CellUpdatePlan CellUpdateConnector::buildCellUpdatePlanOrTh
         plan.fields.insert(dbName, QJsonValue(QJsonValue::Null));
     };
 
-    if (draft.isNullable && draft.isNull) {
+    const QVariant &rawValue = draft.value;
+
+    ValidationContext validationContext;
+    validationContext.table = table;
+    validationContext.dbName = dbName;
+    validationContext.type = type;
+    validationContext.isNullable = draft.isNullable;
+    validationContext.stage = ClientValidationStage::ConnectorGuard;
+
+    const bool isNullValue = draft.isNull || !rawValue.isValid() || rawValue.isNull();
+    const ValidationResult validation = validateAndNormalize(validationContext, rawValue, isNullValue);
+    if (!validation.ok) {
+        issues.push_back({ dbName, validation.message.isEmpty()
+                                       ? QStringLiteral("значение не прошло клиентскую валидацию")
+                                       : validation.message });
+    }
+    if (!issues.isEmpty()) {
+        throw std::runtime_error(joinIssues(issues).toUtf8().constData());
+    }
+
+    if (isNullValue) {
         addNullSimple();
         return plan;
     }
 
-    const QVariant &v = draft.value;
+    const QVariant v = validation.normalizedValue.has_value() ? *validation.normalizedValue : rawValue;
 
     switch (type) {
     case TableColumnType::Integer: {

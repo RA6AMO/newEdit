@@ -23,6 +23,7 @@
 const QSet<QString> FilterDialog::kFilterableTextColumns = {
     QStringLiteral("name"),
     QStringLiteral("cutter_type"),
+    QStringLiteral("drill_type"),
     QStringLiteral("cutting_materials"),
     QStringLiteral("notes"),
     QStringLiteral("status"),
@@ -135,7 +136,7 @@ bool FilterDialog::isTextColumnFilterable(const ColumnDescriptor &col) const
     if (!kFilterableTextColumns.contains(col.dbName)) {
         return false;
     }
-    if (col.dbName == QStringLiteral("cutter_type") && shouldHideCutterTypeForNode(m_currentNodeId)) {
+    if (shouldHideTypeFieldForNode(m_currentNodeId, col.dbName)) {
         return false;
     }
     return true;
@@ -451,7 +452,8 @@ void FilterDialog::openSingleChoicePopup(int bindingIndex)
         this,
         b.col.dbName,
         b.col.title,
-        current);
+        current,
+        m_currentNodeId);
 
     b.choiceSelected = result.isEmpty() ? QStringList() : QStringList{result};
     if (b.choiceLabel) {
