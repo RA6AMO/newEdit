@@ -3,6 +3,7 @@
 #include "Lan/TechProcessFilesUploadConnector.h"
 #include "Lan/LanReplyUtils.h"
 #include "Domain/ClientValueValidation.h"
+#include "Helps/JsonFileLogger.h"
 
 #include "adressConfig.h"
 
@@ -1234,7 +1235,7 @@ void RowAddConnector::onAddFinished()
             QStringLiteral("Сервер вернул ответ в неожиданном формате."));
         return;
     }
-    //JsonFileLogger::write(doc, QStringLiteral("TableFillerConnector_reply"));
+//    JsonFileLogger::write(doc, QStringLiteral("RowAddConnector_onAddFinished"));
 
     if (!doc.isObject()) {
         showError(
