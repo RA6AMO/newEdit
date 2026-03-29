@@ -308,6 +308,15 @@ void TableInteract::setupConnections()
                 this, &TableInteract::blueprintUploadBusyChanged);
         connect(rowAddConnector, &RowAddConnector::blueprintUploadProgress,
                 this, &TableInteract::blueprintUploadProgress);
+        connect(rowAddConnector, &RowAddConnector::rowAddError,
+                this, [this](const QString &message) {
+                    emit infoMessageChanged(
+                        message.trimmed().isEmpty()
+                            ? QStringLiteral("Ошибка добавления строки")
+                            : message.trimmed(),
+                        true
+                    );
+                });
         connect(rowAddConnector, &RowAddConnector::techProcessFilesUploadBusyChanged,
                 this, &TableInteract::techProcessFilesUploadBusyChanged);
         connect(rowAddConnector, &RowAddConnector::techProcessFilesUploadProgress,

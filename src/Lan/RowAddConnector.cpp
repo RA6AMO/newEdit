@@ -10,6 +10,7 @@
 #include <QBuffer>
 #include <QDate>
 #include <QDateTime>
+#include <QDebug>
 #include <QHttpMultiPart>
 #include <QHttpPart>
 #include <QImage>
@@ -119,13 +120,17 @@ QString joinIssues(const QList<RowAddConnector::ValidationIssue> &issues)
 struct RowAddServerError {
     QString code;
     QString message;
-    QJsonValue details;
+    QJsonValue details = QJsonValue(QJsonValue::Undefined);
 
     bool isPresent() const
     {
         return !code.trimmed().isEmpty()
             || !message.trimmed().isEmpty()
-            || !details.isUndefined();
+            || (details.isString() && !details.toString().trimmed().isEmpty())
+            || (details.isObject() && !details.toObject().isEmpty())
+            || (details.isArray() && !details.toArray().isEmpty())
+            || details.isBool()
+            || details.isDouble();
     }
 };
 
@@ -947,12 +952,17 @@ QNetworkReply *RowAddConnector::postWholeRow(const RowSendPlan &plan)
         attachmentsArray.append(attachmentObj);
     }
     payload.insert(QStringLiteral("attachments"), attachmentsArray);
+    const QByteArray payloadJson = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    qInfo().noquote()
+        << QStringLiteral("[RowAddConnector] POST %1 payload=%2")
+               .arg(request.url().toString())
+               .arg(QString::fromUtf8(payloadJson));
 
     QHttpPart payloadPart;
     payloadPart.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
     payloadPart.setHeader(QNetworkRequest::ContentDispositionHeader,
                           QStringLiteral("form-data; name=\"payload\""));
-    payloadPart.setBody(QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    payloadPart.setBody(payloadJson);
     multi->append(payloadPart);
 
     for (int i = 0; i < plan.attachments.size(); ++i) {
@@ -972,6 +982,9 @@ QNetworkReply *RowAddConnector::postWholeRow(const RowSendPlan &plan)
 
     QNetworkReply *reply = m_networkManager->post(request, multi);
     multi->setParent(reply);
+    qInfo().noquote()
+        << QStringLiteral("[RowAddConnector] addRow request started reply=%1")
+               .arg(reinterpret_cast<quintptr>(reply), 0, 16);
 
     connect(reply, &QNetworkReply::finished, this, &RowAddConnector::onAddFinished);
     return reply;
@@ -1096,7 +1109,19 @@ void RowAddConnector::onAddFinished()
         return;
     }
     const auto addPlan = m_addRow.take(reply);
+    if (!addPlan) {
+        qWarning() << "[RowAddConnector] addRow finished without tracked plan";
+    }
     reply->deleteLater();
+
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QString reasonPhrase = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
+    qInfo().noquote()
+        << QStringLiteral("[RowAddConnector] onAddFinished begin reply=%1 networkError=%2 httpStatus=%3 reason=%4")
+               .arg(reinterpret_cast<quintptr>(reply), 0, 16)
+               .arg(static_cast<int>(reply->error()))
+               .arg(httpStatus)
+               .arg(reasonPhrase);
 
     auto clearPendingForPlan = [&]() {
         if (!addPlan) {
@@ -1115,6 +1140,11 @@ void RowAddConnector::onAddFinished()
     auto showError = [&](const QString &technicalText,
                          const QString &title = QStringLiteral("Ошибка"),
                          const QString &description = QString()) {
+        qWarning().noquote()
+            << QStringLiteral("[RowAddConnector] showError title=%1 technical=%2 description=%3")
+                   .arg(title)
+                   .arg(technicalText)
+                   .arg(description);
         clearPendingForPlan();
         const QString effectiveTechnicalText = technicalText.trimmed();
         const QString effectiveTitle = title.trimmed().isEmpty()
@@ -1141,7 +1171,14 @@ void RowAddConnector::onAddFinished()
 
     auto showServerError = [&](const RowAddServerError &error,
                                const int status = 0,
-                               const QString &reasonPhrase = QString()) {
+                               const QString &reasonPhraseText = QString()) {
+        qWarning().noquote()
+            << QStringLiteral("[RowAddConnector] showServerError status=%1 reason=%2 code=%3 message=%4 details=%5")
+                   .arg(status)
+                   .arg(reasonPhraseText)
+                   .arg(error.code)
+                   .arg(error.message)
+                   .arg(formatJsonValueCompact(error.details));
         const RowAddUiError uiError = mapRowAddServerErrorToUi(
             addPlan ? addPlan->table : QString(),
             error,
@@ -1151,9 +1188,9 @@ void RowAddConnector::onAddFinished()
         if (status != 0) {
             const QString httpText = QStringLiteral("Ошибка сервера (HTTP %1): %2")
                                          .arg(status)
-                                         .arg(reasonPhrase.isEmpty()
+                                         .arg(reasonPhraseText.isEmpty()
                                                   ? QStringLiteral("unknown")
-                                                  : reasonPhrase);
+                                                  : reasonPhraseText);
             technicalText = technicalText.isEmpty()
                                 ? httpText
                                 : QStringLiteral("%1\n%2").arg(httpText, technicalText);
@@ -1171,12 +1208,13 @@ void RowAddConnector::onAddFinished()
         return;
     }
 
-    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (httpStatus < 200 || httpStatus >= 300) {
-        const QString reasonPhrase = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
         const QByteArray body = reply->readAll();
         RowAddServerError serverError;
         QString bodyText;
+        qWarning().noquote()
+            << QStringLiteral("[RowAddConnector] addRow http error body=%1")
+                   .arg(extractShortBodyText(body, 2048));
 
         if (!body.isEmpty()) {
             QJsonParseError parseError;
@@ -1216,6 +1254,9 @@ void RowAddConnector::onAddFinished()
     }
 
     const QByteArray responseBody = reply->readAll();
+    qInfo().noquote()
+        << QStringLiteral("[RowAddConnector] addRow response body=%1")
+               .arg(extractShortBodyText(responseBody, 2048));
     if (responseBody.isEmpty()) {
         showError(
             QStringLiteral("Пустой ответ от сервера"),
@@ -1235,7 +1276,7 @@ void RowAddConnector::onAddFinished()
             QStringLiteral("Сервер вернул ответ в неожиданном формате."));
         return;
     }
-//    JsonFileLogger::write(doc, QStringLiteral("RowAddConnector_onAddFinished"));
+    //JsonFileLogger::write(doc, QStringLiteral("RowAddConnector_onAddFinished"));
 
     if (!doc.isObject()) {
         showError(
@@ -1247,7 +1288,18 @@ void RowAddConnector::onAddFinished()
     }
 
     const QJsonObject root = doc.object();
+    qInfo().noquote()
+        << QStringLiteral("[RowAddConnector] addRow parsed root okFieldPresent=%1 okValue=%2 keys=%3")
+               .arg(root.contains(QStringLiteral("ok")) ? QStringLiteral("true") : QStringLiteral("false"))
+               .arg(root.value(QStringLiteral("ok")).toBool(false) ? QStringLiteral("true") : QStringLiteral("false"))
+               .arg(root.keys().join(QStringLiteral(",")));
     const RowAddServerError rootError = extractRowAddServerError(root);
+    qInfo().noquote()
+        << QStringLiteral("[RowAddConnector] addRow extracted error present=%1 code=%2 message=%3 details=%4")
+               .arg(rootError.isPresent() ? QStringLiteral("true") : QStringLiteral("false"))
+               .arg(rootError.code)
+               .arg(rootError.message)
+               .arg(formatJsonValueCompact(rootError.details));
     if (rootError.isPresent()) {
         showServerError(rootError);
         return;
@@ -1267,6 +1319,22 @@ void RowAddConnector::onAddFinished()
         if (!tryParsePositiveUInt64(dataObj.value(QStringLiteral("rowId")), rowId)) {
             showError(QStringLiteral("Успешный ответ, но не найден корректный id в data.id (или data.rowId)"));
             return;
+        }
+    }
+
+    if (addPlan) {
+        qInfo().noquote()
+            << QStringLiteral("[RowAddConnector] addRow success table=%1 rowId=%2 blueprintUploads=%3 techProcessUploads=%4")
+                   .arg(addPlan->table)
+                   .arg(rowId)
+                   .arg(addPlan->blueprintCorrelationByDbName.size())
+                   .arg(addPlan->techProcessFilesCorrelationByDbName.size());
+        if (!addPlan->techProcessFilesCorrelationByDbName.isEmpty()) {
+            qInfo().noquote()
+                << QStringLiteral("[RowAddConnector] addRow response data=%1")
+                       .arg(QString::fromUtf8(QJsonDocument(dataObj).toJson(QJsonDocument::Compact)));
+            qInfo() << "[RowAddConnector] tech-process file correlations:"
+                    << addPlan->techProcessFilesCorrelationByDbName;
         }
     }
 
@@ -1321,9 +1389,19 @@ void RowAddConnector::onAddFinished()
             }
 
             if (m_techProcessFilesUploadConnector) {
+                qInfo().noquote()
+                    << QStringLiteral("[RowAddConnector] starting tech-process files upload dbName=%1 correlationId=%2 rowId=%3")
+                           .arg(it.key())
+                           .arg(correlationId)
+                           .arg(rowId);
                 m_techProcessFilesUploadConnector->startUpload(correlationId, rowId, m_token);
             }
         }
+    } else if (addPlan) {
+        qInfo().noquote()
+            << QStringLiteral("[RowAddConnector] addRow completed without staged tech-process file uploads for table=%1 rowId=%2")
+                   .arg(addPlan->table)
+                   .arg(rowId);
     }
 
     emit rowAdd(rowId);
@@ -1375,6 +1453,13 @@ void RowAddConnector::onTechProcessFilesUploadFinished(const QString &correlatio
     emitAggregatedTechProcessFilesUploadProgress();
     if (m_activeTechProcessFileUploads == 0) {
         emit techProcessFilesUploadBusyChanged(false);
+    }
+
+    if (success) {
+        qInfo().noquote()
+            << QStringLiteral("[RowAddConnector] tech-process files upload finished successfully correlationId=%1")
+                   .arg(corr);
+        return;
     }
 
     if (!success) {

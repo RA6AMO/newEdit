@@ -3,20 +3,46 @@
 #include "Dialogs_for_row_add/FilesAdd/FilesSelectionStats.h"
 #include "Lan/LanReplyUtils.h"
 
+#include <QDebug>
 #include <QFile>
 #include <QFileInfo>
 #include <QHttpMultiPart>
 #include <QHttpPart>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 
 namespace {
 static constexpr int kUploadTimeoutMs = 90 * 1000;
+
+QString describeFiles(const QVector<FileEntry> &files)
+{
+    QStringList parts;
+    parts.reserve(files.size());
+    for (int i = 0; i < files.size(); ++i) {
+        const FileEntry &entry = files[i];
+        parts.push_back(
+            QStringLiteral("#%1{relativePath=%2, localPath=%3, size=%4, mime=%5}")
+                .arg(i)
+                .arg(entry.relativePath)
+                .arg(entry.localPath)
+                .arg(entry.size)
+                .arg(entry.mime));
+    }
+    return parts.join(QStringLiteral("; "));
+}
+
+QString describeCorrelationKeys(
+    const QHash<QString, TechProcessFilesUploadConnector::PendingUpload> &pendingByCorrelation)
+{
+    return pendingByCorrelation.keys().join(QStringLiteral(", "));
+}
 }
 
 TechProcessFilesUploadConnector::TechProcessFilesUploadConnector(QString serverBaseUrl, QObject *parent)
@@ -41,18 +67,40 @@ bool TechProcessFilesUploadConnector::stagePending(const QString &correlationId,
 {
     const QString corr = correlationId.trimmed();
     if (corr.isEmpty() || pending.files.isEmpty()) {
+        qWarning().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] stagePending rejected correlationId=%1 files=%2")
+                   .arg(corr)
+                   .arg(pending.files.size());
         return false;
     }
     if (!m_pendingByCorrelation.isEmpty() && !m_pendingByCorrelation.contains(corr)) {
+        qWarning().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] stagePending rejected correlationId=%1 because another pending upload is already staged. pendingKeys=[%2]")
+                   .arg(corr, describeCorrelationKeys(m_pendingByCorrelation));
         return false;
     }
     m_pendingByCorrelation.insert(corr, pending);
+    qInfo().noquote()
+        << QStringLiteral("[TechProcessFilesUploadConnector] stagePending ok correlationId=%1 table=%2 files=%3 totalBytes=%4 pendingCount=%5 fileSummary=%6")
+               .arg(corr)
+               .arg(pending.table)
+               .arg(pending.files.size())
+               .arg(pending.totalBytes)
+               .arg(m_pendingByCorrelation.size())
+               .arg(describeFiles(pending.files));
     return true;
 }
 
 void TechProcessFilesUploadConnector::discardPending(const QString &correlationId)
 {
-    m_pendingByCorrelation.remove(correlationId.trimmed());
+    const QString corr = correlationId.trimmed();
+    const int removed = m_pendingByCorrelation.remove(corr);
+    if (removed > 0) {
+        qInfo().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] discardPending correlationId=%1 pendingCount=%2")
+                   .arg(corr)
+                   .arg(m_pendingByCorrelation.size());
+    }
 }
 
 void TechProcessFilesUploadConnector::discardMany(const QHash<QString, QString> &correlationByDbName)
@@ -65,12 +113,22 @@ void TechProcessFilesUploadConnector::discardMany(const QHash<QString, QString> 
 void TechProcessFilesUploadConnector::startUpload(const QString &correlationId, quint64 rowId, const QString &token)
 {
     const QString corr = correlationId.trimmed();
+    qInfo().noquote()
+        << QStringLiteral("[TechProcessFilesUploadConnector] startUpload requested correlationId=%1 rowId=%2 tokenPresent=%3 pendingCount=%4")
+               .arg(corr)
+               .arg(rowId)
+               .arg(token.isEmpty() ? QStringLiteral("false") : QStringLiteral("true"))
+               .arg(m_pendingByCorrelation.size());
     if (corr.isEmpty()) {
+        qWarning() << "[TechProcessFilesUploadConnector] startUpload aborted: empty correlationId";
         emit uploadFinished(corr, false, QStringLiteral("tech-process files upload: empty correlationId"));
         return;
     }
     const auto pendingIt = m_pendingByCorrelation.constFind(corr);
     if (pendingIt == m_pendingByCorrelation.constEnd()) {
+        qWarning().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] startUpload aborted: pending state not found for correlationId=%1. pendingKeys=[%2]")
+                   .arg(corr, describeCorrelationKeys(m_pendingByCorrelation));
         emit uploadFinished(corr, false, QStringLiteral("tech-process files upload: pending state not found"));
         return;
     }
@@ -87,16 +145,25 @@ void TechProcessFilesUploadConnector::startUploadInternal(
         m_networkManager = new QNetworkAccessManager(this);
     }
     if (token.isEmpty()) {
+        qWarning().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] startUploadInternal aborted: empty token for correlationId=%1")
+                   .arg(correlationId);
         discardPending(correlationId);
         emit uploadFinished(correlationId, false, QStringLiteral("tech-process files upload: auth token is empty"));
         return;
     }
     if (rowId == 0) {
+        qWarning().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] startUploadInternal aborted: invalid rowId for correlationId=%1")
+                   .arg(correlationId);
         discardPending(correlationId);
         emit uploadFinished(correlationId, false, QStringLiteral("tech-process files upload: invalid rowId"));
         return;
     }
     if (pending.files.isEmpty()) {
+        qWarning().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] startUploadInternal aborted: no files for correlationId=%1")
+                   .arg(correlationId);
         discardPending(correlationId);
         emit uploadFinished(correlationId, false, QStringLiteral("tech-process files upload: no files to upload"));
         return;
@@ -109,27 +176,47 @@ void TechProcessFilesUploadConnector::startUploadInternal(
     const qint64 totalBytes = pending.totalBytes > 0
                                   ? pending.totalBytes
                                   : FilesSelectionStats::totalBytes(pending.files);
+    const QJsonArray manifest = FilesSelectionStats::buildUploadManifest(pending.files);
 
     QJsonObject payloadObj;
     payloadObj.insert(QStringLiteral("versionId"), static_cast<qint64>(rowId));
     payloadObj.insert(QStringLiteral("table"), pending.table);
     payloadObj.insert(QStringLiteral("correlationId"), correlationId);
     payloadObj.insert(QStringLiteral("totalBytes"), totalBytes);
-    payloadObj.insert(QStringLiteral("files"), FilesSelectionStats::buildUploadManifest(pending.files));
+    payloadObj.insert(QStringLiteral("files"), manifest);
+    const QByteArray payloadJson = QJsonDocument(payloadObj).toJson(QJsonDocument::Compact);
+    qInfo().noquote()
+        << QStringLiteral("[TechProcessFilesUploadConnector] POST %1 correlationId=%2 rowId=%3 files=%4 totalBytes=%5 payload=%6")
+               .arg(netRequest.url().toString())
+               .arg(correlationId)
+               .arg(rowId)
+               .arg(pending.files.size())
+               .arg(totalBytes)
+               .arg(QString::fromUtf8(payloadJson));
 
     QHttpPart payloadPart;
     payloadPart.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json; charset=utf-8"));
     payloadPart.setHeader(QNetworkRequest::ContentDispositionHeader, QStringLiteral("form-data; name=\"payload\""));
-    payloadPart.setBody(QJsonDocument(payloadObj).toJson(QJsonDocument::Compact));
+    payloadPart.setBody(payloadJson);
     multi->append(payloadPart);
 
     for (int i = 0; i < pending.files.size(); ++i) {
         const FileEntry &entry = pending.files[i];
         auto *file = new QFile(entry.localPath);
+        qInfo().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] preparing file[%1] correlationId=%2 localPath=%3 relativePath=%4 declaredSize=%5")
+                   .arg(i)
+                   .arg(correlationId)
+                   .arg(entry.localPath)
+                   .arg(entry.relativePath)
+                   .arg(entry.size);
         if (!file->exists()) {
             file->deleteLater();
             multi->deleteLater();
             discardPending(correlationId);
+            qWarning().noquote()
+                << QStringLiteral("[TechProcessFilesUploadConnector] file missing correlationId=%1 localPath=%2")
+                       .arg(correlationId, entry.localPath);
             emit uploadFinished(
                 correlationId,
                 false,
@@ -140,6 +227,9 @@ void TechProcessFilesUploadConnector::startUploadInternal(
             file->deleteLater();
             multi->deleteLater();
             discardPending(correlationId);
+            qWarning().noquote()
+                << QStringLiteral("[TechProcessFilesUploadConnector] file open failed correlationId=%1 localPath=%2")
+                       .arg(correlationId, entry.localPath);
             emit uploadFinished(
                 correlationId,
                 false,
@@ -165,6 +255,10 @@ void TechProcessFilesUploadConnector::startUploadInternal(
     multi->setParent(reply);
     reply->setProperty("correlationId", correlationId);
     reply->setProperty("timeoutTriggered", false);
+    qInfo().noquote()
+        << QStringLiteral("[TechProcessFilesUploadConnector] request started correlationId=%1 reply=%2")
+               .arg(correlationId)
+               .arg(reinterpret_cast<quintptr>(reply), 0, 16);
     emit uploadStarted(correlationId);
     emit uploadProgress(correlationId, 0, totalBytes > 0 ? totalBytes : -1);
 
@@ -199,6 +293,16 @@ void TechProcessFilesUploadConnector::startUploadInternal(
     connect(reply, &QNetworkReply::finished, this, [this, reply, timer, totalBytes]() {
         const QString corr = reply->property("correlationId").toString();
         timer->stop();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString reason = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
+        const QByteArray body = reply->readAll();
+        qInfo().noquote()
+            << QStringLiteral("[TechProcessFilesUploadConnector] reply finished correlationId=%1 httpStatus=%2 networkError=%3 reason=%4 body=%5")
+                   .arg(corr)
+                   .arg(httpStatus)
+                   .arg(static_cast<int>(reply->error()))
+                   .arg(reason)
+                   .arg(extractShortBodyText(body, 2048));
 
         if (reply->property("timeoutTriggered").toBool()) {
             discardPending(corr);
@@ -213,12 +317,9 @@ void TechProcessFilesUploadConnector::startUploadInternal(
             return;
         }
 
-        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray body = reply->readAll();
         if (httpStatus < 200 || httpStatus >= 300) {
             discardPending(corr);
             const QString bodyText = extractShortBodyText(body, 1024);
-            const QString reason = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
             const QString err = bodyText.isEmpty()
                                     ? QStringLiteral("tech-process files upload http error %1: %2").arg(httpStatus).arg(reason)
                                     : QStringLiteral("tech-process files upload http error %1: %2\n%3").arg(httpStatus).arg(reason, bodyText);
