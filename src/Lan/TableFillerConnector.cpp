@@ -14,7 +14,6 @@
 #include <QUrl>
 #include "Domain/CutterTypeRegistry.h"
 #include "adressConfig.h"
-#include "Helps/JsonFileLogger.h"
 
 namespace {
 QString buildServerBaseUrl()
@@ -50,6 +49,16 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("name"), QStringLiteral("Наименование") },
         { QStringLiteral("cutter_type"), QStringLiteral("Тип фрезы") },
         { QStringLiteral("drill_type"), QStringLiteral("Тип сверла") },
+        { QStringLiteral("reamer_type"), QStringLiteral("Тип развертки") },
+        { QStringLiteral("reamer_profile"), QStringLiteral("Профиль развертки") },
+        { QStringLiteral("countersink_type"), QStringLiteral("Тип зенковки") },
+        { QStringLiteral("counterbore_type"), QStringLiteral("Тип зенкера") },
+        { QStringLiteral("tap_type"), QStringLiteral("Тип метчика") },
+        { QStringLiteral("hole_type"), QStringLiteral("Тип отверстия") },
+        { QStringLiteral("thread_standard_family"), QStringLiteral("Стандарт резьбы") },
+        { QStringLiteral("thread_designation"), QStringLiteral("Обозначение резьбы") },
+        { QStringLiteral("thread_form"), QStringLiteral("Форма резьбы") },
+        { QStringLiteral("thread_direction"), QStringLiteral("Направление резьбы") },
         { QStringLiteral("child_type_id"), QStringLiteral("Тип инструмента") },
         { QStringLiteral("brand_id"), QStringLiteral("Бренд") },
         { QStringLiteral("shank_type_id"), QStringLiteral("Тип хвостовика") },
@@ -58,7 +67,9 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("overall_length_mm"), QStringLiteral("Общая длина, мм") },
         { QStringLiteral("cutting_diameter_mm"), QStringLiteral("Режущий диаметр, мм") },
         { QStringLiteral("flute_length_mm"), QStringLiteral("Длина режущей части, мм") },
+        { QStringLiteral("flute_type"), QStringLiteral("Тип канавок") },
         { QStringLiteral("flute_count"), QStringLiteral("Количество канавок") },
+        { QStringLiteral("tooth_count"), QStringLiteral("Количество зубьев") },
         { QStringLiteral("corner_radius_mm"), QStringLiteral("Радиус на углу, мм") },
         { QStringLiteral("taper_angle_deg"), QStringLiteral("Угол конусности, град") },
         { QStringLiteral("point_angle_deg"), QStringLiteral("Угол при вершине, град") },
@@ -66,9 +77,20 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("pilot_diameter_mm"), QStringLiteral("Диаметр пилота, мм") },
         { QStringLiteral("pilot_length_mm"), QStringLiteral("Длина пилота, мм") },
         { QStringLiteral("countersink_angle_deg"), QStringLiteral("Угол зенковки, град") },
+        { QStringLiteral("max_countersink_diameter_mm"), QStringLiteral("Макс. диаметр зенковки, мм") },
         { QStringLiteral("min_diameter_mm"), QStringLiteral("Мин. диаметр, мм") },
         { QStringLiteral("step_increment_mm"), QStringLiteral("Шаг ступени, мм") },
         { QStringLiteral("step_count"), QStringLiteral("Количество ступеней") },
+        { QStringLiteral("lead_length_mm"), QStringLiteral("Длина заходной части, мм") },
+        { QStringLiteral("reaming_allowance_mm"), QStringLiteral("Припуск на развертывание, мм") },
+        { QStringLiteral("reamer_tolerance"), QStringLiteral("Поле допуска") },
+        { QStringLiteral("cutting_depth_mm"), QStringLiteral("Глубина обработки, мм") },
+        { QStringLiteral("bottom_type"), QStringLiteral("Форма дна") },
+        { QStringLiteral("thread_diameter_mm"), QStringLiteral("Диаметр резьбы, мм") },
+        { QStringLiteral("thread_pitch_mm"), QStringLiteral("Шаг резьбы, мм") },
+        { QStringLiteral("lead_thread_count"), QStringLiteral("Количество заходных ниток") },
+        { QStringLiteral("thread_length_mm"), QStringLiteral("Длина резьбовой части, мм") },
+        { QStringLiteral("square_size_mm"), QStringLiteral("Размер квадрата, мм") },
         { QStringLiteral("flutes_count"), QStringLiteral("Количество зубьев (Z)") },
         { QStringLiteral("qty_on_stock"), QStringLiteral("Кол-во на складе, шт") },
         { QStringLiteral("qty_in_use"), QStringLiteral("Кол-во в работе, шт") },
@@ -310,16 +332,12 @@ void TableFillerConnector::ReplyAboutTable()
     QVector<ColumnDescriptor> columns;
     columns.reserve(colsA.size());
 
-    bool hasGlobalId = false;
     for (const auto &colV : colsA) {
         if (!colV.isObject()) {
             continue;
         }
         const QJsonObject colO = colV.toObject();
         const QString dbName = colO.value(QStringLiteral("name")).toString();
-        if (dbName == QStringLiteral("global_id")) {
-            hasGlobalId = true;
-        }
         /*
         if(dbName == QStringLiteral("id")) {
             continue;

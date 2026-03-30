@@ -18,6 +18,7 @@ public:
                            const QString& fieldTitle,
                            const EditResult& initial,
                            int currentNodeId,
+                           const QString &tableName,
                            bool canGoBack,
                            bool isLast);
 
@@ -27,10 +28,16 @@ public:
                                    const QString& fieldDbName,
                                    const QString& fieldTitle,
                                    const QString& initial,
-                                   int currentNodeId = -1);
+                                   int currentNodeId = -1,
+                                   const QString &tableName = QString());
 
-    static bool hasOptionsForField(const QString &fieldDbName);
-    static QString displayLabelForFieldValue(const QString &fieldDbName, const QString &value);
+    static bool hasOptionsForField(const QString &fieldDbName,
+                                   int currentNodeId = 0,
+                                   const QString &tableName = QString());
+    static QString displayLabelForFieldValue(const QString &fieldDbName,
+                                             const QString &value,
+                                             int currentNodeId = 0,
+                                             const QString &tableName = QString());
 
 private slots:
     void onBackClicked();
@@ -38,9 +45,17 @@ private slots:
     void onNextClicked();
 
 private:
-    QVector<ChoiceOptionEntry> optionsForField(const QString& fieldDbName, int nodeId) const;
-    void setupOptions(const QString& fieldDbName, const EditResult& initial, int nodeId);
-    void setupOptionsForFilter(const QString& fieldDbName, const QString& initial, int nodeId);
+    QVector<ChoiceOptionEntry> optionsForField(const QString& fieldDbName,
+                                               int nodeId,
+                                               const QString &tableName) const;
+    void setupOptions(const QString& fieldDbName,
+                      const EditResult& initial,
+                      int nodeId,
+                      const QString &tableName);
+    void setupOptionsForFilter(const QString& fieldDbName,
+                               const QString& initial,
+                               int nodeId,
+                               const QString &tableName);
     QString resultValueString() const;
 
 private:

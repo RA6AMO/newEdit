@@ -2,7 +2,6 @@
 
 #include "DelegatsTable.h"
 #include "Lan/TableDataConnector.h"
-#include "Table/HeaderTable.h"
 #include "Table/BlueprintCellDelegate.h"
 #include "Table/ImageCellDelegate.h"
 #include "Table/MainTable.h"
@@ -75,6 +74,8 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
         handleTableColumnsError(QStringLiteral("model: failed to create columns"));
     }
     lock.unlock();
+
+    m_tableModel->setDisplayContext(nodeId, table);
 
     if (m_tableView) {
         QVector<QString> columnsToHide = {

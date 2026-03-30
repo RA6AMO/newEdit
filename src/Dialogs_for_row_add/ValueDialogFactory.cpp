@@ -182,7 +182,7 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
 
     case TableColumnType::String: {
         const QString key = fieldDbName.trimmed().toLower();
-        if (ChoiceOnlyOneAddDialog::hasOptionsForField(key)) {
+        if (ChoiceOnlyOneAddDialog::hasOptionsForField(key, currentNodeId, tableName)) {
             return runValidatedDialog(
                 [&](const EditResult &state) {
                     return ChoiceOnlyOneAddDialog::edit(
@@ -191,6 +191,7 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
                         fieldTitle,
                         state,
                         currentNodeId,
+                        tableName,
                         canGoBack,
                         isLast);
                 },

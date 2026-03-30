@@ -6,6 +6,25 @@
 
 namespace {
 
+QString normalizeChoiceToken(QString value)
+{
+    return value.trimmed().toCaseFolded();
+}
+
+QString normalizeDbToken(QString value)
+{
+    return value.trimmed().toLower();
+}
+
+QString normalizeTableToken(QString value)
+{
+    value = value.trimmed().toLower();
+    if (value.contains(QStringLiteral("."))) {
+        value = value.section(QStringLiteral("."), -1);
+    }
+    return value;
+}
+
 QString legacyTableNameForNode(const int nodeId)
 {
     const auto it = kTableNames.find(nodeId);
@@ -18,12 +37,23 @@ QString legacyTableNameForNode(const int nodeId)
 constexpr int kMillingCatalogNodeId = 1;
 constexpr int kSpecialMillingCatalogNodeId = 2;
 constexpr int kDrillingCatalogNodeId = 7;
+constexpr int kReamerCatalogNodeId = 8;
+constexpr int kCountersinkCatalogNodeId = 9;
+constexpr int kCounterboreCatalogNodeId = 10;
+constexpr int kTapCatalogNodeId = 11;
 constexpr int kMillsRootNodeId = kMillingCatalogNodeId;
+
+struct TableScopedChoiceOptions
+{
+    QString tableName;
+    QVector<ChoiceOptionEntry> options;
+};
 
 // Как расширять реестр новыми family:
 // 1) Добавить root в kCatalogRoots (nodeId/base table/title/typeFieldDbName).
 // 2) Добавить children в kEntries (nodeId/parent/table/base/typeField/canonical aliases).
-// 3) При необходимости дополнить UI-лейблы колонок в TableFillerConnector.
+// 3) Для enum-like полей без child-узлов дополнить table-scoped реестр choice-опций.
+// 4) При необходимости дополнить UI-лейблы колонок в TableFillerConnector.
 const QVector<InstrumentCatalogRootEntry> kCatalogRoots = {
     { kMillingCatalogNodeId,
       QStringLiteral("milling_tool_catalog"),
@@ -37,6 +67,22 @@ const QVector<InstrumentCatalogRootEntry> kCatalogRoots = {
       QStringLiteral("drilling_tool_catalog"),
       QStringLiteral("Сверла"),
       QStringLiteral("drill_type") },
+    { kReamerCatalogNodeId,
+      QStringLiteral("reamer_tool_catalog"),
+      QStringLiteral("Развертки"),
+      QStringLiteral("reamer_type") },
+    { kCountersinkCatalogNodeId,
+      QStringLiteral("countersink_tool_catalog"),
+      QStringLiteral("Зенковки"),
+      QStringLiteral("countersink_type") },
+    { kCounterboreCatalogNodeId,
+      QStringLiteral("counterbore_tool_catalog"),
+      QStringLiteral("Зенкеры"),
+      QString() },
+    { kTapCatalogNodeId,
+      QStringLiteral("tap_tool_catalog"),
+      QStringLiteral("Метчики"),
+      QStringLiteral("hole_type") },
 };
 
 const QVector<CutterTypeRegistryEntry> kEntries = {
@@ -193,22 +239,128 @@ const QVector<CutterTypeRegistryEntry> kEntries = {
         QStringLiteral("Пушечное"),
         QStringLiteral("Ружейные"),
         QStringLiteral("Ружейное") } },
+    { 4001,
+      kReamerCatalogNodeId,
+      QStringLiteral("machine_reamers_catalog"),
+      QStringLiteral("reamer_tool_catalog"),
+      QStringLiteral("reamer_type"),
+      QStringLiteral("machine_reamer"),
+      QStringLiteral("Машинные"),
+      QStringLiteral("Машинные"),
+      { QStringLiteral("Machine Reamers"),
+        QStringLiteral("machine reamers"),
+        QStringLiteral("Machine Reamer"),
+        QStringLiteral("machine reamer"),
+        QStringLiteral("Машинная") } },
+    { 4002,
+      kReamerCatalogNodeId,
+      QStringLiteral("hand_reamers_catalog"),
+      QStringLiteral("reamer_tool_catalog"),
+      QStringLiteral("reamer_type"),
+      QStringLiteral("hand_reamer"),
+      QStringLiteral("Ручные"),
+      QStringLiteral("Ручные"),
+      { QStringLiteral("Hand Reamers"),
+        QStringLiteral("hand reamers"),
+        QStringLiteral("Hand Reamer"),
+        QStringLiteral("hand reamer"),
+        QStringLiteral("Ручная") } },
+    { 5001,
+      kCountersinkCatalogNodeId,
+      QStringLiteral("conical_countersinks_catalog"),
+      QStringLiteral("countersink_tool_catalog"),
+      QStringLiteral("countersink_type"),
+      QStringLiteral("conical_countersink"),
+      QStringLiteral("Конические"),
+      QStringLiteral("Конические"),
+      { QStringLiteral("Conical Countersinks"),
+        QStringLiteral("conical countersinks"),
+        QStringLiteral("Conical Countersink"),
+        QStringLiteral("conical countersink"),
+        QStringLiteral("Коническая") } },
+    { 5002,
+      kCountersinkCatalogNodeId,
+      QStringLiteral("piloted_countersinks_catalog"),
+      QStringLiteral("countersink_tool_catalog"),
+      QStringLiteral("countersink_type"),
+      QStringLiteral("piloted_countersink"),
+      QStringLiteral("С направляющей"),
+      QStringLiteral("С направляющей"),
+      { QStringLiteral("Piloted Countersinks"),
+        QStringLiteral("piloted countersinks"),
+        QStringLiteral("Piloted Countersink"),
+        QStringLiteral("piloted countersink"),
+        QStringLiteral("с направляющей") } },
+    { 5003,
+      kCountersinkCatalogNodeId,
+      QStringLiteral("back_countersinks_catalog"),
+      QStringLiteral("countersink_tool_catalog"),
+      QStringLiteral("countersink_type"),
+      QStringLiteral("back_countersink"),
+      QStringLiteral("Обратные"),
+      QStringLiteral("Обратные"),
+      { QStringLiteral("Back Countersinks"),
+        QStringLiteral("back countersinks"),
+        QStringLiteral("Back Countersink"),
+        QStringLiteral("back countersink"),
+        QStringLiteral("Обратная") } },
+    { 7001,
+      kTapCatalogNodeId,
+      QStringLiteral("blind_hole_taps_catalog"),
+      QStringLiteral("tap_tool_catalog"),
+      QStringLiteral("hole_type"),
+      QStringLiteral("blind"),
+      QStringLiteral("Для глухих"),
+      QStringLiteral("Для глухих"),
+      { QStringLiteral("Blind"),
+        QStringLiteral("blind hole"),
+        QStringLiteral("Blind Hole"),
+        QStringLiteral("для глухих") } },
+    { 7002,
+      kTapCatalogNodeId,
+      QStringLiteral("through_hole_taps_catalog"),
+      QStringLiteral("tap_tool_catalog"),
+      QStringLiteral("hole_type"),
+      QStringLiteral("through"),
+      QStringLiteral("Для сквозных"),
+      QStringLiteral("Для сквозных"),
+      { QStringLiteral("Through"),
+        QStringLiteral("through hole"),
+        QStringLiteral("Through Hole"),
+        QStringLiteral("для сквозных") } },
+    { 7003,
+      kTapCatalogNodeId,
+      QStringLiteral("universal_taps_catalog"),
+      QStringLiteral("tap_tool_catalog"),
+      QStringLiteral("hole_type"),
+      QStringLiteral("universal"),
+      QStringLiteral("Универсальные"),
+      QStringLiteral("Универсальные"),
+      { QStringLiteral("Universal"),
+        QStringLiteral("Универсальная"),
+        QStringLiteral("универсальные"),
+        QStringLiteral("универсальная") } },
 };
-
-QString normalizeChoiceToken(QString value)
-{
-    return value.trimmed().toCaseFolded();
-}
-
-QString normalizeDbToken(QString value)
-{
-    return value.trimmed().toLower();
-}
 
 const InstrumentCatalogRootEntry *findRootByNodeId(const int nodeId)
 {
     for (const InstrumentCatalogRootEntry &entry : kCatalogRoots) {
         if (entry.nodeId == nodeId) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+const InstrumentCatalogRootEntry *findRootByTableName(const QString &tableName)
+{
+    const QString normalizedTableName = normalizeTableToken(tableName);
+    if (normalizedTableName.isEmpty()) {
+        return nullptr;
+    }
+
+    for (const InstrumentCatalogRootEntry &entry : kCatalogRoots) {
+        if (normalizeTableToken(entry.tableName) == normalizedTableName) {
             return &entry;
         }
     }
@@ -225,6 +377,47 @@ const CutterTypeRegistryEntry *findEntryByNodeId(const int nodeId)
     return nullptr;
 }
 
+QString baseTableNameForNode(const int nodeId)
+{
+    if (const InstrumentCatalogRootEntry *root = findRootByNodeId(nodeId)) {
+        return normalizeTableToken(root->tableName);
+    }
+    if (const CutterTypeRegistryEntry *entry = findEntryByNodeId(nodeId)) {
+        return normalizeTableToken(entry->baseTableName);
+    }
+    return normalizeTableToken(legacyTableNameForNode(nodeId));
+}
+
+QString normalizeKnownTableName(const QString &tableName)
+{
+    const QString normalizedTableName = normalizeTableToken(tableName);
+    if (normalizedTableName.isEmpty()) {
+        return QString();
+    }
+
+    if (const InstrumentCatalogRootEntry *root = findRootByTableName(normalizedTableName)) {
+        return normalizeTableToken(root->tableName);
+    }
+
+    for (const CutterTypeRegistryEntry &entry : kEntries) {
+        if (normalizeTableToken(entry.tableName) == normalizedTableName
+            || normalizeTableToken(entry.baseTableName) == normalizedTableName) {
+            return normalizeTableToken(entry.baseTableName);
+        }
+    }
+
+    return normalizedTableName;
+}
+
+QString resolveContextTableName(const int nodeId, const QString &tableName)
+{
+    const QString nodeTableName = baseTableNameForNode(nodeId);
+    if (!nodeTableName.isEmpty()) {
+        return nodeTableName;
+    }
+    return normalizeKnownTableName(tableName);
+}
+
 bool isTypeDiscriminatorField(const QString &fieldDbName)
 {
     const QString normalizedField = normalizeDbToken(fieldDbName);
@@ -233,7 +426,8 @@ bool isTypeDiscriminatorField(const QString &fieldDbName)
     }
 
     for (const InstrumentCatalogRootEntry &root : kCatalogRoots) {
-        if (normalizeDbToken(root.typeFieldDbName) == normalizedField) {
+        const QString normalizedTypeField = normalizeDbToken(root.typeFieldDbName);
+        if (!normalizedTypeField.isEmpty() && normalizedTypeField == normalizedField) {
             return true;
         }
     }
@@ -260,6 +454,19 @@ bool matchesChoiceOption(const ChoiceOptionEntry &option, const QString &value)
     return false;
 }
 
+void appendUniqueChoiceOption(QVector<ChoiceOptionEntry> &out,
+                              QSet<QString> &seenCanonicalValues,
+                              const ChoiceOptionEntry &option)
+{
+    const QString normalizedCanonical = normalizeChoiceToken(option.canonicalValue);
+    if (normalizedCanonical.isEmpty() || seenCanonicalValues.contains(normalizedCanonical)) {
+        return;
+    }
+
+    out.push_back(option);
+    seenCanonicalValues.insert(normalizedCanonical);
+}
+
 QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForNode(const QString &fieldDbName, const int nodeId)
 {
     const QString normalizedField = normalizeDbToken(fieldDbName);
@@ -270,30 +477,66 @@ QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForNode(const QString &fieldDbN
     QVector<ChoiceOptionEntry> result;
     result.reserve(kEntries.size());
 
-    auto shouldIncludeEntry = [normalizedField, nodeId](const CutterTypeRegistryEntry &entry) {
-        if (normalizeDbToken(entry.typeFieldDbName) != normalizedField) {
-            return false;
-        }
-        if (nodeId == 0) {
-            return true;
-        }
-
-        if (const InstrumentCatalogRootEntry *root = findRootByNodeId(nodeId)) {
-            return entry.parentNodeId == root->nodeId;
-        }
-
-        return entry.nodeId == nodeId;
-    };
-
     bool hasAnyForNode = false;
     QSet<QString> seenCanonicalValues;
     for (const CutterTypeRegistryEntry &entry : kEntries) {
-        if (!shouldIncludeEntry(entry)) {
+        if (normalizeDbToken(entry.typeFieldDbName) != normalizedField) {
             continue;
         }
+
+        bool shouldInclude = (nodeId == 0);
+        if (nodeId != 0) {
+            if (const InstrumentCatalogRootEntry *root = findRootByNodeId(nodeId)) {
+                shouldInclude = (entry.parentNodeId == root->nodeId);
+            } else {
+                shouldInclude = (entry.nodeId == nodeId);
+            }
+        }
+        if (!shouldInclude) {
+            continue;
+        }
+
         hasAnyForNode = true;
-        const QString normalizedCanonical = normalizeChoiceToken(entry.dbValue);
-        if (seenCanonicalValues.contains(normalizedCanonical)) {
+        ChoiceOptionEntry option;
+        option.canonicalValue = entry.dbValue;
+        option.titleRu = entry.titleRu;
+        option.aliases = entry.aliases;
+        option.showInSelector = true;
+        appendUniqueChoiceOption(result, seenCanonicalValues, option);
+    }
+
+    if (!hasAnyForNode && nodeId != 0) {
+        return buildTypeChoiceOptionsForNode(normalizedField, 0);
+    }
+
+    return result;
+}
+
+QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForTable(const QString &fieldDbName,
+                                                          const QString &tableName)
+{
+    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedTableName = normalizeKnownTableName(tableName);
+    if (!isTypeDiscriminatorField(normalizedField) || normalizedTableName.isEmpty()) {
+        return {};
+    }
+
+    if (const InstrumentCatalogRootEntry *root = findRootByTableName(normalizedTableName)) {
+        if (normalizeDbToken(root->typeFieldDbName) == normalizedField) {
+            const QVector<ChoiceOptionEntry> options = buildTypeChoiceOptionsForNode(normalizedField, root->nodeId);
+            if (!options.isEmpty()) {
+                return options;
+            }
+        }
+    }
+
+    QVector<ChoiceOptionEntry> result;
+    QSet<QString> seenCanonicalValues;
+    for (const CutterTypeRegistryEntry &entry : kEntries) {
+        if (normalizeDbToken(entry.typeFieldDbName) != normalizedField) {
+            continue;
+        }
+        if (normalizeTableToken(entry.baseTableName) != normalizedTableName) {
             continue;
         }
 
@@ -302,14 +545,8 @@ QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForNode(const QString &fieldDbN
         option.titleRu = entry.titleRu;
         option.aliases = entry.aliases;
         option.showInSelector = true;
-        result.push_back(std::move(option));
-        seenCanonicalValues.insert(normalizedCanonical);
+        appendUniqueChoiceOption(result, seenCanonicalValues, option);
     }
-
-    if (!hasAnyForNode && nodeId != 0) {
-        return buildTypeChoiceOptionsForNode(normalizedField, 0);
-    }
-
     return result;
 }
 
@@ -340,6 +577,179 @@ const QHash<QString, QVector<ChoiceOptionEntry>> kChoiceOptionsByField = {
           { QStringLiteral("modular"), QStringLiteral("Модульная"), {}, true },
       } },
 };
+
+const QHash<QString, QVector<TableScopedChoiceOptions>> kChoiceOptionsByFieldAndTable = {
+    { QStringLiteral("reamer_profile"),
+      {
+          {
+              QStringLiteral("reamer_tool_catalog"),
+              {
+                  { QStringLiteral("straight"), QStringLiteral("Цилиндрическая"), {}, true },
+                  { QStringLiteral("taper"), QStringLiteral("Коническая"), {}, true },
+              },
+          },
+      } },
+    { QStringLiteral("flute_type"),
+      {
+          {
+              QStringLiteral("reamer_tool_catalog"),
+              {
+                  { QStringLiteral("straight"), QStringLiteral("Прямые канавки"), {}, true },
+                  { QStringLiteral("spiral"), QStringLiteral("Спиральные канавки"), {}, true },
+              },
+          },
+          {
+              QStringLiteral("tap_tool_catalog"),
+              {
+                  { QStringLiteral("straight"), QStringLiteral("Прямые канавки"), {}, true },
+                  { QStringLiteral("spiral"), QStringLiteral("Спиральные канавки"), {}, true },
+                  { QStringLiteral("spiral_point"), QStringLiteral("С выводом стружки вперед"), {}, true },
+                  { QStringLiteral("none"), QStringLiteral("Без канавок"), {}, true },
+              },
+          },
+      } },
+    { QStringLiteral("counterbore_type"),
+      {
+          {
+              QStringLiteral("counterbore_tool_catalog"),
+              {
+                  { QStringLiteral("counterbore"),
+                    QStringLiteral("Обычный"),
+                    { QStringLiteral("Без направляющей") },
+                    true },
+                  { QStringLiteral("piloted_counterbore"),
+                    QStringLiteral("С направляющей"),
+                    { QStringLiteral("Сменная направляющая") },
+                    true },
+              },
+          },
+      } },
+    { QStringLiteral("tap_type"),
+      {
+          {
+              QStringLiteral("tap_tool_catalog"),
+              {
+                  { QStringLiteral("cutting_tap"), QStringLiteral("Режущий"), {}, true },
+                  { QStringLiteral("forming_tap"), QStringLiteral("Формовочный"), {}, true },
+              },
+          },
+      } },
+    { QStringLiteral("thread_standard_family"),
+      {
+          {
+              QStringLiteral("tap_tool_catalog"),
+              {
+                  { QStringLiteral("metric"), QStringLiteral("Метрическая"), {}, true },
+                  { QStringLiteral("inch_un"), QStringLiteral("Дюймовая UN"), {}, true },
+                  { QStringLiteral("pipe_g"), QStringLiteral("Трубная G"), {}, true },
+                  { QStringLiteral("pipe_rc"), QStringLiteral("Трубная Rc"), {}, true },
+                  { QStringLiteral("npt"), QStringLiteral("NPT"), {}, true },
+              },
+          },
+      } },
+    { QStringLiteral("thread_form"),
+      {
+          {
+              QStringLiteral("tap_tool_catalog"),
+              {
+                  { QStringLiteral("straight"), QStringLiteral("Цилиндрическая"), {}, true },
+                  { QStringLiteral("taper"), QStringLiteral("Коническая"), {}, true },
+              },
+          },
+      } },
+    { QStringLiteral("thread_direction"),
+      {
+          {
+              QStringLiteral("tap_tool_catalog"),
+              {
+                  { QStringLiteral("right"), QStringLiteral("Правая"), {}, true },
+                  { QStringLiteral("left"), QStringLiteral("Левая"), {}, true },
+              },
+          },
+      } },
+};
+
+QVector<ChoiceOptionEntry> findTableScopedChoiceOptions(const QString &fieldDbName,
+                                                        const QString &tableName)
+{
+    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedTableName = normalizeKnownTableName(tableName);
+    if (normalizedField.isEmpty() || normalizedTableName.isEmpty()) {
+        return {};
+    }
+
+    const auto fieldIt = kChoiceOptionsByFieldAndTable.constFind(normalizedField);
+    if (fieldIt == kChoiceOptionsByFieldAndTable.cend()) {
+        return {};
+    }
+
+    for (const TableScopedChoiceOptions &entry : fieldIt.value()) {
+        if (normalizeTableToken(entry.tableName) == normalizedTableName) {
+            return entry.options;
+        }
+    }
+    return {};
+}
+
+QVector<ChoiceOptionEntry> buildUnionChoiceOptionsForField(const QString &fieldDbName)
+{
+    const QString normalizedField = normalizeDbToken(fieldDbName);
+    QVector<ChoiceOptionEntry> result;
+    QSet<QString> seenCanonicalValues;
+
+    const auto fieldIt = kChoiceOptionsByFieldAndTable.constFind(normalizedField);
+    if (fieldIt == kChoiceOptionsByFieldAndTable.cend()) {
+        return result;
+    }
+
+    for (const TableScopedChoiceOptions &entry : fieldIt.value()) {
+        for (const ChoiceOptionEntry &option : entry.options) {
+            appendUniqueChoiceOption(result, seenCanonicalValues, option);
+        }
+    }
+    return result;
+}
+
+QVector<ChoiceOptionEntry> resolveChoiceOptions(const QString &fieldDbName,
+                                                const int nodeId,
+                                                const QString &tableName)
+{
+    const QString normalizedField = normalizeDbToken(fieldDbName);
+    if (normalizedField.isEmpty()) {
+        return {};
+    }
+
+    const QString resolvedTableName = resolveContextTableName(nodeId, tableName);
+    if (isTypeDiscriminatorField(normalizedField)) {
+        if (nodeId > 0) {
+            const QVector<ChoiceOptionEntry> nodeOptions = buildTypeChoiceOptionsForNode(normalizedField, nodeId);
+            if (!nodeOptions.isEmpty()) {
+                return nodeOptions;
+            }
+        }
+        if (!resolvedTableName.isEmpty()) {
+            const QVector<ChoiceOptionEntry> tableOptions = buildTypeChoiceOptionsForTable(normalizedField, resolvedTableName);
+            if (!tableOptions.isEmpty()) {
+                return tableOptions;
+            }
+        }
+        return buildTypeChoiceOptionsForNode(normalizedField, 0);
+    }
+
+    if (!resolvedTableName.isEmpty()) {
+        const QVector<ChoiceOptionEntry> tableOptions = findTableScopedChoiceOptions(normalizedField, resolvedTableName);
+        if (!tableOptions.isEmpty()) {
+            return tableOptions;
+        }
+    }
+
+    const QVector<ChoiceOptionEntry> globalOptions = kChoiceOptionsByField.value(normalizedField);
+    if (!globalOptions.isEmpty()) {
+        return globalOptions;
+    }
+
+    return buildUnionChoiceOptionsForField(normalizedField);
+}
 
 } // namespace
 
@@ -407,10 +817,12 @@ QStringList allCutterTypeTitles()
     return allTypeTitlesForField(QStringLiteral("cutter_type"));
 }
 
-QStringList allTypeTitlesForField(const QString &fieldDbName)
+QStringList allTypeTitlesForField(const QString &fieldDbName,
+                                  const int nodeId,
+                                  const QString &tableName)
 {
     QStringList out;
-    const QVector<ChoiceOptionEntry> options = singleChoiceOptionsForField(fieldDbName);
+    const QVector<ChoiceOptionEntry> options = singleChoiceOptionsForField(fieldDbName, nodeId, tableName);
     out.reserve(options.size());
     for (const ChoiceOptionEntry &option : options) {
         out.push_back(option.titleRu);
@@ -514,33 +926,26 @@ bool isKnownMillingTableName(const QString &tableName)
     return isKnownInstrumentTableName(tableName);
 }
 
-QVector<ChoiceOptionEntry> singleChoiceOptionsForField(const QString &fieldDbName)
+QVector<ChoiceOptionEntry> singleChoiceOptionsForField(const QString &fieldDbName,
+                                                       const int nodeId,
+                                                       const QString &tableName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
-    if (isTypeDiscriminatorField(normalizedField)) {
-        return buildTypeChoiceOptionsForNode(normalizedField, 0);
-    }
-    return kChoiceOptionsByField.value(normalizedField);
+    return resolveChoiceOptions(fieldDbName, nodeId, tableName);
 }
 
-QVector<ChoiceOptionEntry> singleChoiceOptionsForField(const QString &fieldDbName, const int nodeId)
+bool hasSingleChoiceOptionsForField(const QString &fieldDbName,
+                                    const int nodeId,
+                                    const QString &tableName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
-    if (isTypeDiscriminatorField(normalizedField)) {
-        return buildTypeChoiceOptionsForNode(normalizedField, nodeId);
-    }
-    return singleChoiceOptionsForField(normalizedField);
+    return !singleChoiceOptionsForField(fieldDbName, nodeId, tableName).isEmpty();
 }
 
-bool hasSingleChoiceOptionsForField(const QString &fieldDbName)
+QString canonicalChoiceValueForField(const QString &fieldDbName,
+                                     const QString &value,
+                                     const int nodeId,
+                                     const QString &tableName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
-    return isTypeDiscriminatorField(normalizedField) || kChoiceOptionsByField.contains(normalizedField);
-}
-
-QString canonicalChoiceValueForField(const QString &fieldDbName, const QString &value)
-{
-    const QVector<ChoiceOptionEntry> options = singleChoiceOptionsForField(fieldDbName);
+    const QVector<ChoiceOptionEntry> options = singleChoiceOptionsForField(fieldDbName, nodeId, tableName);
     for (const ChoiceOptionEntry &option : options) {
         if (matchesChoiceOption(option, value)) {
             return option.canonicalValue;
@@ -549,9 +954,12 @@ QString canonicalChoiceValueForField(const QString &fieldDbName, const QString &
     return value.trimmed();
 }
 
-QString displayLabelForChoiceFieldValue(const QString &fieldDbName, const QString &value)
+QString displayLabelForChoiceFieldValue(const QString &fieldDbName,
+                                        const QString &value,
+                                        const int nodeId,
+                                        const QString &tableName)
 {
-    const QVector<ChoiceOptionEntry> options = singleChoiceOptionsForField(fieldDbName);
+    const QVector<ChoiceOptionEntry> options = singleChoiceOptionsForField(fieldDbName, nodeId, tableName);
     for (const ChoiceOptionEntry &option : options) {
         if (matchesChoiceOption(option, value)) {
             return option.titleRu;

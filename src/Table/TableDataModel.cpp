@@ -27,6 +27,8 @@ void TableDataModel::clear()
 
     m_data.clear();
     m_columns.clear();
+    m_displayNodeId = -1;
+    m_displayTableName.clear();
     m_rowCount = 0;
     m_columnCount = 0;
 
@@ -70,6 +72,12 @@ void TableDataModel::setRowsPage(const QVector<QVector<QVariant>> &rows)
     }
 
     endInsertRows();
+}
+
+void TableDataModel::setDisplayContext(const int nodeId, const QString &tableName)
+{
+    m_displayNodeId = nodeId;
+    m_displayTableName = tableName;
 }
 
 
@@ -303,7 +311,10 @@ QVariant TableDataModel::data(const QModelIndex &index, int role) const
         const QString dbName = (index.column() < m_columns.size())
                                    ? m_columns[index.column()].dbName
                                    : QString();
-        return displayLabelForChoiceFieldValue(dbName, v.toString());
+        return displayLabelForChoiceFieldValue(dbName,
+                                              v.toString(),
+                                              m_displayNodeId,
+                                              m_displayTableName);
     }
 
     case TableColumnType::Blueprint: {

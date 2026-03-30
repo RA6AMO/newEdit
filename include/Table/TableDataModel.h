@@ -23,6 +23,7 @@ public:
 
     // Заменяет текущие строки на пришедшую страницу данных. Колонки не трогаем.
     void setRowsPage(const QVector<QVector<QVariant>> &rows);
+    void setDisplayContext(int nodeId, const QString &tableName);
 
 
     bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole);
@@ -63,6 +64,8 @@ private:
 
     QVector<QVector<QVariant>> m_data;
     QVector<ColumnDescriptor> m_columns;
+    int m_displayNodeId = -1;
+    QString m_displayTableName;
 
     int m_rowCount = 0;
     int m_columnCount = 0;

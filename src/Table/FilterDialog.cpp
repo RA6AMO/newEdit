@@ -24,6 +24,19 @@ const QSet<QString> FilterDialog::kFilterableTextColumns = {
     QStringLiteral("name"),
     QStringLiteral("cutter_type"),
     QStringLiteral("drill_type"),
+    QStringLiteral("reamer_type"),
+    QStringLiteral("reamer_profile"),
+    QStringLiteral("flute_type"),
+    QStringLiteral("countersink_type"),
+    QStringLiteral("counterbore_type"),
+    QStringLiteral("tap_type"),
+    QStringLiteral("hole_type"),
+    QStringLiteral("thread_standard_family"),
+    QStringLiteral("thread_designation"),
+    QStringLiteral("thread_form"),
+    QStringLiteral("thread_direction"),
+    QStringLiteral("reamer_tolerance"),
+    QStringLiteral("bottom_type"),
     QStringLiteral("cutting_materials"),
     QStringLiteral("notes"),
     QStringLiteral("status"),
@@ -121,7 +134,7 @@ void FilterDialog::ensureFactory()
                           if (!isTextColumnFilterable(col)) {
                               return; // не фильтруемая текстовая колонка
                           }
-                          if (ChoiceOnlyOneAddDialog::hasOptionsForField(col.dbName)) {
+                          if (ChoiceOnlyOneAddDialog::hasOptionsForField(col.dbName, m_currentNodeId)) {
                               addSingleChoiceFilter(col);
                           } else if (ChoiceAddDialog::kFieldOptions.contains(col.dbName)) {
                               addChoiceFilter(col);
@@ -459,7 +472,10 @@ void FilterDialog::openSingleChoicePopup(int bindingIndex)
     if (b.choiceLabel) {
         b.choiceLabel->setText(result.isEmpty()
                                    ? tr("не выбрано")
-                                   : ChoiceOnlyOneAddDialog::displayLabelForFieldValue(b.col.dbName, result));
+                                   : ChoiceOnlyOneAddDialog::displayLabelForFieldValue(
+                                         b.col.dbName,
+                                         result,
+                                         m_currentNodeId));
     }
 }
 

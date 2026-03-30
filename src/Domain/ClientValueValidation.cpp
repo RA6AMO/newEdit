@@ -67,6 +67,10 @@ QString normalizeRuleTableName(QString tableName)
 bool isSupportedInstrumentTable(const QString &normalizedTableName)
 {
     return normalizedTableName == QStringLiteral("drilling_tool_catalog")
+        || normalizedTableName == QStringLiteral("reamer_tool_catalog")
+        || normalizedTableName == QStringLiteral("countersink_tool_catalog")
+        || normalizedTableName == QStringLiteral("counterbore_tool_catalog")
+        || normalizedTableName == QStringLiteral("tap_tool_catalog")
         || normalizedTableName == QStringLiteral("special_milling_tool_catalog")
         || normalizedTableName == QStringLiteral("milling_tool_catalog");
 }
@@ -120,6 +124,13 @@ FieldRule optionalChoiceRule(const EnumRuleKind kind)
 {
     FieldRule rule;
     rule.enumRule = kind;
+    return rule;
+}
+
+FieldRule requiredTextRule()
+{
+    FieldRule rule;
+    rule.required = true;
     return rule;
 }
 
@@ -186,11 +197,8 @@ QHash<QString, FieldRule> buildMillingRules()
 {
     QHash<QString, FieldRule> rules;
 
-    FieldRule requiredTextRule;
-    requiredTextRule.required = true;
-
-    rules.insert(QStringLiteral("cutter_type"), requiredTextRule);
-    rules.insert(QStringLiteral("tool_construction"), requiredTextRule);
+    rules.insert(QStringLiteral("cutter_type"), requiredTextRule());
+    rules.insert(QStringLiteral("tool_construction"), requiredTextRule());
     rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
     rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
     rules.insert(QStringLiteral("corner_radius_mm"), scaledDoubleRule());
@@ -205,9 +213,101 @@ QHash<QString, FieldRule> buildMillingRules()
     return rules;
 }
 
+QHash<QString, FieldRule> buildReamerRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("name"), requiredTextRule());
+    rules.insert(QStringLiteral("reamer_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("reamer_profile"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("flute_type"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("mounting_type"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("rotation_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("tooth_count"), positiveIntegerRule());
+    rules.insert(QStringLiteral("shank_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("cutting_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("flute_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("lead_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("reaming_allowance_mm"), positiveDoubleRule());
+    return rules;
+}
+
+QHash<QString, FieldRule> buildCountersinkRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("name"), requiredTextRule());
+    rules.insert(QStringLiteral("countersink_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("mounting_type"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("rotation_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("flute_count"), positiveIntegerRule());
+    rules.insert(QStringLiteral("shank_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("cutting_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("flute_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("countersink_angle_deg"), positiveDoubleRule());
+    rules.insert(QStringLiteral("pilot_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("pilot_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("max_countersink_diameter_mm"), positiveDoubleRule());
+    return rules;
+}
+
+QHash<QString, FieldRule> buildCounterboreRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("name"), requiredTextRule());
+    rules.insert(QStringLiteral("counterbore_type"), requiredChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("mounting_type"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("rotation_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("flute_count"), positiveIntegerRule());
+    rules.insert(QStringLiteral("shank_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("cutting_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("flute_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("pilot_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("pilot_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("cutting_depth_mm"), positiveDoubleRule());
+    return rules;
+}
+
+QHash<QString, FieldRule> buildTapRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("name"), requiredTextRule());
+    rules.insert(QStringLiteral("tap_type"), requiredChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_standard_family"), requiredChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_designation"), requiredTextRule());
+    rules.insert(QStringLiteral("hole_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("thread_form"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("flute_type"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("mounting_type"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("rotation_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("lead_thread_count"), positiveIntegerRule());
+    rules.insert(QStringLiteral("shank_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("flute_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_pitch_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("square_size_mm"), positiveDoubleRule());
+    return rules;
+}
+
 const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     QHash<QString, QHash<QString, FieldRule>> rules;
     rules.insert(QStringLiteral("drilling_tool_catalog"), buildDrillingRules());
+    rules.insert(QStringLiteral("reamer_tool_catalog"), buildReamerRules());
+    rules.insert(QStringLiteral("countersink_tool_catalog"), buildCountersinkRules());
+    rules.insert(QStringLiteral("counterbore_tool_catalog"), buildCounterboreRules());
+    rules.insert(QStringLiteral("tap_tool_catalog"), buildTapRules());
     rules.insert(QStringLiteral("special_milling_tool_catalog"), buildSpecialMillingRules());
     rules.insert(QStringLiteral("milling_tool_catalog"), buildMillingRules());
     return rules;
@@ -254,47 +354,11 @@ QVector<ChoiceOptionEntry> resolveAllowedChoices(
     const QString &normalizedTableName,
     const FieldRule &rule)
 {
-    if (rule.enumRule == EnumRuleKind::ChoiceRegistry) {
-        return singleChoiceOptionsForField(context.dbName);
+    if (rule.enumRule == EnumRuleKind::None) {
+        return {};
     }
 
-    QVector<ChoiceOptionEntry> options;
-    if (rule.enumRule != EnumRuleKind::TableTypeRegistry) {
-        return options;
-    }
-
-    if (context.currentNodeId > 0) {
-        options = singleChoiceOptionsForField(context.dbName, context.currentNodeId);
-        if (!options.isEmpty()) {
-            return options;
-        }
-    }
-
-    const QString normalizedFieldName = normalizeDbToken(context.dbName);
-    QSet<QString> seenCanonicalValues;
-    for (const CutterTypeRegistryEntry &entry : cutterTypeRegistryEntries()) {
-        if (normalizeDbToken(entry.typeFieldDbName) != normalizedFieldName) {
-            continue;
-        }
-        if (normalizeRuleTableName(entry.baseTableName) != normalizedTableName) {
-            continue;
-        }
-
-        const QString normalizedCanonical = normalizeChoiceToken(entry.dbValue);
-        if (normalizedCanonical.isEmpty() || seenCanonicalValues.contains(normalizedCanonical)) {
-            continue;
-        }
-
-        ChoiceOptionEntry option;
-        option.canonicalValue = entry.dbValue;
-        option.titleRu = entry.titleRu;
-        option.aliases = entry.aliases;
-        option.showInSelector = true;
-        options.push_back(std::move(option));
-        seenCanonicalValues.insert(normalizedCanonical);
-    }
-
-    return options;
+    return singleChoiceOptionsForField(context.dbName, context.currentNodeId, normalizedTableName);
 }
 
 bool isIntegerTypeId(const int typeId)
@@ -458,7 +522,11 @@ ValidationResult validateStringValue(
             return makeFailure(QStringLiteral("Не удалось определить допустимые значения для поля."));
         }
 
-        const QString canonicalValue = canonicalChoiceValueForField(context.dbName, trimmedText);
+        const QString canonicalValue = canonicalChoiceValueForField(
+            context.dbName,
+            trimmedText,
+            context.currentNodeId,
+            normalizedTableName);
         const QString normalizedCanonical = normalizeChoiceToken(canonicalValue);
         bool allowed = false;
         for (const ChoiceOptionEntry &option : options) {

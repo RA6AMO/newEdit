@@ -42,7 +42,9 @@ const QVector<CutterTypeRegistryEntry> &cutterTypeRegistryEntries();
 QString expectedTableNameForNode(int nodeId);
 bool doesNodeAcceptTableName(int nodeId, const QString &tableName);
 QStringList allCutterTypeTitles();
-QStringList allTypeTitlesForField(const QString &fieldDbName);
+QStringList allTypeTitlesForField(const QString &fieldDbName,
+                                  int nodeId = 0,
+                                  const QString &tableName = QString());
 bool isMillsRootNode(int nodeId);
 bool isConcreteInstrumentNode(int nodeId);
 QString activeTypeFieldForNode(int nodeId);
@@ -55,8 +57,17 @@ QString cutterTreeTitleForNode(int nodeId);
 bool shouldHideCutterTypeForNode(int nodeId);
 bool isKnownInstrumentTableName(const QString &tableName);
 bool isKnownMillingTableName(const QString &tableName);
-QVector<ChoiceOptionEntry> singleChoiceOptionsForField(const QString &fieldDbName);
-QVector<ChoiceOptionEntry> singleChoiceOptionsForField(const QString &fieldDbName, int nodeId);
-bool hasSingleChoiceOptionsForField(const QString &fieldDbName);
-QString canonicalChoiceValueForField(const QString &fieldDbName, const QString &value);
-QString displayLabelForChoiceFieldValue(const QString &fieldDbName, const QString &value);
+QVector<ChoiceOptionEntry> singleChoiceOptionsForField(const QString &fieldDbName,
+                                                       int nodeId = 0,
+                                                       const QString &tableName = QString());
+bool hasSingleChoiceOptionsForField(const QString &fieldDbName,
+                                    int nodeId = 0,
+                                    const QString &tableName = QString());
+QString canonicalChoiceValueForField(const QString &fieldDbName,
+                                     const QString &value,
+                                     int nodeId = 0,
+                                     const QString &tableName = QString());
+QString displayLabelForChoiceFieldValue(const QString &fieldDbName,
+                                        const QString &value,
+                                        int nodeId = 0,
+                                        const QString &tableName = QString());
