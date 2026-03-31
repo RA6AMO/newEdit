@@ -10,10 +10,23 @@ struct TreeStruct
     int id;
 };
 
+namespace {
+
+constexpr int kInstrumentRootNodeId = 10000;
+constexpr int kTurningToolsGroupNodeId = -12000;
+
+bool isTurningCatalogRoot(const InstrumentCatalogRootEntry &entry)
+{
+    return entry.tableName == QStringLiteral("turning_holder_catalog")
+        || entry.tableName == QStringLiteral("turning_insert_catalog");
+}
+
+} // namespace
+
 std::vector<TreeStruct> buildTreeNodes()
 {
     std::vector<TreeStruct> nodes = {
-        {"Инструменты", 0, 10000},
+        {"Инструменты", 0, kInstrumentRootNodeId},
         //{"Оснастка", 0, 2},
         {"Детали", 0, 3},
         {"Чертежи", 0, 4},
@@ -23,10 +36,22 @@ std::vector<TreeStruct> buildTreeNodes()
 
     const auto &catalogRoots = instrumentCatalogRootEntries();
     nodes.reserve(nodes.size()
+                  + 1
                   + static_cast<std::size_t>(catalogRoots.size())
                   + static_cast<std::size_t>(cutterTypeRegistryEntries().size()));
+    bool turningGroupInserted = false;
     for (const InstrumentCatalogRootEntry &entry : catalogRoots) {
-        nodes.push_back({entry.treeTitleRu, 10000, entry.nodeId});
+        int parentId = kInstrumentRootNodeId;
+        if (isTurningCatalogRoot(entry)) {
+            if (!turningGroupInserted) {
+                nodes.push_back({QStringLiteral("Токарный инструмент"),
+                                 kInstrumentRootNodeId,
+                                 kTurningToolsGroupNodeId});
+                turningGroupInserted = true;
+            }
+            parentId = kTurningToolsGroupNodeId;
+        }
+        nodes.push_back({entry.treeTitleRu, parentId, entry.nodeId});
     }
 
     const auto &cutterEntries = cutterTypeRegistryEntries();
