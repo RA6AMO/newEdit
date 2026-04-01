@@ -43,6 +43,7 @@ constexpr int kCounterboreCatalogNodeId = 10;
 constexpr int kTapCatalogNodeId = 11;
 constexpr int kTurningHolderCatalogNodeId = 12;
 constexpr int kTurningInsertCatalogNodeId = 13;
+constexpr int kThreadMillingCatalogNodeId = 14;
 constexpr int kMillsRootNodeId = kMillingCatalogNodeId;
 
 struct TableScopedChoiceOptions
@@ -65,6 +66,10 @@ const QVector<InstrumentCatalogRootEntry> kCatalogRoots = {
       QStringLiteral("special_milling_tool_catalog"),
       QStringLiteral("Специальные фрезы"),
       QStringLiteral("cutter_type") },
+    { kThreadMillingCatalogNodeId,
+      QStringLiteral("thread_milling_tool_catalog"),
+      QStringLiteral("Резьбофрезы"),
+      QString() },
     { kDrillingCatalogNodeId,
       QStringLiteral("drilling_tool_catalog"),
       QStringLiteral("Сверла"),
@@ -794,6 +799,25 @@ const QHash<QString, QVector<TableScopedChoiceOptions>> kChoiceOptionsByFieldAnd
               },
           },
       } },
+    { QStringLiteral("thread_mill_type"),
+      {
+          {
+              QStringLiteral("thread_milling_tool_catalog"),
+              {
+                  { QStringLiteral("thread_mill"),
+                    QStringLiteral("Резьбофреза"),
+                    { QStringLiteral("Thread Mills"),
+                      QStringLiteral("thread mills"),
+                      QStringLiteral("Thread Mill"),
+                      QStringLiteral("thread mill"),
+                      QStringLiteral("Резьбофрезы"),
+                      QStringLiteral("резьбофрезы"),
+                      QStringLiteral("Резьбофреза"),
+                      QStringLiteral("резьбофреза") },
+                    true },
+              },
+          },
+      } },
     { QStringLiteral("tap_type"),
       {
           {
@@ -816,11 +840,28 @@ const QHash<QString, QVector<TableScopedChoiceOptions>> kChoiceOptionsByFieldAnd
                   { QStringLiteral("npt"), QStringLiteral("NPT"), {}, true },
               },
           },
+          {
+              QStringLiteral("thread_milling_tool_catalog"),
+              {
+                  { QStringLiteral("metric"), QStringLiteral("Метрическая"), {}, true },
+                  { QStringLiteral("inch_un"), QStringLiteral("Дюймовая UN"), {}, true },
+                  { QStringLiteral("pipe_g"), QStringLiteral("Трубная G"), {}, true },
+                  { QStringLiteral("pipe_rc"), QStringLiteral("Трубная Rc"), {}, true },
+                  { QStringLiteral("npt"), QStringLiteral("NPT"), {}, true },
+              },
+          },
       } },
     { QStringLiteral("thread_form"),
       {
           {
               QStringLiteral("tap_tool_catalog"),
+              {
+                  { QStringLiteral("straight"), QStringLiteral("Цилиндрическая"), {}, true },
+                  { QStringLiteral("taper"), QStringLiteral("Коническая"), {}, true },
+              },
+          },
+          {
+              QStringLiteral("thread_milling_tool_catalog"),
               {
                   { QStringLiteral("straight"), QStringLiteral("Цилиндрическая"), {}, true },
                   { QStringLiteral("taper"), QStringLiteral("Коническая"), {}, true },
@@ -834,6 +875,33 @@ const QHash<QString, QVector<TableScopedChoiceOptions>> kChoiceOptionsByFieldAnd
               {
                   { QStringLiteral("right"), QStringLiteral("Правая"), {}, true },
                   { QStringLiteral("left"), QStringLiteral("Левая"), {}, true },
+              },
+          },
+          {
+              QStringLiteral("thread_milling_tool_catalog"),
+              {
+                  { QStringLiteral("right"), QStringLiteral("Правая"), {}, true },
+                  { QStringLiteral("left"), QStringLiteral("Левая"), {}, true },
+              },
+          },
+      } },
+    { QStringLiteral("rotation_direction"),
+      {
+          {
+              QStringLiteral("thread_milling_tool_catalog"),
+              {
+                  { QStringLiteral("right"),
+                    QStringLiteral("Правое"),
+                    { QStringLiteral("правое"), QStringLiteral("право") },
+                    true },
+                  { QStringLiteral("left"),
+                    QStringLiteral("Левое"),
+                    { QStringLiteral("левое"), QStringLiteral("лево") },
+                    true },
+                  { QStringLiteral("neutral"),
+                    QStringLiteral("Нейтральное"),
+                    { QStringLiteral("нейтральное"), QStringLiteral("нейтрально") },
+                    true },
               },
           },
       } },
@@ -967,11 +1035,60 @@ const QHash<QString, QVector<TableScopedChoiceOptions>> kChoiceOptionsByFieldAnd
                     true },
               },
           },
+          {
+              QStringLiteral("thread_milling_tool_catalog"),
+              {
+                  { QStringLiteral("external"),
+                    QStringLiteral("Наружная резьба"),
+                    { QStringLiteral("Наружная"),
+                      QStringLiteral("Наружный"),
+                      QStringLiteral("Для наружной") },
+                    true },
+                  { QStringLiteral("internal"),
+                    QStringLiteral("Внутренняя резьба"),
+                    { QStringLiteral("Внутренняя"),
+                      QStringLiteral("Внутренний"),
+                      QStringLiteral("Для внутренней") },
+                    true },
+                  { QStringLiteral("universal"),
+                    QStringLiteral("Универсальная"),
+                    { QStringLiteral("Универсальный"),
+                      QStringLiteral("Для внутренней и наружной") },
+                    true },
+              },
+          },
       } },
     { QStringLiteral("thread_profile"),
       {
           {
               QStringLiteral("turning_insert_catalog"),
+              {
+                  { QStringLiteral("metric_60"),
+                    QStringLiteral("Метрическая 60°"),
+                    { QStringLiteral("metric"), QStringLiteral("Метрическая") },
+                    true },
+                  { QStringLiteral("unified_60"),
+                    QStringLiteral("Унифицированная дюймовая 60° (UN)"),
+                    { QStringLiteral("unified"),
+                      QStringLiteral("UN"),
+                      QStringLiteral("Unified") },
+                    true },
+                  { QStringLiteral("whitworth_55"),
+                    QStringLiteral("Уитворта 55°"),
+                    { QStringLiteral("Whitworth"), QStringLiteral("Витворта") },
+                    true },
+                  { QStringLiteral("trapezoidal"),
+                    QStringLiteral("Трапецеидальная (Tr)"),
+                    { QStringLiteral("Tr"), QStringLiteral("Trapezoidal") },
+                    true },
+                  { QStringLiteral("acme"),
+                    QStringLiteral("Трапецеидальная Acme"),
+                    { QStringLiteral("Acme") },
+                    true },
+              },
+          },
+          {
+              QStringLiteral("thread_milling_tool_catalog"),
               {
                   { QStringLiteral("metric_60"),
                     QStringLiteral("Метрическая 60°"),

@@ -23,6 +23,7 @@
 const QSet<QString> FilterDialog::kFilterableTextColumns = {
     QStringLiteral("name"),
     QStringLiteral("cutter_type"),
+    QStringLiteral("thread_mill_type"),
     QStringLiteral("drill_type"),
     QStringLiteral("reamer_type"),
     QStringLiteral("reamer_profile"),

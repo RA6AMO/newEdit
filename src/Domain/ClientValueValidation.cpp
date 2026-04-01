@@ -71,6 +71,7 @@ bool isSupportedInstrumentTable(const QString &normalizedTableName)
         || normalizedTableName == QStringLiteral("countersink_tool_catalog")
         || normalizedTableName == QStringLiteral("counterbore_tool_catalog")
         || normalizedTableName == QStringLiteral("tap_tool_catalog")
+        || normalizedTableName == QStringLiteral("thread_milling_tool_catalog")
         || normalizedTableName == QStringLiteral("turning_holder_catalog")
         || normalizedTableName == QStringLiteral("turning_insert_catalog")
         || normalizedTableName == QStringLiteral("special_milling_tool_catalog")
@@ -303,6 +304,37 @@ QHash<QString, FieldRule> buildTapRules()
     return rules;
 }
 
+QHash<QString, FieldRule> buildThreadMillingRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("thread_mill_type"), requiredChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("tool_construction"), requiredChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_standard_family"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_profile"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_form"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("mounting_type"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("rotation_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("internal_external"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("teeth_count"), positiveIntegerRule());
+    rules.insert(QStringLiteral("shank_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("cutting_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("flute_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("neck_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("neck_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("reach_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("helix_angle_deg"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_pitch_min_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_pitch_max_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_diameter_min_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_diameter_max_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_length_mm"), positiveDoubleRule());
+    return rules;
+}
+
 QHash<QString, FieldRule> buildTurningHolderRules()
 {
     QHash<QString, FieldRule> rules;
@@ -355,6 +387,7 @@ const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     rules.insert(QStringLiteral("countersink_tool_catalog"), buildCountersinkRules());
     rules.insert(QStringLiteral("counterbore_tool_catalog"), buildCounterboreRules());
     rules.insert(QStringLiteral("tap_tool_catalog"), buildTapRules());
+    rules.insert(QStringLiteral("thread_milling_tool_catalog"), buildThreadMillingRules());
     rules.insert(QStringLiteral("turning_holder_catalog"), buildTurningHolderRules());
     rules.insert(QStringLiteral("turning_insert_catalog"), buildTurningInsertRules());
     rules.insert(QStringLiteral("special_milling_tool_catalog"), buildSpecialMillingRules());
