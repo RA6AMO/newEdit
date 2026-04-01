@@ -44,6 +44,8 @@ inline const std::unordered_map<int, std::string> kTableNames = {
     {1, "milling_tool_catalog"},
     {2, "special_milling_tool_catalog"},
     {7, "drilling_tool_catalog"},
+    {17, "drilling_insert_catalog"},
+    {18, "tool_insert_compatibility_catalog"},
     {8, "reamer_tool_catalog"},
     {9, "countersink_tool_catalog"},
     {10, "counterbore_tool_catalog"},

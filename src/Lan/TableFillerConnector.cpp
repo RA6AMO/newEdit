@@ -157,6 +157,8 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("iso_code"), QStringLiteral("ISO-код") },
         { QStringLiteral("full_profile"), QStringLiteral("Полный профиль") },
         { QStringLiteral("image_main"), QStringLiteral("Основное изображение") },
+        { QStringLiteral("compatible_insert_total_count"), QStringLiteral("Количество совместимых пластин") },
+        { QStringLiteral("compatible_tool_total_count"), QStringLiteral("Количество совместимых инструментов") },
         { QStringLiteral("created_at"), QStringLiteral("Создана") },
         { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
     };
@@ -248,8 +250,28 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("file_version_quantity"), QStringLiteral("Количество Файлов в версии")}
     };
 
+    static const QHash<QString, QString> toolInsertCompatibilityRu = {
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
+        { QStringLiteral("tool_global_id"), QStringLiteral("Глобальный ID инструмента/державки") },
+        { QStringLiteral("insert_global_id"), QStringLiteral("Глобальный ID пластины") },
+        { QStringLiteral("tool_object_type"), QStringLiteral("Тип инструмента") },
+        { QStringLiteral("insert_object_type"), QStringLiteral("Тип пластины") },
+        { QStringLiteral("insert_role"), QStringLiteral("Роль пластины") },
+        { QStringLiteral("seat_code"), QStringLiteral("Код кармана/посадки") },
+        { QStringLiteral("positions_count"), QStringLiteral("Количество позиций") },
+        { QStringLiteral("is_preferred"), QStringLiteral("Предпочтительная совместимость") },
+        { QStringLiteral("compatibility_source"), QStringLiteral("Источник совместимости") },
+        { QStringLiteral("notes"), QStringLiteral("Примечания") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("created_at"), QStringLiteral("Создана") },
+        { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+    };
+
     const QHash<QString, QString> *ruMap = nullptr;
-    if (isKnownInstrumentTableName(normalizedTableName)) {
+    if (normalizedTableName == QStringLiteral("tool_insert_compatibility_catalog")) {
+        ruMap = &toolInsertCompatibilityRu;
+    } else if (isKnownInstrumentTableName(normalizedTableName)) {
         ruMap = &millingRu;
     } else if (normalizedTableName == QStringLiteral("details_catalog")) {
         ruMap = &detailsRu;
