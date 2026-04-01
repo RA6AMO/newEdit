@@ -74,6 +74,8 @@ bool isSupportedInstrumentTable(const QString &normalizedTableName)
         || normalizedTableName == QStringLiteral("thread_milling_tool_catalog")
         || normalizedTableName == QStringLiteral("turning_holder_catalog")
         || normalizedTableName == QStringLiteral("turning_insert_catalog")
+        || normalizedTableName == QStringLiteral("milling_insert_catalog")
+        || normalizedTableName == QStringLiteral("thread_mill_insert_catalog")
         || normalizedTableName == QStringLiteral("special_milling_tool_catalog")
         || normalizedTableName == QStringLiteral("milling_tool_catalog");
 }
@@ -380,6 +382,48 @@ QHash<QString, FieldRule> buildTurningInsertRules()
     return rules;
 }
 
+QHash<QString, FieldRule> buildMillingInsertRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("insert_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("application_group"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("inscribed_circle_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("insert_thickness_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("cutting_edge_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("nose_radius_mm"), nonNegativeDoubleRule());
+    rules.insert(QStringLiteral("cutting_width_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("max_cut_depth_mm"), positiveDoubleRule());
+    return rules;
+}
+
+QHash<QString, FieldRule> buildThreadMillInsertRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("insert_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("application_group"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_standard_family"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_profile"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_form"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("thread_direction"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("internal_external"), optionalChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("inscribed_circle_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("insert_thickness_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("cutting_edge_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("nose_radius_mm"), nonNegativeDoubleRule());
+    rules.insert(QStringLiteral("cutting_width_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("max_cut_depth_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_pitch_min_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_pitch_max_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_diameter_min_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_diameter_max_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("thread_length_mm"), positiveDoubleRule());
+    return rules;
+}
+
 const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     QHash<QString, QHash<QString, FieldRule>> rules;
     rules.insert(QStringLiteral("drilling_tool_catalog"), buildDrillingRules());
@@ -390,6 +434,8 @@ const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     rules.insert(QStringLiteral("thread_milling_tool_catalog"), buildThreadMillingRules());
     rules.insert(QStringLiteral("turning_holder_catalog"), buildTurningHolderRules());
     rules.insert(QStringLiteral("turning_insert_catalog"), buildTurningInsertRules());
+    rules.insert(QStringLiteral("milling_insert_catalog"), buildMillingInsertRules());
+    rules.insert(QStringLiteral("thread_mill_insert_catalog"), buildThreadMillInsertRules());
     rules.insert(QStringLiteral("special_milling_tool_catalog"), buildSpecialMillingRules());
     rules.insert(QStringLiteral("milling_tool_catalog"), buildMillingRules());
     return rules;

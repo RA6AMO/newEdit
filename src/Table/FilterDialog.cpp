@@ -36,6 +36,7 @@ const QSet<QString> FilterDialog::kFilterableTextColumns = {
     QStringLiteral("hole_type"),
     QStringLiteral("thread_standard_family"),
     QStringLiteral("thread_designation"),
+    QStringLiteral("full_profile"),
     QStringLiteral("thread_form"),
     QStringLiteral("thread_direction"),
     QStringLiteral("thread_profile"),
