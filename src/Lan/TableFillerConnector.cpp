@@ -157,8 +157,8 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("iso_code"), QStringLiteral("ISO-код") },
         { QStringLiteral("full_profile"), QStringLiteral("Полный профиль") },
         { QStringLiteral("image_main"), QStringLiteral("Основное изображение") },
-        { QStringLiteral("compatible_insert_total_count"), QStringLiteral("Количество совместимых пластин") },
-        { QStringLiteral("compatible_tool_total_count"), QStringLiteral("Количество совместимых инструментов") },
+        { QStringLiteral("compatible_insert_total_count"), QStringLiteral("Совместимые пластины") },
+        { QStringLiteral("compatible_tool_total_count"), QStringLiteral("Совместимый инструмент") },
         { QStringLiteral("created_at"), QStringLiteral("Создана") },
         { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
     };
@@ -429,6 +429,9 @@ void TableFillerConnector::ReplyAboutTable()
             d.type = TableColumnType::Link;
         } else if (dbName.startsWith(QStringLiteral("delegate_butn"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::ButtonDelegate;
+        } else if (dbName == QStringLiteral("compatible_insert_total_count")
+                   || dbName == QStringLiteral("compatible_tool_total_count")) {
+            d.type = TableColumnType::CustomDelegate;
         } else if (dbName.startsWith(QStringLiteral("delegate_custom"), Qt::CaseInsensitive)) {
             d.type = TableColumnType::CustomDelegate;
         } else if (dbName.startsWith(QStringLiteral("blueprint_"), Qt::CaseInsensitive)) {

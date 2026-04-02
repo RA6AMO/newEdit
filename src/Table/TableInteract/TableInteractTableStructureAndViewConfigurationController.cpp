@@ -3,6 +3,7 @@
 #include "DelegatsTable.h"
 #include "Lan/TableDataConnector.h"
 #include "Table/BlueprintCellDelegate.h"
+#include "Table/CompatibilityCountCellDelegate.h"
 #include "Table/ImageCellDelegate.h"
 #include "Table/MainTable.h"
 #include "Table/TableCellImage.h"
@@ -20,6 +21,68 @@
 
 #include <mutex>
 #include <shared_mutex>
+
+namespace {
+
+constexpr int kToolInsertCompatibilityNodeId = 18;
+
+QString normalizeTableName(QString tableName)
+{
+    tableName = tableName.trimmed().toLower();
+    if (tableName.contains(QStringLiteral("."))) {
+        tableName = tableName.section(QStringLiteral("."), -1);
+    }
+    return tableName;
+}
+
+bool isCompatibilityCountColumn(const QString &dbName)
+{
+    return dbName == QStringLiteral("compatible_insert_total_count")
+        || dbName == QStringLiteral("compatible_tool_total_count");
+}
+
+QString compatibilityFilterDbName(const QString &dbName)
+{
+    if (dbName == QStringLiteral("compatible_insert_total_count")) {
+        return QStringLiteral("tool_global_id");
+    }
+    if (dbName == QStringLiteral("compatible_tool_total_count")) {
+        return QStringLiteral("insert_global_id");
+    }
+    return QString();
+}
+
+int findColumnIndexByDbName(const QVector<ColumnDescriptor> &columns, const QString &dbName)
+{
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == dbName) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+qint64 readIntegerCellValue(TableDataModel *tableModel, const QModelIndex &index, bool *okOut = nullptr)
+{
+    if (okOut) {
+        *okOut = false;
+    }
+    if (!tableModel || !index.isValid()) {
+        return 0;
+    }
+
+    bool ok = false;
+    qint64 value = tableModel->data(index, Qt::EditRole).toLongLong(&ok);
+    if (!ok) {
+        value = tableModel->data(index, Qt::DisplayRole).toLongLong(&ok);
+    }
+    if (okOut) {
+        *okOut = ok;
+    }
+    return value;
+}
+
+} // namespace
 
 TableInteractTableStructureAndViewConfigurationController::TableInteractTableStructureAndViewConfigurationController(
     MainTable *tableView,
@@ -248,6 +311,16 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
                 handleVersionClick(tableName, descriptor.dbName, index);
             });
             m_tableView->setItemDelegateForColumn(col, delegate);
+        } else if (descriptor.type == TableColumnType::CustomDelegate
+                   && isCompatibilityCountColumn(descriptor.dbName)) {
+            const auto mode = (descriptor.dbName == QStringLiteral("compatible_insert_total_count"))
+                ? CompatibilityCountCellDelegate::Mode::Insert
+                : CompatibilityCountCellDelegate::Mode::Tool;
+            CompatibilityCountCellDelegate *delegate = new CompatibilityCountCellDelegate(mode, m_tableView);
+            connect(delegate, &CompatibilityCountCellDelegate::clicked, this, [this, tableName, descriptor](const QModelIndex &index) {
+                handleCompatibilityCountClick(tableName, descriptor.dbName, index);
+            });
+            m_tableView->setItemDelegateForColumn(col, delegate);
         } else if (descriptor.type == TableColumnType::Image) {
             // Делегат для изображения: рисует превью.
             ImageCellDelegate *delegate = new ImageCellDelegate(m_tableView);
@@ -442,6 +515,66 @@ void TableInteractTableStructureAndViewConfigurationController::handleBlueprintT
     DrillDownRequest request;
     request.openInNewWindow = true;
     request.targetNodeId = 4;
+    request.equalsFilters.push_back(filter);
+    emit drillDownRequested(request);
+}
+
+void TableInteractTableStructureAndViewConfigurationController::handleCompatibilityCountClick(
+    const QString &tableName,
+    const QString &dbName,
+    const QModelIndex &index
+)
+{
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+
+    if (!isCompatibilityCountColumn(dbName)) {
+        return;
+    }
+
+    const QString normalizedTableName = normalizeTableName(tableName);
+    if (!isKnownInstrumentTableName(normalizedTableName)) {
+        return;
+    }
+
+    bool countOk = false;
+    const qint64 countValue = readIntegerCellValue(m_tableModel, index, &countOk);
+    if (!countOk || countValue <= 0) {
+        return;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        columns = m_currentTableData->second;
+    }
+
+    const int globalIdColIdx = findColumnIndexByDbName(columns, QStringLiteral("global_id"));
+    if (globalIdColIdx < 0) {
+        return;
+    }
+
+    const QModelIndex globalIdIndex = m_tableModel->index(index.row(), globalIdColIdx);
+    bool globalIdOk = false;
+    const qint64 globalId = readIntegerCellValue(m_tableModel, globalIdIndex, &globalIdOk);
+    if (!globalIdOk || globalId <= 0) {
+        return;
+    }
+
+    const QString filterDbName = compatibilityFilterDbName(dbName);
+    if (filterDbName.isEmpty()) {
+        return;
+    }
+
+    DrillDownFilterEquals filter;
+    filter.dbName = filterDbName;
+    filter.type = TableColumnType::Integer;
+    filter.value = globalId;
+
+    DrillDownRequest request;
+    request.openInNewWindow = true;
+    request.targetNodeId = kToolInsertCompatibilityNodeId;
     request.equalsFilters.push_back(filter);
     emit drillDownRequested(request);
 }

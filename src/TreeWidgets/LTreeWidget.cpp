@@ -1,6 +1,7 @@
 #include "LTreeWidget.h"
 #include "Domain/CutterTypeRegistry.h"
 
+#include <QHeaderView>
 #include <QMessageBox>
 
 struct TreeStruct
@@ -68,6 +69,14 @@ LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)
     iniTree();
 
     setHeaderHidden(true);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    setTextElideMode(Qt::ElideNone);
+    if (QHeaderView *treeHeader = header()) {
+        treeHeader->setStretchLastSection(false);
+        treeHeader->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    }
+    resizeColumnToContents(0);
     // Подключаем сигналы
     connect(this, &QTreeWidget::itemClicked, this, &LTreeWidget::onItemClicked);
     connect(this, &QTreeWidget::itemDoubleClicked, this, &LTreeWidget::onItemDoubleClicked);
@@ -128,6 +137,7 @@ void LTreeWidget::iniTree()
 
     setRootIsDecorated(true);
     m_nextNodeId = maxId + 1;
+    resizeColumnToContents(0);
 }
 
 void LTreeWidget::onItemClicked(QTreeWidgetItem *item, int column)
@@ -230,6 +240,7 @@ void LTreeWidget::addNodeToRoot()
     item->setData(0, NodeIdRole, newId);
     itemMap[newId] = item;
     addTopLevelItem(item);
+    resizeColumnToContents(0);
 }
 
 void LTreeWidget::addNodeToParent(int parentId)
@@ -255,6 +266,7 @@ void LTreeWidget::addNodeToParent(int parentId)
     item->setData(0, NodeIdRole, newId);
     itemMap[newId] = item;
     itemMap[parentId]->addChild(item);
+    resizeColumnToContents(0);
 }
 
 void LTreeWidget::deleteNode(int nodeId)
@@ -312,6 +324,7 @@ void LTreeWidget::deleteNode(int nodeId)
     if (currentSelectedNodeId == nodeId) {
         currentSelectedNodeId = 0;
     }
+    resizeColumnToContents(0);
 }
 
 void LTreeWidget::renameNode(int nodeId)
@@ -325,6 +338,7 @@ void LTreeWidget::renameNode(int nodeId)
     if (!ok || name.isEmpty() || name == current) return;
 
     itemMap[nodeId]->setText(0, name);
+    resizeColumnToContents(0);
 }
 
 int LTreeWidget::generateNodeId()
