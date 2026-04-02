@@ -16,6 +16,15 @@ QString normalizeDbToken(QString value)
     return value.trimmed().toLower();
 }
 
+QString normalizeChoiceField(QString value)
+{
+    const QString normalizedField = normalizeDbToken(value);
+    if (normalizedField == QStringLiteral("insert_object_type")) {
+        return QStringLiteral("insert_type");
+    }
+    return normalizedField;
+}
+
 QString normalizeTableToken(QString value)
 {
     value = value.trimmed().toLower();
@@ -64,6 +73,7 @@ struct TableScopedChoiceOptions
 
 QVector<ChoiceOptionEntry> findTableScopedChoiceOptions(const QString &fieldDbName,
                                                         const QString &tableName);
+QVector<ChoiceOptionEntry> buildUnionChoiceOptionsForField(const QString &fieldDbName);
 const QVector<InstrumentCatalogRootEntry> kCatalogRoots = {
     { kMillingCatalogNodeId,
       QStringLiteral("milling_tool_catalog"),
@@ -618,7 +628,7 @@ QString resolveContextTableName(const int nodeId, const QString &tableName)
 
 bool isTypeDiscriminatorField(const QString &fieldDbName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedField = normalizeChoiceField(fieldDbName);
     if (normalizedField.isEmpty()) {
         return false;
     }
@@ -667,7 +677,7 @@ void appendUniqueChoiceOption(QVector<ChoiceOptionEntry> &out,
 
 QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForNode(const QString &fieldDbName, const int nodeId)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedField = normalizeChoiceField(fieldDbName);
     if (!isTypeDiscriminatorField(normalizedField)) {
         return {};
     }
@@ -711,7 +721,17 @@ QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForNode(const QString &fieldDbN
                 return scoped;
             }
         }
-        return buildTypeChoiceOptionsForNode(normalizedField, 0);
+
+        QVector<ChoiceOptionEntry> fallback = buildTypeChoiceOptionsForNode(normalizedField, 0);
+        QSet<QString> fallbackSeenCanonicalValues;
+        for (const ChoiceOptionEntry &option : fallback) {
+            fallbackSeenCanonicalValues.insert(normalizeChoiceToken(option.canonicalValue));
+        }
+        const QVector<ChoiceOptionEntry> unionOptions = buildUnionChoiceOptionsForField(normalizedField);
+        for (const ChoiceOptionEntry &option : unionOptions) {
+            appendUniqueChoiceOption(fallback, fallbackSeenCanonicalValues, option);
+        }
+        return fallback;
     }
 
     return result;
@@ -720,7 +740,7 @@ QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForNode(const QString &fieldDbN
 QVector<ChoiceOptionEntry> buildTypeChoiceOptionsForTable(const QString &fieldDbName,
                                                           const QString &tableName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedField = normalizeChoiceField(fieldDbName);
     const QString normalizedTableName = normalizeKnownTableName(tableName);
     if (!isTypeDiscriminatorField(normalizedField) || normalizedTableName.isEmpty()) {
         return {};
@@ -781,11 +801,154 @@ const QHash<QString, QVector<ChoiceOptionEntry>> kChoiceOptionsByField = {
           { QStringLiteral("shell_mill_arbor"), QStringLiteral("Насадная оправка"), {}, true },
           { QStringLiteral("modular"), QStringLiteral("Модульная"), {}, true },
       } },
+    { QStringLiteral("insert_role"),
+      {
+          { QStringLiteral("main"), QStringLiteral("Основная"), { QStringLiteral("основная") }, true },
+          { QStringLiteral("wiper"), QStringLiteral("Вайпер"), { QStringLiteral("вайпер") }, true },
+          { QStringLiteral("corner"), QStringLiteral("Угловая"), { QStringLiteral("угловая") }, true },
+          { QStringLiteral("center"), QStringLiteral("Центральная"), { QStringLiteral("центральная") }, true },
+          { QStringLiteral("other"), QStringLiteral("Другая"), { QStringLiteral("другая") }, true },
+      } },
 };
 
 const QHash<QString, QVector<TableScopedChoiceOptions>> kChoiceOptionsByFieldAndTable = {
     { QStringLiteral("insert_type"),
       {
+          {
+              QStringLiteral("tool_insert_compatibility_catalog"),
+              {
+                  { QStringLiteral("turning_insert"),
+                    QStringLiteral("Токарные пластины"),
+                    { QStringLiteral("turning"),
+                      QStringLiteral("Turning Inserts"),
+                      QStringLiteral("turning inserts"),
+                      QStringLiteral("Turning Insert"),
+                      QStringLiteral("turning insert"),
+                      QStringLiteral("Токарные"),
+                      QStringLiteral("токарные"),
+                      QStringLiteral("Токарная пластина"),
+                      QStringLiteral("токарная пластина"),
+                      QStringLiteral("Токарные пластины"),
+                      QStringLiteral("токарные пластины") },
+                    true },
+                  { QStringLiteral("milling_insert"),
+                    QStringLiteral("Фрезерные пластины"),
+                    { QStringLiteral("milling"),
+                      QStringLiteral("Milling Inserts"),
+                      QStringLiteral("milling inserts"),
+                      QStringLiteral("Milling Insert"),
+                      QStringLiteral("milling insert"),
+                      QStringLiteral("Фрезерные"),
+                      QStringLiteral("фрезерные"),
+                      QStringLiteral("Фрезерная пластина"),
+                      QStringLiteral("фрезерная пластина"),
+                      QStringLiteral("Фрезерные пластины"),
+                      QStringLiteral("фрезерные пластины") },
+                    true },
+                  { QStringLiteral("special_insert"),
+                    QStringLiteral("Специальные пластины"),
+                    { QStringLiteral("special"),
+                      QStringLiteral("Special Inserts"),
+                      QStringLiteral("special inserts"),
+                      QStringLiteral("Special Insert"),
+                      QStringLiteral("special insert"),
+                      QStringLiteral("Специальные"),
+                      QStringLiteral("специальные"),
+                      QStringLiteral("Специальная пластина"),
+                      QStringLiteral("специальная пластина"),
+                      QStringLiteral("Специальные пластины"),
+                      QStringLiteral("специальные пластины") },
+                    true },
+                  { QStringLiteral("drilling_insert"),
+                    QStringLiteral("Сверловые пластины"),
+                    { QStringLiteral("drill_insert"),
+                      QStringLiteral("indexable_drill_insert"),
+                      QStringLiteral("indexable_drill"),
+                      QStringLiteral("Drilling Inserts"),
+                      QStringLiteral("drilling inserts"),
+                      QStringLiteral("Drilling Insert"),
+                      QStringLiteral("drilling insert"),
+                      QStringLiteral("Пластины для свёрл"),
+                      QStringLiteral("пластины для свёрл"),
+                      QStringLiteral("Пластины для сверл"),
+                      QStringLiteral("пластины для сверл"),
+                      QStringLiteral("Пластина для сверла"),
+                      QStringLiteral("пластина для сверла"),
+                      QStringLiteral("Сверловая пластина"),
+                      QStringLiteral("сверловая пластина"),
+                      QStringLiteral("Сверловые пластины"),
+                      QStringLiteral("сверловые пластины") },
+                    true },
+              },
+          },
+          {
+              QStringLiteral("milling_insert_catalog"),
+              {
+                  { QStringLiteral("milling_insert"),
+                    QStringLiteral("Фрезерные"),
+                    { QStringLiteral("milling"),
+                      QStringLiteral("Milling Inserts"),
+                      QStringLiteral("milling inserts"),
+                      QStringLiteral("Milling Insert"),
+                      QStringLiteral("milling insert"),
+                      QStringLiteral("Фрезерные пластины"),
+                      QStringLiteral("фрезерные пластины"),
+                      QStringLiteral("Фрезерная пластина"),
+                      QStringLiteral("фрезерная пластина") },
+                    true },
+                  { QStringLiteral("face_milling_insert"),
+                    QStringLiteral("Торцевые"),
+                    { QStringLiteral("face_milling"),
+                      QStringLiteral("face"),
+                      QStringLiteral("Face Milling Inserts"),
+                      QStringLiteral("face milling inserts"),
+                      QStringLiteral("Face Milling Insert"),
+                      QStringLiteral("face milling insert"),
+                      QStringLiteral("Торцевые"),
+                      QStringLiteral("торцевые"),
+                      QStringLiteral("Торцевая"),
+                      QStringLiteral("торцевая") },
+                    true },
+                  { QStringLiteral("shoulder_milling_insert"),
+                    QStringLiteral("Контурные"),
+                    { QStringLiteral("shoulder_milling"),
+                      QStringLiteral("shoulder"),
+                      QStringLiteral("contour"),
+                      QStringLiteral("Shoulder Milling Inserts"),
+                      QStringLiteral("shoulder milling inserts"),
+                      QStringLiteral("Shoulder Milling Insert"),
+                      QStringLiteral("shoulder milling insert"),
+                      QStringLiteral("Контурные"),
+                      QStringLiteral("контурные"),
+                      QStringLiteral("Контурная"),
+                      QStringLiteral("контурная") },
+                    true },
+                  { QStringLiteral("high_feed_insert"),
+                    QStringLiteral("Высокоподача"),
+                    { QStringLiteral("high_feed"),
+                      QStringLiteral("highfeed"),
+                      QStringLiteral("High Feed Inserts"),
+                      QStringLiteral("high feed inserts"),
+                      QStringLiteral("High Feed Insert"),
+                      QStringLiteral("high feed insert"),
+                      QStringLiteral("Высокоподача"),
+                      QStringLiteral("высокоподача") },
+                    true },
+                  { QStringLiteral("chamfer_milling_insert"),
+                    QStringLiteral("Фасочные"),
+                    { QStringLiteral("chamfer_milling"),
+                      QStringLiteral("chamfer"),
+                      QStringLiteral("Chamfer Milling Inserts"),
+                      QStringLiteral("chamfer milling inserts"),
+                      QStringLiteral("Chamfer Milling Insert"),
+                      QStringLiteral("chamfer milling insert"),
+                      QStringLiteral("Фасочные"),
+                      QStringLiteral("фасочные"),
+                      QStringLiteral("Фасочная"),
+                      QStringLiteral("фасочная") },
+                    true },
+              },
+          },
           {
               QStringLiteral("thread_mill_insert_catalog"),
               {
@@ -1455,7 +1618,7 @@ const QHash<QString, QVector<TableScopedChoiceOptions>> kChoiceOptionsByFieldAnd
 QVector<ChoiceOptionEntry> findTableScopedChoiceOptions(const QString &fieldDbName,
                                                         const QString &tableName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedField = normalizeChoiceField(fieldDbName);
     const QString normalizedTableName = normalizeKnownTableName(tableName);
     if (normalizedField.isEmpty() || normalizedTableName.isEmpty()) {
         return {};
@@ -1476,7 +1639,7 @@ QVector<ChoiceOptionEntry> findTableScopedChoiceOptions(const QString &fieldDbNa
 
 QVector<ChoiceOptionEntry> buildUnionChoiceOptionsForField(const QString &fieldDbName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedField = normalizeChoiceField(fieldDbName);
     QVector<ChoiceOptionEntry> result;
     QSet<QString> seenCanonicalValues;
 
@@ -1497,7 +1660,7 @@ QVector<ChoiceOptionEntry> resolveChoiceOptions(const QString &fieldDbName,
                                                 const int nodeId,
                                                 const QString &tableName)
 {
-    const QString normalizedField = normalizeDbToken(fieldDbName);
+    const QString normalizedField = normalizeChoiceField(fieldDbName);
     if (normalizedField.isEmpty()) {
         return {};
     }
