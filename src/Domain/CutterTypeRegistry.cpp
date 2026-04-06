@@ -783,6 +783,22 @@ const QHash<QString, QVector<ChoiceOptionEntry>> kChoiceOptionsByField = {
           { QStringLiteral("утвержден"), QStringLiteral("Утвержден"), {}, true },
           { QStringLiteral("архив"), QStringLiteral("Архив"), {}, true },
       } },
+    { QStringLiteral("role"),
+      {
+          { QStringLiteral("in"), QStringLiteral("Вход"), { QStringLiteral("вход") }, true },
+          { QStringLiteral("out"), QStringLiteral("Выход"), { QStringLiteral("выход") }, true },
+      } },
+    { QStringLiteral("owner_object_type"),
+      {
+          { QStringLiteral("milling_tool"), QStringLiteral("Фреза"), { QStringLiteral("фреза") }, true },
+          { QStringLiteral("special_milling_tool"), QStringLiteral("Специальная фреза"), { QStringLiteral("специальная фреза") }, true },
+          { QStringLiteral("drilling_tool"), QStringLiteral("Сверло"), { QStringLiteral("сверло") }, true },
+          { QStringLiteral("thread_milling_tool"), QStringLiteral("Резьбофреза"), { QStringLiteral("резьбофреза") }, true },
+          { QStringLiteral("reamer_tool"), QStringLiteral("Развертка"), { QStringLiteral("развертка") }, true },
+          { QStringLiteral("countersink_tool"), QStringLiteral("Зенковка"), { QStringLiteral("зенковка") }, true },
+          { QStringLiteral("counterbore_tool"), QStringLiteral("Зенкер"), { QStringLiteral("зенкер") }, true },
+          { QStringLiteral("tap_tool"), QStringLiteral("Метчик"), { QStringLiteral("метчик") }, true },
+      } },
     { QStringLiteral("rotation_direction"),
       {
           { QStringLiteral("right"), QStringLiteral("Правое"), { QStringLiteral("правое"), QStringLiteral("право") }, true },

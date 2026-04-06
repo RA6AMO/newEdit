@@ -268,9 +268,39 @@ QString displayTitleForColumn(const QString &table, const QString &dbName)
         { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
     };
 
+    static const QHash<QString, QString> interfaceCatalogRu = {
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
+        { QStringLiteral("name"), QStringLiteral("Наименование интерфейса") },
+        { QStringLiteral("description"), QStringLiteral("Описание") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("created_at"), QStringLiteral("Создана") },
+        { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+    };
+
+    static const QHash<QString, QString> objectInterfaceBindingRu = {
+        { QStringLiteral("id"), QStringLiteral("Локальный ID") },
+        { QStringLiteral("owner_global_id"), QStringLiteral("Глобальный ID объекта") },
+        { QStringLiteral("owner_object_type"), QStringLiteral("Тип объекта") },
+        { QStringLiteral("owner_name"), QStringLiteral("Наименование объекта") },
+        { QStringLiteral("interface_id"), QStringLiteral("Локальный ID интерфейса") },
+        { QStringLiteral("interface_name"), QStringLiteral("Наименование интерфейса") },
+        { QStringLiteral("role"), QStringLiteral("Роль интерфейса") },
+        { QStringLiteral("is_primary"), QStringLiteral("Основной") },
+        { QStringLiteral("notes"), QStringLiteral("Примечания") },
+        { QStringLiteral("is_deleted"), QStringLiteral("Удалена") },
+        { QStringLiteral("deleted_at"), QStringLiteral("Время удаления") },
+        { QStringLiteral("created_at"), QStringLiteral("Создана") },
+        { QStringLiteral("updated_at"), QStringLiteral("Обновлена") },
+    };
+
     const QHash<QString, QString> *ruMap = nullptr;
     if (normalizedTableName == QStringLiteral("tool_insert_compatibility_catalog")) {
         ruMap = &toolInsertCompatibilityRu;
+    } else if (normalizedTableName == QStringLiteral("interface_catalog")) {
+        ruMap = &interfaceCatalogRu;
+    } else if (normalizedTableName == QStringLiteral("object_interface_binding")) {
+        ruMap = &objectInterfaceBindingRu;
     } else if (isKnownInstrumentTableName(normalizedTableName)) {
         ruMap = &millingRu;
     } else if (normalizedTableName == QStringLiteral("details_catalog")) {

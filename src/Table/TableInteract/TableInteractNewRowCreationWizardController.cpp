@@ -18,6 +18,26 @@
 
 namespace {
 
+QString normalizeTableName(QString tableName)
+{
+    tableName = tableName.trimmed().toLower();
+    if (tableName.contains(QStringLiteral("."))) {
+        tableName = tableName.section(QStringLiteral("."), -1);
+    }
+    return tableName;
+}
+
+bool isServerManagedObjectInterfaceBindingField(const QString &normalizedTableName,
+                                                const QString &dbName)
+{
+    if (normalizedTableName != QStringLiteral("object_interface_binding")) {
+        return false;
+    }
+    return dbName == QStringLiteral("owner_object_type")
+        || dbName == QStringLiteral("owner_name")
+        || dbName == QStringLiteral("interface_name");
+}
+
 bool isImageColumn(const TableColumnType type)
 {
     return type == TableColumnType::Image;
@@ -28,7 +48,9 @@ bool isBinaryLikeColumn(const TableColumnType type)
     return isImageColumn(type) || type == TableColumnType::Blueprint || type == TableColumnType::TechProcess;
 }
 
-bool isEditableColumn(const ColumnDescriptor &c, const int currentNodeId)
+bool isEditableColumn(const ColumnDescriptor &c,
+                      const int currentNodeId,
+                      const QString &normalizedTableName)
 {
     if (c.dbName == QStringLiteral("id")
         || c.dbName == QStringLiteral("global_id")
@@ -38,6 +60,9 @@ bool isEditableColumn(const ColumnDescriptor &c, const int currentNodeId)
         || c.dbName == QStringLiteral("detail_id")
         || c.dbName == QStringLiteral("detail_global_id")
     ) {
+        return false;
+    }
+    if (isServerManagedObjectInterfaceBindingField(normalizedTableName, c.dbName)) {
         return false;
     }
     if (shouldHideTypeFieldForNode(currentNodeId, c.dbName)) {
@@ -51,6 +76,9 @@ bool shouldSkipColumnOnRowCreate(
     const ColumnDescriptor &c
 )
 {
+    if (isServerManagedObjectInterfaceBindingField(normalizedTableName, c.dbName)) {
+        return true;
+    }
     if (normalizedTableName == QStringLiteral("tech_process_catalog")
         && c.dbName == QStringLiteral("version_of_process")) {
         return true;
@@ -290,9 +318,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
         columns = m_currentTableData->second;
     }
 
-    const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
-                                            ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
-                                            : tableName.trimmed().toLower();
+    const QString normalizedTableName = normalizeTableName(tableName);
     if (normalizedTableName == QStringLiteral("blueprint_details")) {
         createBlueprintDetailsRow();
         return;
@@ -338,7 +364,7 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     QVector<int> editableColumnIdx;
     editableColumnIdx.reserve(columns.size());
     for (int i = 0; i < columns.size(); ++i) {
-        if (isEditableColumn(columns[i], currentNodeId)
+        if (isEditableColumn(columns[i], currentNodeId, normalizedTableName)
             && !shouldSkipColumnOnRowCreate(normalizedTableName, columns[i])) {
             editableColumnIdx.push_back(i);
         }

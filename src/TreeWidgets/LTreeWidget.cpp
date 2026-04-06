@@ -14,6 +14,8 @@ struct TreeStruct
 namespace {
 
 constexpr int kInstrumentRootNodeId = 10000;
+constexpr int kToolingRootNodeId = -13000;
+constexpr int kToolingInterfacesGroupNodeId = -13001;
 constexpr int kTurningToolsGroupNodeId = -12000;
 
 bool isTurningCatalogRoot(const InstrumentCatalogRootEntry &entry)
@@ -28,7 +30,10 @@ std::vector<TreeStruct> buildTreeNodes()
 {
     std::vector<TreeStruct> nodes = {
         {"Инструменты", 0, kInstrumentRootNodeId},
-        //{"Оснастка", 0, 2},
+        {"Оснастка", 0, kToolingRootNodeId},
+        {"Интерфейсы и связи", kToolingRootNodeId, kToolingInterfacesGroupNodeId},
+        {"Интерфейсы", kToolingInterfacesGroupNodeId, 19},
+        {"Связи объектов и интерфейсов", kToolingInterfacesGroupNodeId, 20},
         {"Детали", 0, 3},
         {"Чертежи", 0, 4},
         {"Техпроцессы", 0, 5},

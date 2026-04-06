@@ -450,6 +450,23 @@ QHash<QString, FieldRule> buildThreadMillInsertRules()
     return rules;
 }
 
+QHash<QString, FieldRule> buildInterfaceCatalogRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("name"), requiredTextRule());
+    return rules;
+}
+
+QHash<QString, FieldRule> buildObjectInterfaceBindingRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("owner_global_id"), positiveIntegerRule());
+    rules.insert(QStringLiteral("owner_object_type"), requiredChoiceRule(EnumRuleKind::ChoiceRegistry));
+    rules.insert(QStringLiteral("interface_id"), positiveIntegerRule());
+    rules.insert(QStringLiteral("role"), requiredChoiceRule(EnumRuleKind::ChoiceRegistry));
+    return rules;
+}
+
 const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     QHash<QString, QHash<QString, FieldRule>> rules;
     rules.insert(QStringLiteral("drilling_tool_catalog"), buildDrillingRules());
@@ -465,6 +482,8 @@ const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     rules.insert(QStringLiteral("drilling_insert_catalog"), buildDrillingInsertRules());
     rules.insert(QStringLiteral("special_milling_tool_catalog"), buildSpecialMillingRules());
     rules.insert(QStringLiteral("milling_tool_catalog"), buildMillingRules());
+    rules.insert(QStringLiteral("interface_catalog"), buildInterfaceCatalogRules());
+    rules.insert(QStringLiteral("object_interface_binding"), buildObjectInterfaceBindingRules());
     return rules;
 }();
 

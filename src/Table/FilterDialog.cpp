@@ -22,6 +22,7 @@
 // ---------------------------------------------------------------------------
 const QSet<QString> FilterDialog::kFilterableTextColumns = {
     QStringLiteral("name"),
+    QStringLiteral("description"),
     QStringLiteral("cutter_type"),
     QStringLiteral("thread_mill_type"),
     QStringLiteral("drill_type"),
@@ -60,6 +61,10 @@ const QSet<QString> FilterDialog::kFilterableTextColumns = {
     QStringLiteral("tool_object_type"),
     QStringLiteral("insert_object_type"),
     QStringLiteral("insert_role"),
+    QStringLiteral("role"),
+    QStringLiteral("owner_object_type"),
+    QStringLiteral("owner_name"),
+    QStringLiteral("interface_name"),
     QStringLiteral("seat_code"),
     QStringLiteral("compatibility_source"),
     QStringLiteral("cutting_materials"),

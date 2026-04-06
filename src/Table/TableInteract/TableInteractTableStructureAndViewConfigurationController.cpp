@@ -165,6 +165,11 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
                 QStringLiteral("detail_id")
             };
         }
+        if (normalizedTableName == QStringLiteral("object_interface_binding")) {
+            columnsToHide += {
+                QStringLiteral("interface_id")
+            };
+        }
         for (int i = 0; i < columns.size(); ++i) {
             if (columnsToHide.contains(columns[i].dbName)
                 || shouldHideTypeFieldForNode(nodeId, columns[i].dbName)) {

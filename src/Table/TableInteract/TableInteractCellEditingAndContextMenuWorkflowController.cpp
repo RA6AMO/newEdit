@@ -24,6 +24,30 @@
 #include <QMenu>
 #include <QStandardPaths>
 
+namespace {
+
+QString normalizeTableName(QString tableName)
+{
+    tableName = tableName.trimmed().toLower();
+    if (tableName.contains(QStringLiteral("."))) {
+        tableName = tableName.section(QStringLiteral("."), -1);
+    }
+    return tableName;
+}
+
+bool isServerManagedObjectInterfaceBindingField(const QString &normalizedTableName,
+                                                const QString &dbName)
+{
+    if (normalizedTableName != QStringLiteral("object_interface_binding")) {
+        return false;
+    }
+    return dbName == QStringLiteral("owner_object_type")
+        || dbName == QStringLiteral("owner_name")
+        || dbName == QStringLiteral("interface_name");
+}
+
+} // namespace
+
 TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditingAndContextMenuWorkflowController(
     MainTable *tableView,
     TableDataModel *tableModel,
@@ -409,6 +433,13 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
         return;
     }
 
+    QString tableName;
+    if (m_currentTableMutex && m_currentTableData) {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        tableName = m_currentTableData->first;
+    }
+    const QString normalizedTableName = normalizeTableName(tableName);
+
     if (type == TableColumnType::File) {
         QMenu menu(m_tableView);
         QAction *downloadAction = menu.addAction(QStringLiteral("Скачать"));
@@ -435,14 +466,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             return;
         }
         if (picked == editAction) {
-            QString tableName;
-            if (m_currentTableMutex && m_currentTableData) {
-                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
-                tableName = m_currentTableData->first;
-            }
-            const QString normalizedTableName = tableName.trimmed().toLower().contains(QStringLiteral("."))
-                ? tableName.trimmed().toLower().section(QStringLiteral("."), -1)
-                : tableName.trimmed().toLower();
             if (normalizedTableName != QStringLiteral("tech_process_versions")) {
                 emit infoMessageRequested(
                     QStringLiteral("Изменение версии доступно только в таблице tech_process_versions"),
@@ -500,7 +523,11 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
 
         QMenu menu(m_tableView);
         QAction *copyAction = menu.addAction(QStringLiteral("Копировать"));
-        QAction *editAction = menu.addAction(QStringLiteral("Изменить"));
+        QAction *editAction = nullptr;
+        const bool allowEdit = !isServerManagedObjectInterfaceBindingField(normalizedTableName, desc.dbName);
+        if (allowEdit) {
+            editAction = menu.addAction(QStringLiteral("Изменить"));
+        }
         QAction *deleteAction = nullptr;
         QAction *restoreAction = nullptr;
         if (rowIsDeleted) {
@@ -583,7 +610,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 break;
             }
             QGuiApplication::clipboard()->setText(text);
-        } else if (picked == editAction) {
+        } else if (editAction && picked == editAction) {
             if (!m_tableModel) {
                 break;
             }
@@ -645,11 +672,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
             const int currentNodeId = (m_currentNodeId != nullptr) ? *m_currentNodeId : -1;
 
-            QString tableName;
-            if (m_currentTableMutex && m_currentTableData) {
-                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
-                tableName = m_currentTableData->first;
-            }
             if (tableName.isEmpty()) {
                 QMessageBox::warning(m_tableView,
                                      QStringLiteral("Ошибка"),
@@ -734,11 +756,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 break;
             }
 
-            QString tableName;
-            if (m_currentTableMutex && m_currentTableData) {
-                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
-                tableName = m_currentTableData->first;
-            }
             if (tableName.isEmpty()) {
                 QMessageBox::warning(m_tableView,
                                      QStringLiteral("Ошибка"),
@@ -762,11 +779,6 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 break;
             }
 
-            QString tableName;
-            if (m_currentTableMutex && m_currentTableData) {
-                std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
-                tableName = m_currentTableData->first;
-            }
             if (tableName.isEmpty()) {
                 QMessageBox::warning(m_tableView,
                                      QStringLiteral("Ошибка"),
