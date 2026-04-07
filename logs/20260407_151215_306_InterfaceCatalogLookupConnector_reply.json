@@ -1,0 +1,22 @@
+{
+    "httpStatus": 200,
+    "networkErrorCode": 0,
+    "networkErrorString": "Unknown error",
+    "requestSeq": "1",
+    "responseJson": {
+        "data": {
+            "items": [
+                {
+                    "description": "123йцу",
+                    "id": 1,
+                    "name": "Интерфейс"
+                }
+            ],
+            "limit": 50,
+            "offset": 0,
+            "total": 1
+        },
+        "ok": true
+    },
+    "url": "http://192.168.56.101:8080/interfaceCatalog/lookup?query=&offset=0&limit=50"
+}

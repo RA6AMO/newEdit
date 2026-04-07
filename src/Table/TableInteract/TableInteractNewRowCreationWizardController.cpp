@@ -38,6 +38,22 @@ bool isServerManagedObjectInterfaceBindingField(const QString &normalizedTableNa
         || dbName == QStringLiteral("interface_name");
 }
 
+bool isServerManagedCatalogAuditField(const QString &normalizedTableName,
+                                      const QString &dbName)
+{
+    const bool isCatalogWithServerManagedAuditFields =
+        normalizedTableName == QStringLiteral("interface_catalog")
+        || normalizedTableName == QStringLiteral("object_interface_binding");
+    if (!isCatalogWithServerManagedAuditFields) {
+        return false;
+    }
+
+    return dbName == QStringLiteral("created_at")
+        || dbName == QStringLiteral("updated_at")
+        || dbName == QStringLiteral("is_deleted")
+        || dbName == QStringLiteral("deleted_at");
+}
+
 bool isImageColumn(const TableColumnType type)
 {
     return type == TableColumnType::Image;
@@ -52,6 +68,9 @@ bool isEditableColumn(const ColumnDescriptor &c,
                       const int currentNodeId,
                       const QString &normalizedTableName)
 {
+    if (isServerManagedCatalogAuditField(normalizedTableName, c.dbName)) {
+        return false;
+    }
     if (c.dbName == QStringLiteral("id")
         || c.dbName == QStringLiteral("global_id")
         || c.dbName == QStringLiteral("child_type_id")
@@ -76,6 +95,9 @@ bool shouldSkipColumnOnRowCreate(
     const ColumnDescriptor &c
 )
 {
+    if (isServerManagedCatalogAuditField(normalizedTableName, c.dbName)) {
+        return true;
+    }
     if (isServerManagedObjectInterfaceBindingField(normalizedTableName, c.dbName)) {
         return true;
     }

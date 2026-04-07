@@ -7,6 +7,7 @@
 #include "Dialogs_for_row_add/BoolAdd.h" // BoolAddDialog
 #include "Dialogs_for_row_add/ChoiceAdd.h" // ChoiceAddDialog
 #include "Dialogs_for_row_add/ChoiceOnlyOneAdd.h" // ChoiceOnlyOneAddDialog
+#include "Dialogs_for_row_add/InterfaceCatalogLookupDialog.h"
 #include "Dialogs_for_row_add/BlueprintAdd.h" // BlueprintAddDialog
 #include "Dialogs_for_row_add/FilesAdd/FilesTpAddDialog.h"
 #include "Dialogs_for_row_add/FilesAdd/FilesSelectionStats.h"
@@ -74,6 +75,22 @@ bool shouldValidateOnDialogNext(const TableColumnType type)
     return false;
 }
 
+QString normalizeTableName(QString tableName)
+{
+    tableName = tableName.trimmed().toLower();
+    if (tableName.contains(QStringLiteral("."))) {
+        tableName = tableName.section(QStringLiteral("."), -1);
+    }
+    return tableName;
+}
+
+bool isObjectInterfaceBindingInterfaceIdField(const QString &tableName,
+                                              const QString &fieldDbName)
+{
+    return normalizeTableName(tableName) == QStringLiteral("object_interface_binding")
+        && fieldDbName.trimmed().toLower() == QStringLiteral("interface_id");
+}
+
 template <typename DialogInvoker>
 EditResult runValidatedDialog(DialogInvoker &&showDialog,
                               QWidget *parent,
@@ -133,6 +150,23 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
 {
     switch (type) {
     case TableColumnType::Integer:
+        if (isObjectInterfaceBindingInterfaceIdField(tableName, fieldDbName)) {
+            return runValidatedDialog(
+                [&](const EditResult &state) {
+                    return InterfaceCatalogLookupDialog::edit(
+                        parent,
+                        fieldTitle,
+                        state,
+                        canGoBack,
+                        isLast);
+                },
+                parent,
+                type,
+                tableName,
+                fieldDbName,
+                initial,
+                currentNodeId);
+        }
         return runValidatedDialog(
             [&](const EditResult &state) {
                 return NumAddDialog::edit(

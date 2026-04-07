@@ -6,9 +6,19 @@
 
 namespace DialogUiUtils {
 
+inline void prepareBlockingDialog(QDialog* dlg)
+{
+    if (!dlg) return;
+    if (dlg->parentWidget()) {
+        // `exec()` is application-modal by default; limit blocking to the owner window.
+        dlg->setWindowModality(Qt::WindowModal);
+    }
+}
+
 inline void applyFieldTitle(QDialog* dlg, const QString& fieldTitle)
 {
     if (!dlg) return;
+    prepareBlockingDialog(dlg);
     const QString t = fieldTitle.trimmed();
     if (!t.isEmpty()) {
         dlg->setWindowTitle(t);

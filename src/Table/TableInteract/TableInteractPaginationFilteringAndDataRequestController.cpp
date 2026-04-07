@@ -123,6 +123,9 @@ void TableInteractPaginationFilteringAndDataRequestController::showFiltersDlg()
     }
 
     m_filterDialog->setColumns(columns);
+    if (m_filterDialog->parentWidget()) {
+        m_filterDialog->setWindowModality(Qt::WindowModal);
+    }
     m_filterDialog->exec();
 }
 

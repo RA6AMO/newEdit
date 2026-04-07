@@ -46,6 +46,13 @@ bool isServerManagedObjectInterfaceBindingField(const QString &normalizedTableNa
         || dbName == QStringLiteral("interface_name");
 }
 
+bool isEditableViaInterfaceLookup(const QString &normalizedTableName,
+                                  const QString &dbName)
+{
+    return normalizedTableName == QStringLiteral("object_interface_binding")
+        && dbName == QStringLiteral("interface_name");
+}
+
 } // namespace
 
 TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditingAndContextMenuWorkflowController(
@@ -236,6 +243,40 @@ bool TableInteractCellEditingAndContextMenuWorkflowController::getRowIdForIndex(
         return false;
     }
     outRowId = rowId;
+    return true;
+}
+
+bool TableInteractCellEditingAndContextMenuWorkflowController::getColumnValueForIndexByDbName(
+    const QModelIndex &index,
+    const QString &dbName,
+    QVariant &outValue,
+    ColumnDescriptor *outDesc)
+{
+    if (!m_tableModel || !index.isValid() || !m_currentTableMutex || !m_currentTableData) {
+        return false;
+    }
+
+    QVector<ColumnDescriptor> columns;
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        columns = m_currentTableData->second;
+    }
+
+    int targetColIdx = -1;
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].dbName == dbName) {
+            targetColIdx = i;
+            if (outDesc) {
+                *outDesc = columns[i];
+            }
+            break;
+        }
+    }
+    if (targetColIdx < 0) {
+        return false;
+    }
+
+    outValue = m_tableModel->data(m_tableModel->index(index.row(), targetColIdx), Qt::EditRole);
     return true;
 }
 
@@ -524,7 +565,8 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
         QMenu menu(m_tableView);
         QAction *copyAction = menu.addAction(QStringLiteral("Копировать"));
         QAction *editAction = nullptr;
-        const bool allowEdit = !isServerManagedObjectInterfaceBindingField(normalizedTableName, desc.dbName);
+        const bool allowEdit = !isServerManagedObjectInterfaceBindingField(normalizedTableName, desc.dbName)
+            || isEditableViaInterfaceLookup(normalizedTableName, desc.dbName);
         if (allowEdit) {
             editAction = menu.addAction(QStringLiteral("Изменить"));
         }
@@ -648,25 +690,50 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
                 break;
             }
 
+            const bool editViaInterfaceLookup = isEditableViaInterfaceLookup(normalizedTableName, desc.dbName);
+            ColumnDescriptor effectiveDesc = desc;
+            TableColumnType effectiveType = type;
             EditResult initial;
-            const QVariant v = m_tableModel->data(index, Qt::EditRole);
-            initial.itsNullable = desc.isNullable;
-            initial.itsNull = desc.isNullable && (!v.isValid() || v.isNull());
+            QVariant initialValue;
 
-            if (type == TableColumnType::Image) {
-                if (v.canConvert<TableCellImage>()) {
-                    const TableCellImage cell = qvariant_cast<TableCellImage>(v);
-                    if (!cell.image.isNull()) {
-                        initial.setScalarPayload(QVariant::fromValue(cell.image));
-                    }
-                } else if (v.canConvert<QImage>()) {
-                    const QImage img = qvariant_cast<QImage>(v);
-                    if (!img.isNull()) {
-                        initial.setScalarPayload(QVariant::fromValue(img));
-                    }
+            if (editViaInterfaceLookup) {
+                if (!getColumnValueForIndexByDbName(index,
+                                                    QStringLiteral("interface_id"),
+                                                    initialValue,
+                                                    &effectiveDesc)) {
+                    QMessageBox::warning(m_tableView,
+                                         QStringLiteral("Ошибка"),
+                                         QStringLiteral("Не удалось определить interface_id"),
+                                         QMessageBox::Ok);
+                    break;
                 }
-            } else if (v.isValid()) {
-                initial.setScalarPayload(v);
+                effectiveType = effectiveDesc.type;
+                initial.itsNullable = effectiveDesc.isNullable;
+                initial.itsNull = effectiveDesc.isNullable && (!initialValue.isValid() || initialValue.isNull());
+                if (initialValue.isValid()) {
+                    initial.setScalarPayload(initialValue);
+                }
+                initial.Name = m_tableModel->data(index, Qt::DisplayRole).toString().trimmed();
+            } else {
+                initialValue = m_tableModel->data(index, Qt::EditRole);
+                initial.itsNullable = desc.isNullable;
+                initial.itsNull = desc.isNullable && (!initialValue.isValid() || initialValue.isNull());
+
+                if (type == TableColumnType::Image) {
+                    if (initialValue.canConvert<TableCellImage>()) {
+                        const TableCellImage cell = qvariant_cast<TableCellImage>(initialValue);
+                        if (!cell.image.isNull()) {
+                            initial.setScalarPayload(QVariant::fromValue(cell.image));
+                        }
+                    } else if (initialValue.canConvert<QImage>()) {
+                        const QImage img = qvariant_cast<QImage>(initialValue);
+                        if (!img.isNull()) {
+                            initial.setScalarPayload(QVariant::fromValue(img));
+                        }
+                    }
+                } else if (initialValue.isValid()) {
+                    initial.setScalarPayload(initialValue);
+                }
             }
 
             const QString title = desc.title.isEmpty() ? desc.dbName : desc.title;
@@ -682,9 +749,9 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
 
             const EditResult result = ValueDialogFactory::edit(
                 m_tableView,
-                type,
+                effectiveType,
                 tableName,
-                desc.dbName,
+                effectiveDesc.dbName,
                 title,
                 initial,
                 currentNodeId,
@@ -711,15 +778,15 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             CellUpdateDraft draft;
             draft.table = tableName;
             draft.rowId = rowId;
-            draft.dbName = desc.dbName;
-            draft.type = type;
-            draft.isNullable = desc.isNullable;
-            draft.isNull = desc.isNullable && result.itsNull;
+            draft.dbName = effectiveDesc.dbName;
+            draft.type = effectiveType;
+            draft.isNullable = effectiveDesc.isNullable;
+            draft.isNull = effectiveDesc.isNullable && result.itsNull;
 
             if (!draft.isNull) {
                 const auto effectiveValue = result.effectiveValue();
                 const auto effectiveAdditionalValue = result.effectiveAdditionalValue();
-                if (type == TableColumnType::Image) {
+                if (effectiveType == TableColumnType::Image) {
                     if (effectiveValue && effectiveValue->isValid()) {
                         draft.value = *effectiveValue;
                     } else {
