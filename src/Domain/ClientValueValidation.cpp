@@ -77,6 +77,7 @@ bool isSupportedInstrumentTable(const QString &normalizedTableName)
         || normalizedTableName == QStringLiteral("milling_insert_catalog")
         || normalizedTableName == QStringLiteral("thread_mill_insert_catalog")
         || normalizedTableName == QStringLiteral("drilling_insert_catalog")
+        || normalizedTableName == QStringLiteral("spindle_tool_holder_catalog")
         || normalizedTableName == QStringLiteral("special_milling_tool_catalog")
         || normalizedTableName == QStringLiteral("milling_tool_catalog");
 }
@@ -363,6 +364,26 @@ QHash<QString, FieldRule> buildTurningHolderRules()
     return rules;
 }
 
+QHash<QString, FieldRule> buildSpindleToolHolderRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("holder_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("set_screw_count"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("max_rpm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("runout_um"), nonNegativeDoubleRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("gauge_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("body_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("clamping_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("nominal_clamping_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("clamping_diameter_min_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("clamping_diameter_max_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("torque_capacity_nm"), positiveDoubleRule());
+    return rules;
+}
+
 QHash<QString, FieldRule> buildTurningInsertRules()
 {
     QHash<QString, FieldRule> rules;
@@ -476,6 +497,7 @@ const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     rules.insert(QStringLiteral("tap_tool_catalog"), buildTapRules());
     rules.insert(QStringLiteral("thread_milling_tool_catalog"), buildThreadMillingRules());
     rules.insert(QStringLiteral("turning_holder_catalog"), buildTurningHolderRules());
+    rules.insert(QStringLiteral("spindle_tool_holder_catalog"), buildSpindleToolHolderRules());
     rules.insert(QStringLiteral("turning_insert_catalog"), buildTurningInsertRules());
     rules.insert(QStringLiteral("milling_insert_catalog"), buildMillingInsertRules());
     rules.insert(QStringLiteral("thread_mill_insert_catalog"), buildThreadMillInsertRules());

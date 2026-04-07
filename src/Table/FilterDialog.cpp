@@ -45,6 +45,8 @@ const QSet<QString> FilterDialog::kFilterableTextColumns = {
     QStringLiteral("bottom_type"),
     QStringLiteral("iso_code"),
     QStringLiteral("manufacturer_code"),
+    QStringLiteral("collet_series"),
+    QStringLiteral("nut_type"),
     QStringLiteral("application_group"),
     QStringLiteral("chipbreaker_code"),
     QStringLiteral("coating"),

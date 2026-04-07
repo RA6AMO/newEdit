@@ -24,6 +24,11 @@ bool isTurningCatalogRoot(const InstrumentCatalogRootEntry &entry)
         || entry.tableName == QStringLiteral("turning_insert_catalog");
 }
 
+bool isToolingCatalogRoot(const InstrumentCatalogRootEntry &entry)
+{
+    return entry.tableName == QStringLiteral("spindle_tool_holder_catalog");
+}
+
 } // namespace
 
 std::vector<TreeStruct> buildTreeNodes()
@@ -48,7 +53,9 @@ std::vector<TreeStruct> buildTreeNodes()
     bool turningGroupInserted = false;
     for (const InstrumentCatalogRootEntry &entry : catalogRoots) {
         int parentId = kInstrumentRootNodeId;
-        if (isTurningCatalogRoot(entry)) {
+        if (isToolingCatalogRoot(entry)) {
+            parentId = kToolingRootNodeId;
+        } else if (isTurningCatalogRoot(entry)) {
             if (!turningGroupInserted) {
                 nodes.push_back({QStringLiteral("Токарный инструмент"),
                                  kInstrumentRootNodeId,
