@@ -78,6 +78,9 @@ bool isSupportedInstrumentTable(const QString &normalizedTableName)
         || normalizedTableName == QStringLiteral("thread_mill_insert_catalog")
         || normalizedTableName == QStringLiteral("drilling_insert_catalog")
         || normalizedTableName == QStringLiteral("spindle_tool_holder_catalog")
+        || normalizedTableName == QStringLiteral("spindle_collet_catalog")
+        || normalizedTableName == QStringLiteral("spindle_arbor_catalog")
+        || normalizedTableName == QStringLiteral("spindle_adapter_catalog")
         || normalizedTableName == QStringLiteral("special_milling_tool_catalog")
         || normalizedTableName == QStringLiteral("milling_tool_catalog");
 }
@@ -384,6 +387,55 @@ QHash<QString, FieldRule> buildSpindleToolHolderRules()
     return rules;
 }
 
+QHash<QString, FieldRule> buildSpindleColletRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("collet_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("body_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("clamping_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("nominal_clamping_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("clamping_diameter_min_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("clamping_diameter_max_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("collapse_range_mm"), nonNegativeDoubleRule());
+    rules.insert(QStringLiteral("tap_square_size_mm"), positiveDoubleRule());
+    return rules;
+}
+
+QHash<QString, FieldRule> buildSpindleArborRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("arbor_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("drive_key_count"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("body_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("mounting_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("arbor_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("pilot_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("pilot_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("drive_key_width_mm"), positiveDoubleRule());
+    return rules;
+}
+
+QHash<QString, FieldRule> buildSpindleAdapterRules()
+{
+    QHash<QString, FieldRule> rules;
+    rules.insert(QStringLiteral("adapter_type"), requiredChoiceRule(EnumRuleKind::TableTypeRegistry));
+    rules.insert(QStringLiteral("qty_on_stock"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("qty_in_use"), nonNegativeIntegerRule());
+    rules.insert(QStringLiteral("max_rpm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("runout_um"), nonNegativeDoubleRule());
+    rules.insert(QStringLiteral("overall_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("gauge_length_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("body_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("extension_length_mm"), positiveDoubleRule());
+    return rules;
+}
+
 QHash<QString, FieldRule> buildTurningInsertRules()
 {
     QHash<QString, FieldRule> rules;
@@ -498,6 +550,9 @@ const QHash<QString, QHash<QString, FieldRule>> kRulesByTable = []() {
     rules.insert(QStringLiteral("thread_milling_tool_catalog"), buildThreadMillingRules());
     rules.insert(QStringLiteral("turning_holder_catalog"), buildTurningHolderRules());
     rules.insert(QStringLiteral("spindle_tool_holder_catalog"), buildSpindleToolHolderRules());
+    rules.insert(QStringLiteral("spindle_collet_catalog"), buildSpindleColletRules());
+    rules.insert(QStringLiteral("spindle_arbor_catalog"), buildSpindleArborRules());
+    rules.insert(QStringLiteral("spindle_adapter_catalog"), buildSpindleAdapterRules());
     rules.insert(QStringLiteral("turning_insert_catalog"), buildTurningInsertRules());
     rules.insert(QStringLiteral("milling_insert_catalog"), buildMillingInsertRules());
     rules.insert(QStringLiteral("thread_mill_insert_catalog"), buildThreadMillInsertRules());

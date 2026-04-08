@@ -26,7 +26,10 @@ bool isTurningCatalogRoot(const InstrumentCatalogRootEntry &entry)
 
 bool isToolingCatalogRoot(const InstrumentCatalogRootEntry &entry)
 {
-    return entry.tableName == QStringLiteral("spindle_tool_holder_catalog");
+    return entry.tableName == QStringLiteral("spindle_tool_holder_catalog")
+        || entry.tableName == QStringLiteral("spindle_collet_catalog")
+        || entry.tableName == QStringLiteral("spindle_arbor_catalog")
+        || entry.tableName == QStringLiteral("spindle_adapter_catalog");
 }
 
 } // namespace
