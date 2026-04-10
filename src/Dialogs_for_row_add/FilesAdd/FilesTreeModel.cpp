@@ -1,7 +1,6 @@
 #include "Dialogs_for_row_add/FilesAdd/FilesTreeModel.h"
 
 #include <algorithm>
-#include <QSignalBlocker>
 #include <QStandardItem>
 
 FilesTreeModel::FilesTreeModel(QObject* parent)
@@ -22,7 +21,6 @@ void FilesTreeModel::clearAndSetupHeaders()
 void FilesTreeModel::setAllChecked(Qt::CheckState state)
 {
     m_updatingCheckStates = true;
-    const QSignalBlocker blocker(this);
     for (int row = 0; row < rowCount(); ++row) {
         QStandardItem* root = item(row, Name);
         if (!root || !(root->flags() & Qt::ItemIsUserCheckable)) {
@@ -150,7 +148,6 @@ void FilesTreeModel::onItemChanged(QStandardItem* item)
     }
 
     m_updatingCheckStates = true;
-    const QSignalBlocker blocker(this);
     setCheckStateDown(item, item->checkState());
     updateAncestorsState(item);
     m_updatingCheckStates = false;

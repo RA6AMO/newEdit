@@ -10,6 +10,7 @@
 #include <QProgressBar>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
+#include <QSplitter>
 
 int MainWindow::s_openWindows = 0;
 
@@ -17,6 +18,10 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     : QMainWindow(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
+    if (auto *mainSplitter = findChild<QSplitter *>(QStringLiteral("splitter_2"))) {
+        mainSplitter->setChildrenCollapsible(false);
+        mainSplitter->setSizes({250, qMax(1, width() - 250)});
+    }
     m_progressBarMain = findChild<QProgressBar *>(QStringLiteral("progressBarMain"));
     resetBlueprintUploadUi();
 
