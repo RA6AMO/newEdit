@@ -15,7 +15,7 @@ set(CMAKE_AUTOUIC ON)
 
 # Пусть CMake сможет найти Qt, если путь не передан извне
 if(NOT DEFINED CMAKE_PREFIX_PATH)
-  set(CMAKE_PREFIX_PATH "C:/Qt/6.11.0/mingw_64")
+  set(CMAKE_PREFIX_PATH "C:/Qt/6.9.2/mingw_64")
 endif()
 
 ## Явная линковка вместо слепого GLOB по всем .a/.dll.a
