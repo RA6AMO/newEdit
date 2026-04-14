@@ -18,6 +18,13 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     : QMainWindow(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
+    if (gridLayout_2) {
+        // Верхняя панель и прогрессбар должны оставаться по высоте содержимого,
+        // а всё лишнее пространство должно уходить в центральный splitter.
+        gridLayout_2->setRowStretch(0, 0);
+        gridLayout_2->setRowStretch(1, 1);
+        gridLayout_2->setRowStretch(2, 0);
+    }
     if (auto *mainSplitter = findChild<QSplitter *>(QStringLiteral("splitter_2"))) {
         mainSplitter->setChildrenCollapsible(false);
         mainSplitter->setSizes({250, qMax(1, width() - 250)});
