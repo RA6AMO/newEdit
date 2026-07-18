@@ -1100,6 +1100,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::submitPendingTech
     }
     if (!m_changeVersionTechProcessFileConnector) {
         cleanupTechProcessFilesEditStaging(versionId);
+        m_pendingTechProcessFileEditsByVersionId.remove(versionId);
         emit infoMessageRequested(
             QStringLiteral("Коннектор изменения версии недоступен"),
             true);
