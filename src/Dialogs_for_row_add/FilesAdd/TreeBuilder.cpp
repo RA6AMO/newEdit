@@ -38,7 +38,8 @@ QList<QStandardItem*> makeFolderRow(const QString& folderName, const QString& re
 
 QList<QStandardItem*> makeFileRow(const FileEntry& entry, const QString& fileName)
 {
-    auto* nameItem = new QStandardItem(fileName);
+    const QString shownName = entry.displayName.trimmed().isEmpty() ? fileName : entry.displayName;
+    auto* nameItem = new QStandardItem(shownName);
     nameItem->setEditable(false);
     nameItem->setCheckable(!entry.isReadOnly);
     if (!entry.isReadOnly) {
@@ -52,6 +53,8 @@ QList<QStandardItem*> makeFileRow(const FileEntry& entry, const QString& fileNam
     nameItem->setData(static_cast<int>(entry.source), FilesTreeModel::SourceRole);
     nameItem->setData(entry.size, FilesTreeModel::FileSizeRole);
     nameItem->setData(entry.mime, FilesTreeModel::MimeRole);
+    nameItem->setData(entry.displayName, FilesTreeModel::DisplayNameRole);
+    nameItem->setData(entry.isReplacement, FilesTreeModel::IsReplacementRole);
     // nameItem->setData(entry.fileRole, FilesTreeModel::FileRoleRole); // file_role временно отключен.
 
     auto* sizeItem = new QStandardItem(QLocale().formattedDataSize(entry.size));

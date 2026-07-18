@@ -29,6 +29,8 @@ struct FileEntry {
     FileSource source = FileSource::Local;
     bool checked = true;              // Текущее состояние выбора в дереве.
     bool isReadOnly = false;          // Зафиксированный элемент: нельзя менять/удалять в UI.
+    QString displayName;              // Подпись в дереве; пусто = basename(relativePath).
+    bool isReplacement = false;       // Local-замена после «Редактировать» (тот же relativePath).
 };
 
 // Результат закрытия диалога: что выбрано и что явно исключено пользователем.
@@ -37,4 +39,6 @@ struct FilesDialogResult {
     QVector<FileEntry> selectedFiles;         // Только выбранные (checked) файлы.
     QSet<QString> excludedRelativePaths;      // Отмеченные как исключенные relative_path.
     QVector<QString> serverFileIdsToDelete;   // Серверные fileId, снятые в режиме Edit.
+    // Каталог с копиями файлов для upload; живёт дольше диалога, чистит вызывающая сторона.
+    QString uploadStagingDir;
 };

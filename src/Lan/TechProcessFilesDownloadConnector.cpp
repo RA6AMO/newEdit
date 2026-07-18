@@ -126,7 +126,15 @@ void TechProcessFilesDownloadConnector::onFinished()
     reply->deleteLater();
 
     if (reply->error() != QNetworkReply::NoError) {
-        emit downloadError(QStringLiteral("Ошибка сети: %1").arg(reply->errorString()));
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (httpStatus == 404 || reply->error() == QNetworkReply::ContentNotFoundError) {
+            emit downloadError(
+                QStringLiteral(
+                    "Файл не найден на сервере (возможно, был удалён при неудачной замене). "
+                    "Добавьте файл заново через «Добавить файлы»."));
+        } else {
+            emit downloadError(QStringLiteral("Ошибка сети: %1").arg(reply->errorString()));
+        }
         m_pendingFiles.clear();
         updateBusyState(false);
         return;

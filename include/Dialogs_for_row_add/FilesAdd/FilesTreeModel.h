@@ -32,7 +32,9 @@ public:
         IsReadOnlyRole,
         SourceRole,
         FileSizeRole,
-        MimeRole
+        MimeRole,
+        DisplayNameRole,
+        IsReplacementRole
         // FileRoleRole // file_role временно отключен.
     };
 

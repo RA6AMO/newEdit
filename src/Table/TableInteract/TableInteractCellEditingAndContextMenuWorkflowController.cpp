@@ -137,8 +137,10 @@ TableInteractCellEditingAndContextMenuWorkflowController::TableInteractCellEditi
                         emit techProcessFilesEditUploadProgress(0, 0);
                     }
 
+                    cleanupTechProcessFilesEditStaging(versionId);
+                    m_pendingTechProcessFileEditsByVersionId.remove(versionId);
+
                     if (success) {
-                        m_pendingTechProcessFileEditsByVersionId.remove(versionId);
                         const QString warningsText = errorText.trimmed();
                         if (warningsText.isEmpty()) {
                             emit infoMessageRequested(
@@ -1097,6 +1099,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::submitPendingTech
         return;
     }
     if (!m_changeVersionTechProcessFileConnector) {
+        cleanupTechProcessFilesEditStaging(versionId);
         emit infoMessageRequested(
             QStringLiteral("Коннектор изменения версии недоступен"),
             true);
@@ -1105,6 +1108,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::submitPendingTech
 
     const FilesDialogResult pending = it.value();
     if (pending.serverFileIdsToDelete.isEmpty() && pending.selectedFiles.isEmpty()) {
+        cleanupTechProcessFilesEditStaging(versionId);
         m_pendingTechProcessFileEditsByVersionId.remove(versionId);
         emit infoMessageRequested(
             QStringLiteral("Нет изменений"),
@@ -1116,4 +1120,18 @@ void TableInteractCellEditingAndContextMenuWorkflowController::submitPendingTech
         versionId,
         pending.serverFileIdsToDelete,
         pending.selectedFiles);
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::cleanupTechProcessFilesEditStaging(quint64 versionId)
+{
+    const auto it = m_pendingTechProcessFileEditsByVersionId.find(versionId);
+    if (it == m_pendingTechProcessFileEditsByVersionId.end()) {
+        return;
+    }
+
+    const QString stagingDir = it.value().uploadStagingDir.trimmed();
+    if (!stagingDir.isEmpty()) {
+        QDir(stagingDir).removeRecursively();
+        it.value().uploadStagingDir.clear();
+    }
 }

@@ -138,6 +138,8 @@ FileEntry FilesTreeModel::entryFromItem(const QStandardItem* item)
     entry.source = static_cast<FileSource>(item->data(SourceRole).toInt());
     entry.isReadOnly = item->data(IsReadOnlyRole).toBool();
     entry.checked = (item->flags() & Qt::ItemIsUserCheckable) ? (item->checkState() == Qt::Checked) : true;
+    entry.displayName = item->data(DisplayNameRole).toString();
+    entry.isReplacement = item->data(IsReplacementRole).toBool();
     return entry;
 }
 

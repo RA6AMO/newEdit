@@ -79,6 +79,7 @@ private:
     void openTechProcessFilesEditDialog(quint64 versionId, const QVector<FileEntry> &serverFiles);
     void openTechProcessFilesDownloadDialog(quint64 versionId, const QVector<FileEntry> &serverFiles);
     void submitPendingTechProcessFilesEdit(quint64 versionId);
+    void cleanupTechProcessFilesEditStaging(quint64 versionId);
 
     MainTable *m_tableView = nullptr;
     TableDataModel *m_tableModel = nullptr;

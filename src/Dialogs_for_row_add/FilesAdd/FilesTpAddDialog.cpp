@@ -21,6 +21,8 @@ QVariantMap serializeEntry(const FileEntry &entry)
     out.insert(QStringLiteral("source"), static_cast<int>(entry.source));
     out.insert(QStringLiteral("checked"), entry.checked);
     out.insert(QStringLiteral("isReadOnly"), entry.isReadOnly);
+    out.insert(QStringLiteral("displayName"), entry.displayName);
+    out.insert(QStringLiteral("isReplacement"), entry.isReplacement);
     return out;
 }
 
