@@ -13,6 +13,7 @@
 
 class PageTable;
 class QProgressBar;
+class QCloseEvent;
 
 class MainWindow : public QMainWindow, private Ui::MainWindow
 {
@@ -25,8 +26,12 @@ public:
 
     void inicialiseTable();
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private:
     void openAdditionalWindow();
+    void openKanbanWindow();
     void openDrillDownWindow(const DrillDownRequest &request);
     void setBlueprintUploadBusy(bool busy);
     void setTechProcessFilesUploadBusy(bool busy);

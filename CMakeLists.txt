@@ -42,6 +42,32 @@ file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/include/Helps/*.h"
 )
 
+# Демо-доска внедрения партий. Собирается в тот же exe, но открывается
+# отдельным окном по кнопке в главном окне.
+set(KANBAN_DEMO_DIR "${CMAKE_SOURCE_DIR}/kanban_demo/src")
+list(APPEND PROJECT_SOURCES
+  "${KANBAN_DEMO_DIR}/DemoData.cpp"
+  "${KANBAN_DEMO_DIR}/Theme.cpp"
+  "${KANBAN_DEMO_DIR}/PartCard.cpp"
+  "${KANBAN_DEMO_DIR}/BoardColumn.cpp"
+  "${KANBAN_DEMO_DIR}/DetailPanel.cpp"
+  "${KANBAN_DEMO_DIR}/ReasonDialog.cpp"
+  "${KANBAN_DEMO_DIR}/NewBatchDialog.cpp"
+  "${KANBAN_DEMO_DIR}/SummaryDialog.cpp"
+  "${KANBAN_DEMO_DIR}/KanbanWindow.cpp"
+)
+list(APPEND PROJECT_HEADERS
+  "${KANBAN_DEMO_DIR}/DemoData.h"
+  "${KANBAN_DEMO_DIR}/Theme.h"
+  "${KANBAN_DEMO_DIR}/PartCard.h"
+  "${KANBAN_DEMO_DIR}/BoardColumn.h"
+  "${KANBAN_DEMO_DIR}/DetailPanel.h"
+  "${KANBAN_DEMO_DIR}/ReasonDialog.h"
+  "${KANBAN_DEMO_DIR}/NewBatchDialog.h"
+  "${KANBAN_DEMO_DIR}/SummaryDialog.h"
+  "${KANBAN_DEMO_DIR}/KanbanWindow.h"
+)
+
 set(PROJECT_RESOURCES
   "${CMAKE_SOURCE_DIR}/resources/resources.qrc"
 )
@@ -57,6 +83,7 @@ target_include_directories(app PRIVATE
     "${CMAKE_SOURCE_DIR}/include/Lan"
     "${CMAKE_SOURCE_DIR}/include/Helps"
     ${THIRD_PARTY_INCLUDE_DIR}
+    "${KANBAN_DEMO_DIR}"
 
 )
 

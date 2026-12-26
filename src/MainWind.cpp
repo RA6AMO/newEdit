@@ -1,8 +1,11 @@
 #include "MainWind.h"
 
 #include "pageTable.h"
+#include "KanbanWindow.h"
+#include "Theme.h"
 
 #include <QPushButton>
+#include <QCloseEvent>
 #include <QLineEdit>
 #include <QLabel>
 #include <QGuiApplication>
@@ -18,6 +21,20 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     : QMainWindow(parent), apiConnectionPTR(apiConnectionPTR)
 {
     setupUi(this);
+
+    auto *kanbanButton = new QPushButton(QStringLiteral("Доска внедрения"), this);
+    kanbanButton->setObjectName(QStringLiteral("kanbanButton"));
+    kanbanButton->setCursor(Qt::PointingHandCursor);
+    kanbanButton->setToolTip(QStringLiteral("Открыть доску внедрения партий"));
+    kanbanButton->setStyleSheet(QStringLiteral(
+        "QPushButton { background:#2563EB; color:#FFFFFF; border:none; border-radius:6px;"
+        " padding:6px 14px; font-weight:600; }"
+        "QPushButton:hover { background:#1D4ED8; }"));
+    if (horizontalLayout_3) {
+        horizontalLayout_3->insertWidget(4, kanbanButton);
+    }
+    connect(kanbanButton, &QPushButton::clicked, this, &MainWindow::openKanbanWindow);
+
     if (gridLayout_2) {
         // Верхняя панель и прогрессбар должны оставаться по высоте содержимого,
         // а всё лишнее пространство должно уходить в центральный splitter.
@@ -151,6 +168,31 @@ void MainWindow::openAdditionalWindow()
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->show();
     window->inicialiseTable();
+}
+
+void MainWindow::openKanbanWindow()
+{
+    static QPointer<KanbanWindow> kanbanWindow;
+
+    if (!kanbanWindow) {
+        kanbanWindow = new KanbanWindow(this);
+        kanbanWindow->setAttribute(Qt::WA_DeleteOnClose);
+        kanbanWindow->setStyleSheet(Theme::styleSheet());
+    }
+
+    kanbanWindow->show();
+    kanbanWindow->setWindowState(kanbanWindow->windowState() & ~Qt::WindowMinimized);
+    kanbanWindow->raise();
+    kanbanWindow->activateWindow();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    const auto boards = findChildren<KanbanWindow *>();
+    for (KanbanWindow *board : boards) {
+        board->close();
+    }
+    QMainWindow::closeEvent(event);
 }
 
 void MainWindow::openDrillDownWindow(const DrillDownRequest &request)
