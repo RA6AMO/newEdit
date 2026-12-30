@@ -1,3 +1,5 @@
+#include "StockWindow.h"
+#include "Domain/CutterTypeRegistry.h"
 #include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
 
 #include "Dialogs_for_row_add/BlueprintAdd.h"
@@ -566,10 +568,21 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
 
         QMenu menu(m_tableView);
         QAction *copyAction = menu.addAction(QStringLiteral("Копировать"));
+        quint64 stockId = 0;
+        QAction *stockAction = nullptr;
+        QString catalog = normalizedTableName;
+        for (const auto &entry : cutterTypeRegistryEntries())
+            if (catalog == entry.tableName) catalog = entry.baseTableName;
+        const bool detail = catalog == "details_catalog";
+        if (!rowIsDeleted && getRowIdForIndex(index,stockId)) {
+            if (detail) stockAction = menu.addAction(QStringLiteral("Оснастка для этой детали"));
+            else if (isKnownInstrumentTableName(catalog) && catalog != "tool_insert_compatibility_catalog")
+                stockAction = menu.addAction(QStringLiteral("Склад • выдача, возврат и история"));
+        }
         QAction *editAction = nullptr;
         const bool allowEdit = !isServerManagedObjectInterfaceBindingField(normalizedTableName, desc.dbName)
             || isEditableViaInterfaceLookup(normalizedTableName, desc.dbName);
-        if (allowEdit) {
+        if (allowEdit && desc.dbName!="qty_in_use" && desc.dbName!="qty_on_stock") {
             editAction = menu.addAction(QStringLiteral("Изменить"));
         }
         QAction *deleteAction = nullptr;
@@ -585,6 +598,11 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             break;
         }
 
+        if (picked == stockAction) {
+            if (detail) StockWindow::openFor(m_tableView,{},int(stockId));
+            else StockWindow::openFor(m_tableView,catalog+":"+QString::number(stockId));
+            break;
+        }
         if (picked == copyAction) {
             if (type == TableColumnType::Image) {
                 if (!m_imageRequestController || !m_tableModel || !m_tableView) {

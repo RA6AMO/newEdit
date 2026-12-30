@@ -1,3 +1,4 @@
+#include "StockWindow.h"
 #include "LTreeWidget.h"
 #include "Domain/CutterTypeRegistry.h"
 
@@ -39,6 +40,8 @@ std::vector<TreeStruct> buildTreeNodes()
     std::vector<TreeStruct> nodes = {
         {"Инструменты", 0, kInstrumentRootNodeId},
         {"Оснастка", 0, kToolingRootNodeId},
+        {"Инструментальная", kToolingRootNodeId, -13002},
+        {"Станочная", kToolingRootNodeId, -13003},
         {"Интерфейсы и связи", kToolingRootNodeId, kToolingInterfacesGroupNodeId},
         {"Интерфейсы", kToolingInterfacesGroupNodeId, 19},
         {"Связи объектов и интерфейсов", kToolingInterfacesGroupNodeId, 20},
@@ -48,6 +51,13 @@ std::vector<TreeStruct> buildTreeNodes()
         {"Версии техпроцессов", 5, 6}
     };
 
+    int nextId = -14000;
+    const auto groups = StockWindow::kinds();
+    for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
+        const int group = nextId--;
+        nodes.push_back({it.key(),-13003,group});
+        for (const auto &kind : it.value()) nodes.push_back({kind,group,nextId--});
+    }
     const auto &catalogRoots = instrumentCatalogRootEntries();
     nodes.reserve(nodes.size()
                   + 1
@@ -57,7 +67,7 @@ std::vector<TreeStruct> buildTreeNodes()
     for (const InstrumentCatalogRootEntry &entry : catalogRoots) {
         int parentId = kInstrumentRootNodeId;
         if (isToolingCatalogRoot(entry)) {
-            parentId = kToolingRootNodeId;
+            parentId = -13002;
         } else if (isTurningCatalogRoot(entry)) {
             if (!turningGroupInserted) {
                 nodes.push_back({QStringLiteral("Токарный инструмент"),
@@ -161,6 +171,10 @@ void LTreeWidget::onItemClicked(QTreeWidgetItem *item, int column)
 
     const int nodeId = item->data(0, NodeIdRole).toInt();
 
+    if (nodeId <= -14000 && item->childCount()==0) {
+        StockWindow::openFor(this,{},0,item->parent()->text(0),item->text(0));
+        return;
+    }
     if (nodeId > 0) {
         currentSelectedNodeId = nodeId;
         std::vector<int> leaves = getAllLeaves(item);

@@ -1,3 +1,4 @@
+#include "StockWindow.h"
 #include "MainWind.h"
 
 #include "pageTable.h"
@@ -95,6 +96,10 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
 {
     WorkshopStyle::applyToApplication();
     setupUi(this);
+    auto *stock = new QPushButton(tr("Склад и оснастка"),this);
+    horizontalLayout_3->insertWidget(2,stock);
+    connect(stock,&QPushButton::clicked,this,[this]{ StockWindow::openFor(this); });
+
     if (menuBar() && menuBar()->actions().isEmpty()) {
         menuBar()->hide();
     }
