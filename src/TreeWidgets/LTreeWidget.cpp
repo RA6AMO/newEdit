@@ -5,6 +5,9 @@
 #include <QHeaderView>
 #include <QMessageBox>
 
+QIcon toolIcon(int id);
+QIcon fixtureIcon(const QString &kind);
+
 struct TreeStruct
 {
     QString name;
@@ -143,6 +146,7 @@ void LTreeWidget::iniTree()
     for (const auto &node : treeNodes) {
         auto *item = new QTreeWidgetItem();
         item->setText(0, node.name);
+        item->setIcon(0, node.id <= -14000 ? fixtureIcon(node.name) : toolIcon(node.id));
         item->setData(0, ParentIdRole, node.parent_id); // ID родителя
         item->setData(0, NodeIdRole, node.id);          // ID самого узла
         itemMap[node.id] = item;

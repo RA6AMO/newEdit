@@ -25,70 +25,6 @@
 #include <QTreeWidgetItem>
 #include <QTreeWidgetItemIterator>
 
-namespace {
-
-WorkshopStyle::Icon treeIconKind(const QTreeWidgetItem *item)
-{
-    if (!item) {
-        return WorkshopStyle::Icon::TreeDocument;
-    }
-
-    const QString text = item->text(0);
-    const auto has = [&text](const QString &needle) {
-        return text.contains(needle, Qt::CaseInsensitive);
-    };
-
-    if (has(QStringLiteral("Чертеж"))) {
-        return WorkshopStyle::Icon::TreeDrawing;
-    }
-    if (has(QStringLiteral("Техпроцесс")) || has(QStringLiteral("Версии"))) {
-        return WorkshopStyle::Icon::TreeDocument;
-    }
-    if (has(QStringLiteral("Детал"))) {
-        return WorkshopStyle::Icon::TreePart;
-    }
-    if (has(QStringLiteral("Инструмент")) || has(QStringLiteral("Токарн"))) {
-        return WorkshopStyle::Icon::TreeTool;
-    }
-    if (has(QStringLiteral("Оснастк"))) {
-        return WorkshopStyle::Icon::TreeFolder;
-    }
-    if (has(QStringLiteral("Интерфейс")) || has(QStringLiteral("Связ"))) {
-        return WorkshopStyle::Icon::TreeLink;
-    }
-    if (item->childCount() > 0) {
-        return WorkshopStyle::Icon::TreeFolder;
-    }
-
-    QString context;
-    for (const QTreeWidgetItem *parent = item->parent(); parent; parent = parent->parent()) {
-        context += QLatin1Char(' ');
-        context += parent->text(0);
-    }
-    if (context.contains(QStringLiteral("Инструмент"), Qt::CaseInsensitive)
-        || context.contains(QStringLiteral("Токарн"), Qt::CaseInsensitive)
-        || context.contains(QStringLiteral("Оснастк"), Qt::CaseInsensitive)) {
-        return WorkshopStyle::Icon::TreeTool;
-    }
-    return WorkshopStyle::Icon::TreeDocument;
-}
-
-void applyTreeIcons(QTreeWidget *tree)
-{
-    if (!tree) {
-        return;
-    }
-    for (QTreeWidgetItemIterator it(tree); *it; ++it) {
-        QTreeWidgetItem *item = *it;
-        if (!item) {
-            continue;
-        }
-        item->setIcon(0, WorkshopStyle::icon(treeIconKind(item)));
-    }
-}
-
-} // namespace
-
 int MainWindow::s_openWindows = 0;
 
 MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
@@ -139,7 +75,7 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
             return;
         }
         button->setIcon(WorkshopStyle::icon(iconKind));
-        button->setIconSize(QSize(16, 16));
+        button->setIconSize(QSize(20, 20));
         button->setCursor(Qt::PointingHandCursor);
     };
     prepareToolButton(addItem, WorkshopStyle::Icon::Add);
@@ -180,11 +116,11 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     // НЕ создаём второй LTreeWidget (иначе он будет ребёнком treeWidget и может привести к double-delete).
     Ltree = treeWidget;
     if (treeWidget) {
-        treeWidget->setIconSize(QSize(16, 16));
+        treeWidget->setIconSize(QSize(20, 20));
         treeWidget->setUniformRowHeights(true);
         treeWidget->setIndentation(16);
         treeWidget->setAnimated(false);
-        applyTreeIcons(treeWidget);
+
     }
 
     // TableInteract создаётся с parent = this, Qt автоматически удалит его при разрушении MainWindow
