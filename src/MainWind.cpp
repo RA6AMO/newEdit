@@ -1,5 +1,6 @@
 #include "StockWindow.h"
 #include "MainWind.h"
+#include "BranchHelp.h"
 
 #include "pageTable.h"
 #include "KanbanWindow.h"
@@ -35,6 +36,19 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     auto *stock = new QPushButton(tr("Склад и оснастка"),this);
     horizontalLayout_3->insertWidget(2,stock);
     connect(stock,&QPushButton::clicked,this,[this]{ StockWindow::openFor(this); });
+
+    m_branchHelpButton = new QPushButton(tr("Инструкция"), this);
+    m_branchHelpButton->setObjectName(QStringLiteral("branchHelpButton"));
+    m_branchHelpButton->setToolTip(tr("Краткая инструкция для текущего раздела"));
+    m_branchHelpButton->setCursor(Qt::PointingHandCursor);
+    m_branchHelpButton->setAutoDefault(false);
+    m_branchHelpButton->hide();
+    if (horizontalLayout_3) {
+        horizontalLayout_3->insertWidget(3, m_branchHelpButton);
+    }
+    connect(m_branchHelpButton, &QPushButton::clicked, this, [this] {
+        BranchHelp::show(this, m_currentBranchNodeId);
+    });
 
     if (menuBar() && menuBar()->actions().isEmpty()) {
         menuBar()->hide();
@@ -86,7 +100,7 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     if (auto *mainSplitter = findChild<QSplitter *>(QStringLiteral("splitter_2"))) {
         mainSplitter->setChildrenCollapsible(false);
         mainSplitter->setHandleWidth(5);
-        mainSplitter->setSizes({250, qMax(1, width() - 250)});
+        mainSplitter->setSizes({300, qMax(1, width() - 300)});
     }
     m_progressBarMain = findChild<QProgressBar *>(QStringLiteral("progressBarMain"));
     resetBlueprintUploadUi();
@@ -145,6 +159,10 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     pageTable = new PageTable(spinBoxPages, spinBoxRow, lineEditSuit, this);
 
     connect(Ltree, &LTreeWidget::itemClicked, tableInteract, &TableInteract::tableInitializer);
+    connect(Ltree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
+        updateBranchHelpButton(item ? item->data(0, LTreeWidget::NodeIdRole).toInt() : 0);
+    });
+    connect(tableInteract, &TableInteract::tableActivated, this, &MainWindow::updateBranchHelpButton);
     connect(addItem, &QPushButton::clicked, tableInteract, &TableInteract::addRowFromButton);
     connect(addFilters, &QPushButton::clicked, tableInteract, &TableInteract::showFiltersDlg);
     if (findByIDButton && lineEditID) {
@@ -292,6 +310,14 @@ void MainWindow::openDrillDownWindow(const DrillDownRequest &request)
     if (window->tableInteract) {
         window->tableInteract->executeDrillDown(request);
     }
+}
+
+void MainWindow::updateBranchHelpButton(int nodeId)
+{
+    m_currentBranchNodeId = nodeId;
+    const auto entry = BranchHelp::entryForNode(nodeId);
+    m_branchHelpButton->setVisible(!entry.title.isEmpty());
+    m_branchHelpButton->setToolTip(tr("Инструкция — %1").arg(entry.title));
 }
 
 MainWindow::~MainWindow()

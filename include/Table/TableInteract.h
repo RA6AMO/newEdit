@@ -62,6 +62,7 @@ public slots:
     void onRangeChanged(int offset, int limit, int page, int rowsPerPage);
 
 signals:
+    void tableActivated(int nodeId);
     // Передаём в PageTable количество подходящих строк (totalCount), пришедшее с сервера.
     void totalCountChanged(qint64 totalCount);
 

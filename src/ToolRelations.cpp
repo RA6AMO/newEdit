@@ -1,4 +1,5 @@
 #include "ToolRelations.h"
+#include "BranchHelp.h"
 #include "Domain/CutterTypeRegistry.h"
 #include "Lan/RowAddConnector.h"
 #include "Table/TableInteract.h"
@@ -202,6 +203,10 @@ public:
         search->setPlaceholderText("Найти по названию, типу или номеру");
         search->setClearButtonEnabled(true);
         bar->addWidget(group);bar->addWidget(search,1);bar->addWidget(refresh);bar->addWidget(add);
+        auto help = new QPushButton(tr("Инструкция"));
+        help->setAutoDefault(false);
+        bar->addWidget(help);
+        connect(help, &QPushButton::clicked, this, [this] { BranchHelp::show(this, -13004); });
         auto split=new QSplitter;
         root->addWidget(split,1);
         list->setIconSize(QSize(20,20));

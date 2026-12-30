@@ -13,6 +13,7 @@
 
 class PageTable;
 class QProgressBar;
+class QPushButton;
 class QCloseEvent;
 
 class MainWindow : public QMainWindow, private Ui::MainWindow
@@ -33,6 +34,7 @@ private:
     void openAdditionalWindow();
     void openKanbanWindow();
     void openDrillDownWindow(const DrillDownRequest &request);
+    void updateBranchHelpButton(int nodeId);
     void setBlueprintUploadBusy(bool busy);
     void setTechProcessFilesUploadBusy(bool busy);
     void setTechProcessFilesEditUploadBusy(bool busy);
@@ -62,6 +64,8 @@ private:
     // Контроллер пагинации (page/rows/total) и синхронизация spinBox/lineEdit.
     QPointer<PageTable> pageTable;
     QPointer<QProgressBar> m_progressBarMain;
+    QPointer<QPushButton> m_branchHelpButton;
+    int m_currentBranchNodeId = 0;
     bool m_blueprintUploadBusyCursorOwned = false;
     bool m_blueprintUploadBusy = false;
     bool m_techProcessFilesUploadBusy = false;

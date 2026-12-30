@@ -31,6 +31,7 @@
 
 ## Как проследить запрос
 
+- **Инструкции по веткам.** [BranchHelp.h](include/BranchHelp.h) хранит тексты по ID узла. [MainWind.cpp](src/MainWind.cpp) показывает кнопку по выбору в дереве и сигналу `TableInteract::tableActivated` при переходе к таблице. В окнах [подбора](src/ToolRelations.cpp) и [станочной оснастки](src/StockWindow.cpp) есть свои кнопки для тех же подсказок.
 - **Термопатроны.** [LTreeWidget](src/TreeWidgets/LTreeWidget.cpp) выводит узел 21004 прямо под «Оснастка → Инструментальная». В [реестре](src/Domain/CutterTypeRegistry.cpp) его родитель по-прежнему 21 («Все патроны»), таблица `spindle_tool_holder_catalog`, тип `shrink_fit_holder`. Оформление уровней задают `TreeVisualDelegate` и `drawBranches`.
 
 - **Связи инструмента.** Узел −13004 открывает подбор. При добавлении через узлы 18, 19 и 20 открываются формы для пластины, интерфейса и привязки соответственно. Из контекстного меню передаётся ключ выбранной позиции. Для чтения окно отправляет POST /stock с действием `relations`. Сервер вызывает `relation_catalog()` из V45. Для создания записей окно использует `RowAddConnector`.

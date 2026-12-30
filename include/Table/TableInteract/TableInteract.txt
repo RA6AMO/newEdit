@@ -10,6 +10,7 @@ TableInteract — фасад для взаимодействия с таблиц
    - findByIdRequested(const QString &idText)
    - executeDrillDown(const DrillDownRequest &request)
    - onRangeChanged(int offset, int limit, int page, int rowsPerPage)
+   - tableActivated(int nodeId) сообщает главному окну, для какой таблицы показать инструкцию.
    - сигналы: totalCountChanged, requestResetToFirstPage, requestEmitCurrentRange,
      requestOpenDrillDownWindow, infoMessageChanged,
      busy/progress-сигналы загрузки/скачивания чертежей и файлов техпроцессов.

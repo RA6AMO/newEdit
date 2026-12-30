@@ -1,4 +1,5 @@
 #include "StockWindow.h"
+#include "BranchHelp.h"
 #include "adressConfig.h"
 #include "Table/TableInteract.h"
 #include <QNetworkAccessManager>
@@ -26,6 +27,14 @@ StockWindow::StockWindow(QWidget *parent) : QDialog(parent),network(new QNetwork
     };
     stockLayout = page(tr("Остатки и выдача"));
     fixtureLayout = page(tr("Станочная оснастка"));
+    auto fixtureHelp = new QPushButton(tr("Инструкция"));
+    fixtureHelp->setAutoDefault(false);
+    tabs->setCornerWidget(fixtureHelp);
+    fixtureHelp->hide();
+    connect(tabs, &QTabWidget::currentChanged, this, [fixtureHelp](int index) {
+        fixtureHelp->setVisible(index == 1);
+    });
+    connect(fixtureHelp, &QPushButton::clicked, this, [this] { BranchHelp::show(this, -13003); });
     staffLayout = page(tr("Сотрудники"));
     buildStock();
     buildFixtures();

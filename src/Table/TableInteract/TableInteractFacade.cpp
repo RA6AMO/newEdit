@@ -130,6 +130,9 @@ void TableInteract::tableInitializer(int nodeId)
         return;
     }
 
+    if (nodeId == 10000) return;
+    emit tableActivated(nodeId);
+
     // Если пользователь кликнул ту же таблицу повторно — это "refresh":
     // не трогаем колонки, просто заново запрашиваем текущий диапазон.
     if (nodeId == m_currentNodeId) {
@@ -137,9 +140,6 @@ void TableInteract::tableInitializer(int nodeId)
         emit requestEmitCurrentRange();
         return;
     }
-
-    //10000 id of all instrumments
-    if (nodeId == 10000) return;
 
     tableModel->clear();
     m_currentNodeId = nodeId;
