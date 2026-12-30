@@ -167,6 +167,8 @@ QHash<QString, FieldRule> buildDrillingRules()
     rules.insert(QStringLiteral("countersink_angle_deg"), positiveDoubleRule());
     rules.insert(QStringLiteral("min_diameter_mm"), positiveDoubleRule());
     rules.insert(QStringLiteral("step_increment_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("neck_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("neck_length_mm"), positiveDoubleRule());
     return rules;
 }
 
@@ -219,6 +221,8 @@ QHash<QString, FieldRule> buildMillingRules()
     rules.insert(QStringLiteral("taper_angle_deg"), scaledDoubleRule());
     rules.insert(QStringLiteral("max_ramp_angle_deg"), scaledDoubleRule());
     rules.insert(QStringLiteral("helix_angle_deg"), scaledDoubleRule());
+    rules.insert(QStringLiteral("neck_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("neck_length_mm"), positiveDoubleRule());
 
     return rules;
 }
@@ -241,6 +245,8 @@ QHash<QString, FieldRule> buildReamerRules()
     rules.insert(QStringLiteral("flute_length_mm"), positiveDoubleRule());
     rules.insert(QStringLiteral("lead_length_mm"), positiveDoubleRule());
     rules.insert(QStringLiteral("reaming_allowance_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("neck_diameter_mm"), positiveDoubleRule());
+    rules.insert(QStringLiteral("neck_length_mm"), positiveDoubleRule());
     return rules;
 }
 
