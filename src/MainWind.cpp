@@ -3,47 +3,148 @@
 #include "pageTable.h"
 #include "KanbanWindow.h"
 #include "Theme.h"
+#include "WorkshopStyle.h"
 
+#include <QAbstractItemView>
+#include <QAction>
 #include <QPushButton>
 #include <QCloseEvent>
+#include <QHeaderView>
 #include <QLineEdit>
 #include <QLabel>
 #include <QGuiApplication>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
+#include <QSize>
 #include <QSplitter>
+#include <QStatusBar>
+#include <QTreeWidgetItem>
+#include <QTreeWidgetItemIterator>
+
+namespace {
+
+WorkshopStyle::Icon treeIconKind(const QTreeWidgetItem *item)
+{
+    if (!item) {
+        return WorkshopStyle::Icon::TreeDocument;
+    }
+
+    const QString text = item->text(0);
+    const auto has = [&text](const QString &needle) {
+        return text.contains(needle, Qt::CaseInsensitive);
+    };
+
+    if (has(QStringLiteral("Чертеж"))) {
+        return WorkshopStyle::Icon::TreeDrawing;
+    }
+    if (has(QStringLiteral("Техпроцесс")) || has(QStringLiteral("Версии"))) {
+        return WorkshopStyle::Icon::TreeDocument;
+    }
+    if (has(QStringLiteral("Детал"))) {
+        return WorkshopStyle::Icon::TreePart;
+    }
+    if (has(QStringLiteral("Инструмент")) || has(QStringLiteral("Токарн"))) {
+        return WorkshopStyle::Icon::TreeTool;
+    }
+    if (has(QStringLiteral("Оснастк"))) {
+        return WorkshopStyle::Icon::TreeFolder;
+    }
+    if (has(QStringLiteral("Интерфейс")) || has(QStringLiteral("Связ"))) {
+        return WorkshopStyle::Icon::TreeLink;
+    }
+    if (item->childCount() > 0) {
+        return WorkshopStyle::Icon::TreeFolder;
+    }
+
+    QString context;
+    for (const QTreeWidgetItem *parent = item->parent(); parent; parent = parent->parent()) {
+        context += QLatin1Char(' ');
+        context += parent->text(0);
+    }
+    if (context.contains(QStringLiteral("Инструмент"), Qt::CaseInsensitive)
+        || context.contains(QStringLiteral("Токарн"), Qt::CaseInsensitive)
+        || context.contains(QStringLiteral("Оснастк"), Qt::CaseInsensitive)) {
+        return WorkshopStyle::Icon::TreeTool;
+    }
+    return WorkshopStyle::Icon::TreeDocument;
+}
+
+void applyTreeIcons(QTreeWidget *tree)
+{
+    if (!tree) {
+        return;
+    }
+    for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+        QTreeWidgetItem *item = *it;
+        if (!item) {
+            continue;
+        }
+        item->setIcon(0, WorkshopStyle::icon(treeIconKind(item)));
+    }
+}
+
+} // namespace
 
 int MainWindow::s_openWindows = 0;
 
 MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     : QMainWindow(parent), apiConnectionPTR(apiConnectionPTR)
 {
+    WorkshopStyle::applyToApplication();
     setupUi(this);
-
-    auto *kanbanButton = new QPushButton(QStringLiteral("Доска внедрения"), this);
-    kanbanButton->setObjectName(QStringLiteral("kanbanButton"));
-    kanbanButton->setCursor(Qt::PointingHandCursor);
-    kanbanButton->setToolTip(QStringLiteral("Открыть доску внедрения партий"));
-    kanbanButton->setStyleSheet(QStringLiteral(
-        "QPushButton { background:#2563EB; color:#FFFFFF; border:none; border-radius:6px;"
-        " padding:6px 14px; font-weight:600; }"
-        "QPushButton:hover { background:#1D4ED8; }"));
-    if (horizontalLayout_3) {
-        horizontalLayout_3->insertWidget(4, kanbanButton);
+    if (menuBar() && menuBar()->actions().isEmpty()) {
+        menuBar()->hide();
     }
-    connect(kanbanButton, &QPushButton::clicked, this, &MainWindow::openKanbanWindow);
+    if (statusBar()) {
+        statusBar()->setSizeGripEnabled(true);
+        statusBar()->setFixedHeight(24);
+    }
 
     if (gridLayout_2) {
+        gridLayout_2->setContentsMargins(8, 8, 8, 6);
+        gridLayout_2->setSpacing(6);
         // Верхняя панель и прогрессбар должны оставаться по высоте содержимого,
         // а всё лишнее пространство должно уходить в центральный splitter.
         gridLayout_2->setRowStretch(0, 0);
         gridLayout_2->setRowStretch(1, 1);
         gridLayout_2->setRowStretch(2, 0);
     }
+    if (gridLayout) {
+        gridLayout->setContentsMargins(0, 0, 0, 0);
+        gridLayout->setSpacing(6);
+    }
+    if (horizontalLayout_3) {
+        horizontalLayout_3->setContentsMargins(8, 6, 8, 6);
+        horizontalLayout_3->setSpacing(6);
+    }
+    if (horizontalLayout) {
+        horizontalLayout->setContentsMargins(0, 0, 0, 0);
+        horizontalLayout->setSpacing(6);
+    }
+    if (horizontalLayout_4) {
+        horizontalLayout_4->setContentsMargins(0, 0, 0, 0);
+        horizontalLayout_4->setSpacing(0);
+    }
+
+    const auto prepareToolButton = [](QPushButton *button, WorkshopStyle::Icon iconKind) {
+        if (!button) {
+            return;
+        }
+        button->setIcon(WorkshopStyle::icon(iconKind));
+        button->setIconSize(QSize(16, 16));
+        button->setCursor(Qt::PointingHandCursor);
+    };
+    prepareToolButton(addItem, WorkshopStyle::Icon::Add);
+    prepareToolButton(addFilters, WorkshopStyle::Icon::Filter);
+    prepareToolButton(findByIDButton, WorkshopStyle::Icon::Search);
+    prepareToolButton(OpenOtherWindBttn, WorkshopStyle::Icon::OpenWindow);
+
     if (auto *mainSplitter = findChild<QSplitter *>(QStringLiteral("splitter_2"))) {
         mainSplitter->setChildrenCollapsible(false);
+        mainSplitter->setHandleWidth(5);
         mainSplitter->setSizes({250, qMax(1, width() - 250)});
     }
     m_progressBarMain = findChild<QProgressBar *>(QStringLiteral("progressBarMain"));
@@ -53,7 +154,18 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
         auto *idValidator = new QRegularExpressionValidator(QRegularExpression(QStringLiteral("^[0-9]*$")), lineEditID);
         lineEditID->setValidator(idValidator);
         lineEditID->setPlaceholderText(QStringLiteral("ID"));
+        lineEditID->setAlignment(Qt::AlignCenter);
+        lineEditID->setToolTip(QStringLiteral("Введите ID записи и нажмите Enter"));
         lineEditID->clear();
+    }
+    if (lineEditSuit) {
+        lineEditSuit->setAlignment(Qt::AlignCenter);
+    }
+    if (spinBoxPages) {
+        spinBoxPages->setAlignment(Qt::AlignCenter);
+    }
+    if (spinBoxRow) {
+        spinBoxRow->setAlignment(Qt::AlignCenter);
     }
 
     ++s_openWindows;
@@ -62,9 +174,31 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
     // `treeWidget` уже создан из .ui и по факту является `LTreeWidget` (см. MainWindow.ui).
     // НЕ создаём второй LTreeWidget (иначе он будет ребёнком treeWidget и может привести к double-delete).
     Ltree = treeWidget;
+    if (treeWidget) {
+        treeWidget->setIconSize(QSize(16, 16));
+        treeWidget->setUniformRowHeights(true);
+        treeWidget->setIndentation(16);
+        treeWidget->setAnimated(false);
+        applyTreeIcons(treeWidget);
+    }
 
     // TableInteract создаётся с parent = this, Qt автоматически удалит его при разрушении MainWindow
     tableInteract = new TableInteract(tableView,this);
+    if (tableView) {
+        tableView->setAlternatingRowColors(true);
+        tableView->setShowGrid(true);
+        tableView->setIconSize(QSize(18, 18));
+        tableView->setCornerButtonEnabled(false);
+        tableView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        if (QHeaderView *verticalHeader = tableView->verticalHeader()) {
+            verticalHeader->setDefaultSectionSize(28);
+            verticalHeader->setMinimumSectionSize(24);
+        }
+        if (QHeaderView *horizontalHeader = tableView->horizontalHeader()) {
+            horizontalHeader->setMinimumSectionSize(48);
+            horizontalHeader->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        }
+    }
 
     // Контроллер пагинации (страница/строк на странице/подходящих всего).
     pageTable = new PageTable(spinBoxPages, spinBoxRow, lineEditSuit, this);
@@ -118,7 +252,7 @@ MainWindow::MainWindow(apiConnection* apiConnectionPTR, QMainWindow *parent)
                 }
                 infoLabel->setText(message);
                 if (isError) {
-                    infoLabel->setStyleSheet(QStringLiteral("color:#b00020;"));
+                    infoLabel->setStyleSheet(QStringLiteral("color:#B42318; font-weight:600;"));
                 } else {
                     infoLabel->setStyleSheet(QString());
                 }
