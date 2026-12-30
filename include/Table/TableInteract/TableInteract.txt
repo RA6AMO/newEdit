@@ -1,50 +1,141 @@
 TableInteract — фасад для взаимодействия с таблицей в UI.
 
+См. также общую карту проекта: ../../../PROJECT_MAP.md
+
 Назначение
-1) Снаружи предоставляет стабильный публичный API:
+1) Снаружи предоставляет публичный API:
    - tableInitializer(int nodeId)
    - addRowFromButton()
    - showFiltersDlg()
+   - findByIdRequested(const QString &idText)
+   - executeDrillDown(const DrillDownRequest &request)
    - onRangeChanged(int offset, int limit, int page, int rowsPerPage)
-   - сигналы: totalCountChanged, requestResetToFirstPage, requestEmitCurrentRange
+   - сигналы: totalCountChanged, requestResetToFirstPage, requestEmitCurrentRange,
+     requestOpenDrillDownWindow, infoMessageChanged,
+     busy/progress-сигналы загрузки/скачивания чертежей и файлов техпроцессов.
 2) Внутри распределяет логику по контроллерам, сохраняя прежнее поведение.
 
+Фактические пути классов
+- Фасад: src/Table/TableInteract/TableInteractFacade.cpp (реализация TableInteract;
+  заголовок находится в include/Table/TableInteract.h).
+- Контроллеры: src/Table/TableInteract/*.cpp, заголовки подключаются как
+  TableInteract/TableInteract...Controller.h.
+- Дерево: src/TreeWidgets/LTreeWidget.cpp.
+- Главное окно: src/MainWind.cpp.
+
 Кто взаимодействует с TableInteract
-- MainWindow:
-  - вызывает tableInitializer при клике по дереву
-  - вызывает addRowFromButton и showFiltersDlg по кнопкам
-  - подключает PageTable к onRangeChanged
-  - слушает totalCountChanged / requestResetToFirstPage / requestEmitCurrentRange
+- MainWindow (src/MainWind.cpp):
+  - создаёт TableInteract(tableView, this) и PageTable;
+  - подключает LTreeWidget::itemClicked → tableInitializer;
+  - кнопки: addItem → addRowFromButton, addFilters → showFiltersDlg;
+  - findByIDButton и Enter в lineEditID → findByIdRequested;
+  - кнопка «Склад и оснастка» в верхней панели → StockWindow::openFor(this);
+  - PageTable::rangeChanged → onRangeChanged;
+  - слушает totalCountChanged / requestResetToFirstPage / requestEmitCurrentRange;
+  - requestOpenDrillDownWindow → openDrillDownWindow (в новом окне или
+    executeDrillDown в текущем);
+  - infoMessageChanged → label_for_info; busy/progress → прогрессбар и курсор.
 - MainTable:
-  - эмитит события кликов по ячейкам
-  - отдаёт кастомные хедеры
+  - эмитит editCellRequested, cellLeftClicked, cellLeftDoubleClicked,
+    cellRightClicked;
+  - отдаёт кастомные хедеры (CustomHeaderView, RowHeaderView).
 - Коннекторы:
   - TableFillerConnector: описание колонок
   - TableDataConnector: данные строк (чтение)
-  - RowAddConnector: добавление строк
+  - RowAddConnector: добавление строк и staged-файлы техпроцесса
   - CellUpdateConnector: изменение ячеек
   - RowDeleteConnector: удаление/восстановление строк
   - ImageRecipientConnector: изображения
+  - FindByIdConnector: поиск по ID
+  - BlueprintRecipientConnector / BlueprintUpdateConnector: чертежи (получение/обновление)
+  - BlueprintDetailsAddConnector: добавление строки blueprint_details с чертежом
+  - ChangeVersionTechProcessFileConnector: загрузка/изменение файлов версии ТП
+  - TechProcessFilesDownloadConnector: скачивание файлов версии ТП.
 
-Внутренние контроллеры (3–5 классов)
+Внутренние контроллеры
 - TableInteractTableStructureAndViewConfigurationController
-  Ответственность: обработка колонок, делегаты, размеры строк/колонок.
+  (src/Table/TableInteract/TableInteractTableStructureAndViewConfigurationController.cpp)
+  Ответственность: колонки, скрытие служебных полей, делегаты, размеры
+  строк/колонок, drill-down по кликам (blueprint_details_count → узел 4,
+  tech_process_count → узел 5, version_of_process → узел 6), клики по
+  compatible_insert_total_count / compatible_tool_total_count → узел 18
+  (фильтр tool_global_id / insert_global_id), сигнал blueprintIconClicked.
 - TableInteractPaginationFilteringAndDataRequestController
-  Ответственность: фильтры, пагинация, запросы строк, дедуп запросов.
+  (src/Table/TableInteract/TableInteractPaginationFilteringAndDataRequestController.cpp)
+  Ответственность: фильтры, one-shot фильтры (по global_id и из drill-down),
+  пагинация, сортировка, запросы строк, дедуп запросов, фильтр is_deleted,
+  запрос превью изображений small=true.
 - TableInteractCellEditingAndContextMenuWorkflowController
-  Ответственность: клики по ячейкам, контекстное меню, редактирование, delete/restore.
+  (src/Table/TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.cpp)
+  Ответственность: клики по ячейкам, контекстное меню, редактирование,
+  delete/restore, работа с файлами версии ТП.
 - TableInteractImageRequestAndClipboardIntegrationController
-  Ответственность: запросы изображений, модальное окно, копирование в буфер.
+  (src/Table/TableInteract/TableInteractImageRequestAndClipboardIntegrationController.cpp)
+  Ответственность: запросы изображений, модальное окно ImgView, копирование
+  в буфер обмена.
 - TableInteractNewRowCreationWizardController
+  (src/Table/TableInteract/TableInteractNewRowCreationWizardController.cpp)
   Ответственность: мастер добавления строки и отправка new row.
+
+Дерево и новые входы
+- LTreeWidget (src/TreeWidgets/LTreeWidget.cpp) строит узлы из
+  buildTreeNodes(): «Инструменты» (10000), «Оснастка» (-13000), группы
+  «Инструментальная» (-13002) / «Станочная» (-13003), «Связи инструмента»
+  (-13001) с узлами «Подбор и связи» (-13004), «Интерфейсы» (19),
+  «Входы и выходы» (20), «Инструмент и пластины» (18), а также «Детали» (3),
+  «Чертежи» (4), «Техпроцессы» (5), «Версии техпроцессов» (6).
+- Справочники и виды оснастки добавляются динамически: instrumentCatalogRootEntries(),
+  cutterTypeRegistryEntries(), StockWindow::kinds(); листья групп -14000+ открывают
+  StockWindow::openFor(this, {}, 0, группа, вид).
+- Клик по узлу -13004 «Подбор и связи» → showToolRelations(this).
+- Клик по положительному nodeId → itemClicked → tableInitializer; для nodeId 10000
+  таблица не запрашивается.
+- Повторный клик по текущей таблице — refresh текущего диапазона.
+
+Склад (StockWindow)
+- Кнопка «Склад и оснастка» в MainWindow → StockWindow::openFor(this).
+- Контекстное меню строки details_catalog → «Оснастка для этой детали»
+  → StockWindow::openFor(parent, {}, int(stockId)).
+- Контекстное меню известных таблиц инструмента (кроме
+  tool_insert_compatibility_catalog) → «Склад • выдача, возврат и история»
+  → StockWindow::openFor(parent, catalog + ":" + id).
+- Для подтипов инструмента используется baseTableName из
+  cutterTypeRegistryEntries().
+
+Контекстное меню и связи инструмента
+- File-колонка: «Скачать» (requestChangeVersionById(..., "download")) и
+  «Изменить» (только tech_process_versions, intent "edit").
+- Остальные колонки (Image, Blueprint, Integer, Double, Boolean, Date,
+  String, FileWithLink): «Копировать», «Склад…», «Интерфейсы и совместимость…»
+  (showToolRelations(parent, catalog + ":" + id) для строк инструмента),
+  «Изменить» (кроме серверно-управляемых полей object_interface_binding и
+  полей qty_in_use / qty_on_stock), «Удалить» или «Восстановить» по is_deleted.
+- Клик по иконке/тексту File-делегата открывает то же контекстное меню.
+- Двойной клик по Image → запрос изображения для модального окна ImgView.
+- «Копировать» для Image/Blueprint/простых значений, в т.ч. в буфер обмена.
+
+Мастер добавления строки (узлы 18, 19, 20)
+- addRowFromButton → handleRowAddRequested → createNewRowforCurrentTable.
+- Для currentNodeId 18..20 (узлы «Инструмент и пластины», «Интерфейсы»,
+  «Входы и выходы») вместо мастера вызывается
+  showToolRelations(m_tableView, {}, currentNodeId).
+- Иначе — пошаговый мастер по редактируемым колонкам:
+  global_id отправляется NULL; type-поле concrete instrument child
+  заполняется canonical значением из реестра; серверно-управляемые поля
+  и version_of_process пропускаются; для tech_process_catalog запрашивается
+  detail_global_id; File-колонка поддерживает staged-загрузку через
+  RowAddConnector; для blueprint_details используется отдельный сценарий
+  createBlueprintDetailsRow с BlueprintDetailsAddConnector.
 
 Поток данных (упрощённо)
 1) tableInitializer(nodeId) → запрос колонок
 2) колонки получены → настройка делегатов → requestResetToFirstPage
 3) onRangeChanged(...) → запрос строк
-4) строки получены → setRowsPage(...) → пересчёт высот → запрос превью изображений (small)
-5) клики по ячейкам → редактирование/копирование/удаление/модалка изображения
-
-Гарантии совместимости
-- Внешний API и сигналы TableInteract не меняются.
-- Поведение фильтров, пагинации, изображений и редактирования совпадает с прежним.
+4) строки получены → setRowsPage(...) → пересчёт высот → запрос превью
+   изображений (small)
+5) клики по ячейкам → редактирование/копирование/удаление/модалка/склад/
+   связи/контекстное меню
+6) поиск по ID: findByIdRequested → FindByIdConnector → переход на нужный
+   nodeId и one-shot фильтр по global_id
+7) drill-down: drillDownRequested → openDrillDownWindow → executeDrillDown
+   или новое окно MainWindow.
