@@ -1,3 +1,4 @@
+#include "ToolRelations.h"
 #include "StockWindow.h"
 #include "LTreeWidget.h"
 #include "Domain/CutterTypeRegistry.h"
@@ -45,9 +46,10 @@ std::vector<TreeStruct> buildTreeNodes()
         {"Оснастка", 0, kToolingRootNodeId},
         {"Инструментальная", kToolingRootNodeId, -13002},
         {"Станочная", kToolingRootNodeId, -13003},
-        {"Интерфейсы и связи", kToolingRootNodeId, kToolingInterfacesGroupNodeId},
+        {"Связи инструмента", 0, kToolingInterfacesGroupNodeId},
+        {"Подбор и связи", kToolingInterfacesGroupNodeId, -13004},
         {"Интерфейсы", kToolingInterfacesGroupNodeId, 19},
-        {"Связи объектов и интерфейсов", kToolingInterfacesGroupNodeId, 20},
+        {"Входы и выходы", kToolingInterfacesGroupNodeId, 20},
         {"Детали", 0, 3},
         {"Чертежи", 0, 4},
         {"Техпроцессы", 0, 5},
@@ -69,6 +71,10 @@ std::vector<TreeStruct> buildTreeNodes()
     bool turningGroupInserted = false;
     for (const InstrumentCatalogRootEntry &entry : catalogRoots) {
         int parentId = kInstrumentRootNodeId;
+        if (entry.nodeId == 18) {
+            nodes.push_back({"Инструмент и пластины",kToolingInterfacesGroupNodeId,18});
+            continue;
+        }
         if (isToolingCatalogRoot(entry)) {
             parentId = -13002;
         } else if (isTurningCatalogRoot(entry)) {
@@ -147,6 +153,7 @@ void LTreeWidget::iniTree()
         auto *item = new QTreeWidgetItem();
         item->setText(0, node.name);
         item->setIcon(0, node.id <= -14000 ? fixtureIcon(node.name) : toolIcon(node.id));
+        if (node.id==-13004) item->setToolTip(0,tr("Выбрать инструмент, посмотреть и добавить связи"));
         item->setData(0, ParentIdRole, node.parent_id); // ID родителя
         item->setData(0, NodeIdRole, node.id);          // ID самого узла
         itemMap[node.id] = item;
@@ -175,6 +182,7 @@ void LTreeWidget::onItemClicked(QTreeWidgetItem *item, int column)
 
     const int nodeId = item->data(0, NodeIdRole).toInt();
 
+    if (nodeId == -13004) { showToolRelations(this); return; }
     if (nodeId <= -14000 && item->childCount()==0) {
         StockWindow::openFor(this,{},0,item->parent()->text(0),item->text(0));
         return;

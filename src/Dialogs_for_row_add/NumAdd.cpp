@@ -158,7 +158,7 @@ EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& f
             req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
             req.setTransferTimeout(15000);
             req.setRawHeader("token",QSettings("App","Client").value(TOKEN_KEY).toByteArray());
-            auto reply=net.post(req,QByteArrayLiteral(R"({"action":"list"})"));
+            auto reply=net.post(req,QByteArrayLiteral(R"({"action":"relations"})"));
             search.setEnabled(false);
             connect(reply,&QNetworkReply::finished,&picker,[&]{
                 search.setEnabled(true);
@@ -169,7 +169,9 @@ EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& f
                     const auto key=obj["key"].toString();
                     if(!id) continue;
                     if(lookupField=="insert_global_id" && !key.contains("_insert_catalog")) continue;
-                    if(lookupField=="tool_global_id" && (key.contains("_insert_catalog")||key.startsWith("spindle_"))) continue;
+                    if(lookupField=="owner_global_id" && (key.contains("_insert_catalog") || key.startsWith("turning_holder"))) continue;
+                    static const QStringList tools={"milling_tool","special_milling_tool","turning_holder","drilling_tool","thread_milling_tool"};
+                    if(lookupField=="tool_global_id" && !tools.contains(key.section("_catalog:",0,0))) continue;
                     auto row=new QListWidgetItem(obj["name"].toString()+"   •   "+obj["category"].toString()+"   №"+QString::number(id),&list);
                     row->setData(Qt::UserRole,id);
                 }

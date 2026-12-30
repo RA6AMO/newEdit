@@ -1,3 +1,4 @@
+#include "ToolRelations.h"
 #include "TableInteract/TableInteractNewRowCreationWizardController.h"
 
 #include "Dialogs_for_row_add/BlueprintAdd.h"
@@ -349,6 +350,10 @@ void TableInteractNewRowCreationWizardController::createNewRowforCurrentTable()
     row.table = tableName;
     const int currentNodeId = m_currentNodeId ? *m_currentNodeId : -1;
 
+    if (currentNodeId>=18 && currentNodeId<=20) {
+        showToolRelations(m_tableView,{},currentNodeId);
+        return;
+    }
     for (const ColumnDescriptor &c : columns) {
         if (shouldSkipColumnOnRowCreate(normalizedTableName, c)) {
             continue;

@@ -1,3 +1,4 @@
+#include "ToolRelations.h"
 #include "StockWindow.h"
 #include "Domain/CutterTypeRegistry.h"
 #include "TableInteract/TableInteractCellEditingAndContextMenuWorkflowController.h"
@@ -579,6 +580,9 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             else if (isKnownInstrumentTableName(catalog) && catalog != "tool_insert_compatibility_catalog")
                 stockAction = menu.addAction(QStringLiteral("Склад • выдача, возврат и история"));
         }
+        QAction *relationsAction = nullptr;
+        if (stockAction && !detail)
+            relationsAction = menu.addAction(QStringLiteral("Интерфейсы и совместимость…"));
         QAction *editAction = nullptr;
         const bool allowEdit = !isServerManagedObjectInterfaceBindingField(normalizedTableName, desc.dbName)
             || isEditableViaInterfaceLookup(normalizedTableName, desc.dbName);
@@ -598,6 +602,10 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             break;
         }
 
+        if (picked == relationsAction) {
+            showToolRelations(m_tableView,catalog+":"+QString::number(stockId));
+            break;
+        }
         if (picked == stockAction) {
             if (detail) StockWindow::openFor(m_tableView,{},int(stockId));
             else StockWindow::openFor(m_tableView,catalog+":"+QString::number(stockId));
