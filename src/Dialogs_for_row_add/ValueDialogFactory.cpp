@@ -175,7 +175,7 @@ EditResult ValueDialogFactory::edit(QWidget* parent,
                     fieldTitle,
                     state,
                     canGoBack,
-                    isLast);
+                    isLast, fieldDbName);
             },
             parent,
             type,

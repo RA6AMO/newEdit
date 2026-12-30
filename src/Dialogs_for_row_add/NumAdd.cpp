@@ -1,3 +1,14 @@
+#include "adressConfig.h"
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
+#include <QListWidget>
+#include <QDialogButtonBox>
+#include <QAction>
+#include <QStyle>
 // NumAdd.cpp
 #include "Dialogs_for_row_add/NumAdd.h"
 #include "Dialogs_for_row_add/DialogUiUtils.h"
@@ -114,10 +125,62 @@ EditResult NumAddDialog::edit(QWidget* parent, const QString& fieldTitle, const 
     return edit(parent, NumberMode::Integer, fieldTitle, initial, canGoBack, isLast);
 }
 
-EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast)
+EditResult NumAddDialog::edit(QWidget* parent, NumberMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast, QString lookupField)
 {
     NumAddDialog dlg(parent);
     dlg.configureForMode(mode);
+    if (lookupField=="owner_global_id" || lookupField=="tool_global_id" || lookupField=="insert_global_id") {
+        auto action=dlg.lineEditWhole->addAction(dlg.style()->standardIcon(QStyle::SP_FileDialogContentsView),QLineEdit::TrailingPosition);
+        action->setToolTip(tr("Выбрать из каталога"));
+        dlg.lineEditWhole->setPlaceholderText(tr("ID или выбор из списка справа"));
+        connect(action,&QAction::triggered,&dlg,[&]{
+            QDialog picker(&dlg);
+            picker.setWindowTitle(tr("Выбор из каталога"));
+            picker.resize(740,520);
+            QVBoxLayout layout(&picker);
+            QLineEdit search;
+            search.setPlaceholderText(tr("Название, тип или глобальный ID"));
+            QListWidget list;
+            layout.addWidget(&search);
+            layout.addWidget(&list);
+            QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+            buttons.button(QDialogButtonBox::Ok)->setText(tr("Выбрать"));
+            buttons.button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
+            layout.addWidget(&buttons);
+            connect(&buttons,&QDialogButtonBox::accepted,&picker,&QDialog::accept);
+            connect(&buttons,&QDialogButtonBox::rejected,&picker,&QDialog::reject);
+            connect(&list,&QListWidget::itemDoubleClicked,&picker,&QDialog::accept);
+            connect(&search,&QLineEdit::textChanged,&list,[&](QString text){
+                for(int i=0;i<list.count();++i) list.item(i)->setHidden(!list.item(i)->text().contains(text,Qt::CaseInsensitive));
+            });
+            QNetworkAccessManager net;
+            QNetworkRequest req(QUrl(QStringLiteral("http://" SERVER_ADDRESS ":" SERVER_PORT "/stock")));
+            req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
+            req.setTransferTimeout(15000);
+            req.setRawHeader("token",QSettings("App","Client").value(TOKEN_KEY).toByteArray());
+            auto reply=net.post(req,QByteArrayLiteral(R"({"action":"list"})"));
+            search.setEnabled(false);
+            connect(reply,&QNetworkReply::finished,&picker,[&]{
+                search.setEnabled(true);
+                if(reply->error()){ QMessageBox::warning(&picker,picker.windowTitle(),reply->errorString());return; }
+                auto result=QJsonDocument::fromJson(reply->readAll()).object();
+                for(QJsonValue obj:result["items"].toArray()){
+                    const auto id=obj["global_id"].toInteger();
+                    const auto key=obj["key"].toString();
+                    if(!id) continue;
+                    if(lookupField=="insert_global_id" && !key.contains("_insert_catalog")) continue;
+                    if(lookupField=="tool_global_id" && (key.contains("_insert_catalog")||key.startsWith("spindle_"))) continue;
+                    auto row=new QListWidgetItem(obj["name"].toString()+"   •   "+obj["category"].toString()+"   №"+QString::number(id),&list);
+                    row->setData(Qt::UserRole,id);
+                }
+                search.setFocus();
+            });
+            if(picker.exec() && list.currentItem() && !list.currentItem()->isHidden()){
+                dlg.checkBox_Nullble->setChecked(false);
+                dlg.setValue(list.currentItem()->data(Qt::UserRole).toLongLong());
+            }
+        });
+    }
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
 
     // Установка начального значения, если валидно

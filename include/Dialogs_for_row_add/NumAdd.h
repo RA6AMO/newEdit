@@ -25,7 +25,7 @@ public:
     std::optional<double> valueDouble() const; // nullopt если невалидно
 
     static EditResult edit(QWidget* parent, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast);
-    static EditResult edit(QWidget* parent, NumberMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast);
+    static EditResult edit(QWidget* parent, NumberMode mode, const QString& fieldTitle, const EditResult& initial, bool canGoBack, bool isLast, QString lookupField = {});
 
 private slots:
     void onBackClicked();
