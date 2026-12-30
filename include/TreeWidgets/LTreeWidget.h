@@ -10,10 +10,13 @@
 #include <map>
 #include <memory>
 
+class QPainter;
+
 class LTreeWidget : public QTreeWidget
 {
     Q_OBJECT
 public:
+    static constexpr int NodeIdRole   = Qt::UserRole + 1;
     explicit LTreeWidget(QWidget *parent = nullptr);
     ~LTreeWidget();
 
@@ -25,6 +28,9 @@ public:
 signals:
     void itemClicked(int nodeId, const QString &nodeName, const std::vector<int> &leaves);
     void itemDoubleClicked(int nodeId, const QString &nodeName);
+
+protected:
+    void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override;
 
 private slots:
     void onItemClicked(QTreeWidgetItem *item, int column);
@@ -51,5 +57,4 @@ private:
     int generateNodeId();
 
     static constexpr int ParentIdRole = Qt::UserRole;
-    static constexpr int NodeIdRole   = Qt::UserRole + 1;
 };

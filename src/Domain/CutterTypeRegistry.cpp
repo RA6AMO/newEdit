@@ -133,7 +133,7 @@ const QVector<InstrumentCatalogRootEntry> kCatalogRoots = {
       QStringLiteral("insert_type") },
     { kSpindleToolHolderCatalogNodeId,
       QStringLiteral("spindle_tool_holder_catalog"),
-      QStringLiteral("Инструментальная оснастка"),
+      QStringLiteral("Все патроны"),
       QStringLiteral("holder_type") },
     { kSpindleColletCatalogNodeId,
       QStringLiteral("spindle_collet_catalog"),

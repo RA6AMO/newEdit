@@ -4,7 +4,13 @@
 #include "Domain/CutterTypeRegistry.h"
 
 #include <QHeaderView>
+#include <QIcon>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPalette>
+#include <QStyle>
+#include <QStyleOptionViewItem>
+#include <QStyledItemDelegate>
 
 QIcon toolIcon(int id);
 QIcon fixtureIcon(const QString &kind);
@@ -20,6 +26,8 @@ namespace {
 
 constexpr int kInstrumentRootNodeId = 10000;
 constexpr int kToolingRootNodeId = -13000;
+constexpr int kInstrumentToolingNodeId = -13002;
+constexpr int kShrinkFitHolderNodeId = 21004;
 constexpr int kToolingInterfacesGroupNodeId = -13001;
 constexpr int kTurningToolsGroupNodeId = -12000;
 
@@ -37,6 +45,34 @@ bool isToolingCatalogRoot(const InstrumentCatalogRootEntry &entry)
         || entry.tableName == QStringLiteral("spindle_adapter_catalog");
 }
 
+class TreeVisualDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        if (index.model()->hasChildren(index)
+            && !(option.state & (QStyle::State_Selected | QStyle::State_MouseOver))) {
+            painter->fillRect(option.rect, QColor(index.parent().isValid() ? "#EFF4F9" : "#DDE8F2"));
+        }
+        QStyledItemDelegate::paint(painter, option, index);
+    }
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::initStyleOption(option, index);
+        if (!index.model()->hasChildren(index)) return;
+
+        const bool root = !index.parent().isValid();
+        option->font.setWeight(root ? QFont::Bold : QFont::DemiBold);
+        option->fontMetrics = QFontMetrics(option->font);
+        option->palette.setColor(QPalette::Text, QColor("#183B5B"));
+    }
+};
+
 } // namespace
 
 std::vector<TreeStruct> buildTreeNodes()
@@ -44,7 +80,7 @@ std::vector<TreeStruct> buildTreeNodes()
     std::vector<TreeStruct> nodes = {
         {"Инструменты", 0, kInstrumentRootNodeId},
         {"Оснастка", 0, kToolingRootNodeId},
-        {"Инструментальная", kToolingRootNodeId, -13002},
+        {"Инструментальная", kToolingRootNodeId, kInstrumentToolingNodeId},
         {"Станочная", kToolingRootNodeId, -13003},
         {"Связи инструмента", 0, kToolingInterfacesGroupNodeId},
         {"Подбор и связи", kToolingInterfacesGroupNodeId, -13004},
@@ -76,7 +112,7 @@ std::vector<TreeStruct> buildTreeNodes()
             continue;
         }
         if (isToolingCatalogRoot(entry)) {
-            parentId = -13002;
+            parentId = kInstrumentToolingNodeId;
         } else if (isTurningCatalogRoot(entry)) {
             if (!turningGroupInserted) {
                 nodes.push_back({QStringLiteral("Токарный инструмент"),
@@ -91,7 +127,10 @@ std::vector<TreeStruct> buildTreeNodes()
 
     const auto &cutterEntries = cutterTypeRegistryEntries();
     for (const CutterTypeRegistryEntry &entry : cutterEntries) {
-        nodes.push_back({entry.treeTitleRu, entry.parentNodeId, entry.nodeId});
+        // Отдельная ветка в навигации. В реестре термопатроны остаются типом патрона.
+        const int parentId = entry.nodeId == kShrinkFitHolderNodeId
+            ? kInstrumentToolingNodeId : entry.parentNodeId;
+        nodes.push_back({entry.treeTitleRu, parentId, entry.nodeId});
     }
 
     return nodes;
@@ -99,6 +138,8 @@ std::vector<TreeStruct> buildTreeNodes()
 
 LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)
 {
+    setItemDelegate(new TreeVisualDelegate(this));
+    setMouseTracking(true);
     //setupContextMenu();
     iniTree();
 
@@ -122,6 +163,24 @@ LTreeWidget::LTreeWidget(QWidget *parent) : QTreeWidget(parent)
 
 LTreeWidget::~LTreeWidget()
 {
+}
+
+void LTreeWidget::drawBranches(QPainter *painter, const QRect &rect,
+                               const QModelIndex &index) const
+{
+    QTreeWidget::drawBranches(painter, rect, index);
+    painter->save();
+    painter->setPen(QColor("#B4C7D8"));
+    int x = rect.right() + 1 - indentation() / 2;
+    for (auto parent = index.parent(); parent.isValid(); parent = parent.parent()) {
+        x -= indentation();
+        painter->drawLine(x, rect.top(), x, rect.bottom());
+    }
+    if (model()->hasChildren(index)) {
+        const QColor accent(index.parent().isValid() ? "#88A8C4" : "#316A99");
+        painter->fillRect(rect.right() - 1, rect.top() + 2, 2, rect.height() - 4, accent);
+    }
+    painter->restore();
 }
 
 void LTreeWidget::setupContextMenu()
