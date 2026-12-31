@@ -368,6 +368,11 @@ EditResult BlueprintAddDialog::edit(QWidget *parent,
 EditResult BlueprintAddDialog::editForUpdate(QWidget *parent, const QString &fieldTitle)
 {
     BlueprintAddDialog dlg(parent);
+    dlg.comboBoxStatus->insertItem(0, tr("Оставить текущий статус"));
+    dlg.comboBoxStatus->setCurrentIndex(0);
+    dlg.lineEditRevision->setPlaceholderText(tr("Оставить текущую ревизию"));
+    dlg.lineEditNameOf->setPlaceholderText(tr("Оставить текущее название"));
+    dlg.textEdit->setPlaceholderText(tr("Оставить текущий комментарий"));
     DialogUiUtils::applyFieldTitle(&dlg, fieldTitle);
     DialogUiUtils::configureNavButtons(dlg.BackBTN, dlg.NextBTN, false, true,
                                         QStringLiteral("Обновить"), QStringLiteral("Обновить"));
@@ -380,7 +385,12 @@ EditResult BlueprintAddDialog::editForUpdate(QWidget *parent, const QString &fie
 
     if (result == ResultNext) {
         out.nav = EditNav::Next;
-        out.setBlueprintPayload(dlg.buildDraft());
+        auto draft = dlg.buildDraft();
+        draft.insert("editMetadata", true);
+        if (dlg.comboBoxStatus->currentIndex() == 0) draft.remove("status");
+        for (const auto key : {"name", "revision", "comment"})
+            if (draft.value(key).toString().isEmpty()) draft.remove(key);
+        out.setBlueprintPayload(draft);
     } else {
         out.nav = EditNav::Cancel;
     }

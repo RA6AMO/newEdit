@@ -75,7 +75,7 @@ void StockWindow::renderMachines(){
 void StockWindow::buildStock(){
     auto search=new QLineEdit;
     search->setObjectName("stockSearch");
-    search->setPlaceholderText(tr("Поиск по названию, категории или ID"));
+    search->setPlaceholderText(tr("Поиск по названию, категории или глобальному ID"));
     stockLayout->addWidget(search);
     auto split=new QSplitter(Qt::Vertical);
     stockLayout->addWidget(split);
@@ -159,9 +159,14 @@ void StockWindow::renderStock(){
     auto filter=findChild<QLineEdit*>("stockSearch")->text().trimmed();
     t->setRowCount(0);
     int row=0;
+    bool numeric = false;
+    const auto id = filter.toLongLong(&numeric);
     for(QJsonValue i:data["items"].toArray()){
-        QStringList cells={i["name"].toString(),i["category"].toString(),i["key"].toString().section(':',-1)};
-        if(!cells.join(" ").contains(filter,Qt::CaseInsensitive)) continue;
+        QStringList cells={i["name"].toString(),i["category"].toString(),i["key"].toString().startsWith("fixture:")
+            ? tr("Осн. %1").arg(i["key"].toString().section(':',-1))
+            : i["global_id"].toVariant().toString()};
+        if (numeric ? !i["global_id"].isDouble() || i["global_id"].toInteger() != id
+                    : !cells.join(" ").contains(filter, Qt::CaseInsensitive)) continue;
         if(i["key"]==key) row=t->rowCount();
         cells<<QString::number(i["stock"].toInt())<<QString::number(i["used"].toInt())<<i["unit"].toString();
         appendRow(t,cells,i.toObject());
