@@ -22,6 +22,8 @@
 #include "TableInteract/TableInteractPaginationFilteringAndDataRequestController.h"
 #include "TableInteract/TableInteractTableStructureAndViewConfigurationController.h"
 
+#include <mutex>
+
 TableInteract::TableInteract(MainTable *tableView, QObject *parent)
     : QObject(parent), tableView(tableView)
 {
@@ -133,31 +135,70 @@ void TableInteract::tableInitializer(int nodeId)
     if (nodeId == 10000) return;
     emit tableActivated(nodeId);
 
-    // Если пользователь кликнул ту же таблицу повторно — это "refresh":
-    // не трогаем колонки, просто заново запрашиваем текущий диапазон.
-    if (nodeId == m_currentNodeId) {
-        m_forceNextDataRequest = true;
-        emit requestEmitCurrentRange();
+    if (nodeId == m_currentNodeId && m_tableStructureLoading) {
+        // Повторный клик во время загрузки структуры не должен отправлять
+        // запрос строк по старой/пустой структуре и не отменяет текущий переход.
         return;
     }
 
+    if (!m_skipFindSeqBumpOnTableInit) {
+        // Внешнее переключение/обновление таблицы отменяет ещё не завершившийся поиск.
+        ++m_findSeq;
+    }
+
+    if (m_pendingFindActive && m_pendingFindNodeId != nodeId) {
+        clearPendingFindContext();
+    }
+    if (m_pendingDrillDownActive && m_pendingDrillDownRequest.targetNodeId != nodeId) {
+        clearPendingDrillDownContext();
+    }
+
+    // Если пользователь кликнул ту же таблицу повторно — это "refresh":
+    // не трогаем колонки, просто заново запрашиваем текущий диапазон.
+    if (nodeId == m_currentNodeId) {
+        if (m_tableStructureReady && isCurrentTableStructureReady()) {
+            m_forceNextDataRequest = true;
+            emit requestEmitCurrentRange();
+            return;
+        }
+        // Загрузка структуры завершилась ошибкой — пробуем загрузить её заново.
+    }
+
     tableModel->clear();
+    {
+        std::unique_lock<std::shared_mutex> lock(mut_for_current_table);
+        currentTableData = std::make_pair(QString(), QVector<ColumnDescriptor>());
+    }
+    m_tableStructureReady = false;
+    m_tableStructureLoading = true;
     m_currentNodeId = nodeId;
 
     paginationFilteringController->resetFiltersForNewTable();
     m_forceNextDataRequest = true;
 
     const auto seq = ++m_requestSeq;
+    if (m_pendingFindActive && m_pendingFindNodeId == nodeId) {
+        m_pendingFindTableRequestSeq = seq;
+    }
+    if (m_pendingDrillDownActive && m_pendingDrillDownRequest.targetNodeId == nodeId) {
+        m_pendingDrillDownTableRequestSeq = seq;
+    }
     tableFillerConnector->requestDataAboutTable(nodeId, seq);
 }
 
 void TableInteract::addRowFromButton()
 {
+    if (!isCurrentTableStructureReady()) {
+        return;
+    }
     newRowWizardController->handleRowAddRequested();
 }
 
 void TableInteract::showFiltersDlg()
 {
+    if (!isCurrentTableStructureReady()) {
+        return;
+    }
     paginationFilteringController->showFiltersDlg();
 }
 
@@ -168,7 +209,8 @@ void TableInteract::findByIdRequested(const QString &idText)
     }
 
     clearPendingFindContext();
-    ++m_findSeq;
+    clearPendingDrillDownContext();
+    const quint64 findSeq = ++m_findSeq;
 
     const QString trimmed = idText.trimmed();
     if (trimmed.isEmpty()) {
@@ -182,7 +224,7 @@ void TableInteract::findByIdRequested(const QString &idText)
         return;
     }
     emit infoMessageChanged(QStringLiteral("Поиск ID %1...").arg(id), false);
-    findByIdConnector->requestFindById(id);
+    findByIdConnector->requestFindById(id, findSeq);
 }
 
 void TableInteract::executeDrillDown(const DrillDownRequest &request)
@@ -191,17 +233,32 @@ void TableInteract::executeDrillDown(const DrillDownRequest &request)
         return;
     }
 
-    m_pendingDrillDownActive = true;
-    m_pendingDrillDownRequest = request;
+    clearPendingFindContext();
+    // Переход по drill-down отменяет ещё не завершившийся поиск.
+    ++m_findSeq;
 
     if (request.targetNodeId != m_currentNodeId) {
+        m_pendingDrillDownActive = true;
+        m_pendingDrillDownRequest = request;
+        m_pendingDrillDownTableRequestSeq = 0;
+        tableInitializer(request.targetNodeId);
+        return;
+    }
+
+    if (!isCurrentTableStructureReady()) {
+        m_pendingDrillDownActive = true;
+        m_pendingDrillDownRequest = request;
+        if (m_tableStructureLoading) {
+            m_pendingDrillDownTableRequestSeq = m_requestSeq;
+            return;
+        }
+        m_pendingDrillDownTableRequestSeq = 0;
         tableInitializer(request.targetNodeId);
         return;
     }
 
     paginationFilteringController->applyOneShotEqualsFilters(request.equalsFilters);
-    m_pendingDrillDownActive = false;
-    m_pendingDrillDownRequest = DrillDownRequest{};
+    clearPendingDrillDownContext();
 }
 
 void TableInteract::onRangeChanged(int offset, int limit, int page, int rowsPerPage)
@@ -217,44 +274,84 @@ void TableInteract::setupConnections()
 
     if (CustomHeaderView *header = tableView->getCustomHeader()) {
         connect(header, &CustomHeaderView::headerAddRequested,
-                tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleHeaderAddRequested);
+                this, [this](int logicalIndex, bool addToRight, TableColumnType columnType, const QString &columnName) {
+                    if (!isCurrentTableStructureReady()) {
+                        return;
+                    }
+                    tableStructureController->handleHeaderAddRequested(logicalIndex, addToRight, columnType, columnName);
+                });
         connect(header, &CustomHeaderView::headerDeleteRequested,
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleHeaderDeleteRequested);
         connect(header, &CustomHeaderView::headerRenameRequested,
-                tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleHeaderRenameRequested);
+                this, [this](int logicalIndex, const QString &newName) {
+                    if (!isCurrentTableStructureReady()) {
+                        return;
+                    }
+                    tableStructureController->handleHeaderRenameRequested(logicalIndex, newName);
+                });
         connect(header, &CustomHeaderView::headerColumnClicked,
                 paginationFilteringController, &TableInteractPaginationFilteringAndDataRequestController::handleHeaderSortClicked);
     }
 
     if (RowHeaderView *rowHeader = tableView->getRowHeader()) {
         connect(rowHeader, &RowHeaderView::rowAddRequested,
-                newRowWizardController, &TableInteractNewRowCreationWizardController::handleRowAddRequested);
+                this, [this]() {
+                    if (!isCurrentTableStructureReady()) {
+                        return;
+                    }
+                    newRowWizardController->handleRowAddRequested();
+                });
         connect(rowHeader, &RowHeaderView::rowDeleteRequested,
-                tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleRowDeleteRequested);
+                this, [this](int logicalIndex) {
+                    if (!isCurrentTableStructureReady()) {
+                        return;
+                    }
+                    cellEditingController->handleRowDeleteRequested(logicalIndex);
+                });
     }
 
     connect(tableView, &MainTable::editCellRequested,
-            cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::determineCellType);
+            this, [this](const QModelIndex &index) {
+                if (!isCurrentTableStructureReady()) {
+                    return;
+                }
+                cellEditingController->determineCellType(index);
+            });
     connect(tableView, &MainTable::cellLeftClicked,
-            cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleCellLeftClick);
+            this, [this](const QModelIndex &index) {
+                if (!isCurrentTableStructureReady()) {
+                    return;
+                }
+                cellEditingController->handleCellLeftClick(index);
+            });
     connect(tableView, &MainTable::cellLeftDoubleClicked,
-            cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleCellLeftDoubleClick);
+            this, [this](const QModelIndex &index) {
+                if (!isCurrentTableStructureReady()) {
+                    return;
+                }
+                cellEditingController->handleCellLeftDoubleClick(index);
+            });
     connect(tableView, &MainTable::cellRightClicked,
-            cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightClick);
+            this, [this](const QModelIndex &index, const QPoint &globalPos) {
+                if (!isCurrentTableStructureReady()) {
+                    return;
+                }
+                cellEditingController->handleCellRightClick(index, globalPos);
+            });
 
     if (tableFillerConnector) {
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
+                this, &TableInteract::onTableColumnsReceivedState);
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
                 tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleTableColumnsReceived);
-        connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
-                this, &TableInteract::onTableColumnsReceivedForFind);
-        connect(tableFillerConnector, &TableFillerConnector::tableColumnsReceived,
-                this, &TableInteract::onTableColumnsReceivedForDrillDown);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
-                tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleTableColumnsError);
+                this, &TableInteract::onTableColumnsErrorState);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
                 this, &TableInteract::onTableColumnsErrorForFind);
         connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
                 this, &TableInteract::onTableColumnsErrorForDrillDown);
+        connect(tableFillerConnector, &TableFillerConnector::tableColumnsError,
+                tableStructureController, &TableInteractTableStructureAndViewConfigurationController::handleTableColumnsError);
     }
 
     if (tableDataConnector) {
@@ -433,11 +530,103 @@ void TableInteract::clearPendingFindContext()
     m_pendingFindId = 0;
     m_pendingFindNodeId = 0;
     m_pendingFindSeq = 0;
+    m_pendingFindTableRequestSeq = 0;
+}
+
+void TableInteract::clearPendingDrillDownContext()
+{
+    m_pendingDrillDownActive = false;
+    m_pendingDrillDownRequest = DrillDownRequest{};
+    m_pendingDrillDownTableRequestSeq = 0;
+}
+
+bool TableInteract::isCurrentTableStructureReady()
+{
+    if (!m_tableStructureReady || m_tableStructureLoading) {
+        return false;
+    }
+    std::shared_lock<std::shared_mutex> lock(mut_for_current_table);
+    return !currentTableData.second.isEmpty();
+}
+
+void TableInteract::onTableColumnsReceivedState(
+    int nodeId,
+    const QString &table,
+    const QVector<ColumnDescriptor> &columns,
+    quint64 requestSeq
+)
+{
+    Q_UNUSED(table);
+    Q_UNUSED(columns);
+
+    if (requestSeq != m_requestSeq || nodeId != m_currentNodeId) {
+        // Устаревший ответ по структуре таблицы.
+        return;
+    }
+
+    {
+        std::unique_lock<std::shared_mutex> lock(mut_for_current_table);
+        currentTableData = std::make_pair(QString(), QVector<ColumnDescriptor>());
+    }
+    m_tableStructureLoading = false;
+    m_tableStructureReady = true;
+
+    // Фильтры перехода (поиск/drill-down) применяем до того, как контроллер
+    // структуры попросит пагинацию запросить строки. Тогда первый же запрос
+    // строк нового перехода уйдёт уже с нужным one-shot фильтром.
+    if (m_pendingFindActive) {
+        if (m_pendingFindNodeId != nodeId || m_pendingFindSeq < m_findSeq) {
+            clearPendingFindContext();
+        } else if (m_pendingFindTableRequestSeq == 0 || m_pendingFindTableRequestSeq == requestSeq) {
+            const qint64 id = m_pendingFindId;
+            if (paginationFilteringController) {
+                paginationFilteringController->applyOneShotFilterByGlobalId(id);
+                clearPendingFindContext();
+                emit infoMessageChanged(
+                    QStringLiteral("ID %1 найден, применён фильтр по global_id").arg(id),
+                    false
+                );
+            } else {
+                clearPendingFindContext();
+                emit infoMessageChanged(
+                    QStringLiteral("Ошибка поиска: контроллер фильтрации недоступен"),
+                    true
+                );
+            }
+        }
+    }
+
+    if (m_pendingDrillDownActive) {
+        if (m_pendingDrillDownRequest.targetNodeId != nodeId) {
+            clearPendingDrillDownContext();
+        } else if (m_pendingDrillDownTableRequestSeq == 0
+                   || m_pendingDrillDownTableRequestSeq == requestSeq) {
+            if (paginationFilteringController) {
+                paginationFilteringController->applyOneShotEqualsFilters(
+                    m_pendingDrillDownRequest.equalsFilters
+                );
+            }
+            clearPendingDrillDownContext();
+        }
+    }
+}
+
+void TableInteract::onTableColumnsErrorState(const QString &message)
+{
+    Q_UNUSED(message);
+
+    if (!m_tableStructureLoading) {
+        return;
+    }
+    m_tableStructureLoading = false;
+    m_tableStructureReady = false;
+    std::unique_lock<std::shared_mutex> lock(mut_for_current_table);
+    currentTableData = std::make_pair(QString(), QVector<ColumnDescriptor>());
 }
 
 void TableInteract::onFindResolved(qint64 globalId, bool exists, int nodeId, quint64 findSeq)
 {
-    if (findSeq < m_findSeq) {
+    if (findSeq != m_findSeq) {
         return;
     }
 
@@ -458,12 +647,33 @@ void TableInteract::onFindResolved(qint64 globalId, bool exists, int nodeId, qui
         m_pendingFindId = globalId;
         m_pendingFindNodeId = nodeId;
         m_pendingFindSeq = findSeq;
+        m_pendingFindTableRequestSeq = 0;
 
         emit infoMessageChanged(
             QStringLiteral("ID %1 найден, переключаемся на таблицу %2").arg(globalId).arg(nodeId),
             false
         );
+        const bool prevSkip = m_skipFindSeqBumpOnTableInit;
+        m_skipFindSeqBumpOnTableInit = true;
         tableInitializer(nodeId);
+        m_skipFindSeqBumpOnTableInit = prevSkip;
+        return;
+    }
+
+    if (!isCurrentTableStructureReady()) {
+        m_pendingFindActive = true;
+        m_pendingFindId = globalId;
+        m_pendingFindNodeId = nodeId;
+        m_pendingFindSeq = findSeq;
+        if (m_tableStructureLoading) {
+            m_pendingFindTableRequestSeq = m_requestSeq;
+            return;
+        }
+        m_pendingFindTableRequestSeq = 0;
+        const bool prevSkip = m_skipFindSeqBumpOnTableInit;
+        m_skipFindSeqBumpOnTableInit = true;
+        tableInitializer(nodeId);
+        m_skipFindSeqBumpOnTableInit = prevSkip;
         return;
     }
 
@@ -479,7 +689,7 @@ void TableInteract::onFindResolved(qint64 globalId, bool exists, int nodeId, qui
 
 void TableInteract::onFindError(QString message, quint64 findSeq)
 {
-    if (findSeq < m_findSeq) {
+    if (findSeq != m_findSeq) {
         return;
     }
     clearPendingFindContext();
@@ -489,42 +699,13 @@ void TableInteract::onFindError(QString message, quint64 findSeq)
     emit infoMessageChanged(QStringLiteral("Ошибка поиска: %1").arg(message), true);
 }
 
-void TableInteract::onTableColumnsReceivedForFind(
-    int nodeId,
-    const QString &table,
-    const QVector<ColumnDescriptor> &columns,
-    quint64 requestSeq
-)
+void TableInteract::onTableColumnsErrorForFind(const QString &message)
 {
-    Q_UNUSED(table);
-    Q_UNUSED(columns);
-    Q_UNUSED(requestSeq);
-
     if (!m_pendingFindActive) {
         return;
     }
     if (m_pendingFindSeq < m_findSeq) {
         clearPendingFindContext();
-        return;
-    }
-    if (nodeId != m_pendingFindNodeId) {
-        return;
-    }
-    if (!paginationFilteringController) {
-        clearPendingFindContext();
-        emit infoMessageChanged(QStringLiteral("Ошибка поиска: контроллер фильтрации недоступен"), true);
-        return;
-    }
-
-    const qint64 id = m_pendingFindId;
-    paginationFilteringController->applyOneShotFilterByGlobalId(id);
-    clearPendingFindContext();
-    emit infoMessageChanged(QStringLiteral("ID %1 найден, применён фильтр по global_id").arg(id), false);
-}
-
-void TableInteract::onTableColumnsErrorForFind(const QString &message)
-{
-    if (!m_pendingFindActive) {
         return;
     }
     clearPendingFindContext();
@@ -535,34 +716,6 @@ void TableInteract::onTableColumnsErrorForFind(const QString &message)
     emit infoMessageChanged(QStringLiteral("Ошибка загрузки таблицы для поиска: %1").arg(txt), true);
 }
 
-void TableInteract::onTableColumnsReceivedForDrillDown(
-    int nodeId,
-    const QString &table,
-    const QVector<ColumnDescriptor> &columns,
-    quint64 requestSeq
-)
-{
-    Q_UNUSED(table);
-    Q_UNUSED(columns);
-    Q_UNUSED(requestSeq);
-
-    if (!m_pendingDrillDownActive) {
-        return;
-    }
-    if (nodeId != m_pendingDrillDownRequest.targetNodeId) {
-        return;
-    }
-    if (!paginationFilteringController) {
-        m_pendingDrillDownActive = false;
-        m_pendingDrillDownRequest = DrillDownRequest{};
-        return;
-    }
-
-    paginationFilteringController->applyOneShotEqualsFilters(m_pendingDrillDownRequest.equalsFilters);
-    m_pendingDrillDownActive = false;
-    m_pendingDrillDownRequest = DrillDownRequest{};
-}
-
 void TableInteract::onTableColumnsErrorForDrillDown(const QString &message)
 {
     Q_UNUSED(message);
@@ -570,6 +723,5 @@ void TableInteract::onTableColumnsErrorForDrillDown(const QString &message)
     if (!m_pendingDrillDownActive) {
         return;
     }
-    m_pendingDrillDownActive = false;
-    m_pendingDrillDownRequest = DrillDownRequest{};
+    clearPendingDrillDownContext();
 }

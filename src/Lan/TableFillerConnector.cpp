@@ -381,8 +381,11 @@ void TableFillerConnector::requestDataAboutTable(int nodeId, quint64 requestSeq)
     request.setRawHeader("token", token.toUtf8());
     request.setRawHeader("nodeId", QByteArray::number(nodeId));
 
+    const quint64 requestGeneration = ++m_requestGeneration;
     QNetworkReply *reply = networkManager->get(request);
     reply->setProperty("requestSeq", QVariant::fromValue(requestSeq));
+    reply->setProperty("nodeId", nodeId);
+    reply->setProperty("requestGeneration", QVariant::fromValue(requestGeneration));
 
     connect(reply, &QNetworkReply::finished, this, &TableFillerConnector::ReplyAboutTable);
 }
@@ -396,6 +399,14 @@ void TableFillerConnector::ReplyAboutTable()
     }
 
     auto cleanup = [&]() { reply->deleteLater(); };
+
+    const quint64 requestGeneration = reply->property("requestGeneration").toULongLong();
+    if (requestGeneration != m_requestGeneration) {
+        // Устаревший ответ/ошибка по ранее запрошенной структуре.
+        cleanup();
+        return;
+    }
+    const int requestedNodeId = reply->property("nodeId").toInt();
 
     if (reply->error() != QNetworkReply::NoError) {
         emit tableColumnsError(QStringLiteral("network: %1").arg(reply->errorString()));
@@ -432,7 +443,17 @@ void TableFillerConnector::ReplyAboutTable()
     }
 
     const QJsonObject data = dataV.toObject();
-    const int nodeId = data.value(QStringLiteral("nodeId")).toInt(-1);
+    const int responseNodeId = data.value(QStringLiteral("nodeId")).toInt(-1);
+    if (responseNodeId > 0 && requestedNodeId > 0 && responseNodeId != requestedNodeId) {
+        emit tableColumnsError(
+            QStringLiteral("nodeId mismatch: requested=%1, response=%2")
+                .arg(requestedNodeId)
+                .arg(responseNodeId)
+        );
+        cleanup();
+        return;
+    }
+    const int nodeId = responseNodeId > 0 ? responseNodeId : requestedNodeId;
     const QString table = data.value(QStringLiteral("table")).toString();
 
     const QJsonValue colsV = data.value(QStringLiteral("columns"));

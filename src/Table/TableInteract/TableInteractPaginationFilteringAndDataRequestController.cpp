@@ -45,6 +45,12 @@ void TableInteractPaginationFilteringAndDataRequestController::resetFiltersForNe
     if (m_forceNextDataRequest) {
         *m_forceNextDataRequest = true;
     }
+    ++m_dataRequestSeq;
+    if (m_tableDataConnector) {
+        m_tableDataConnector->invalidatePendingRequests();
+    }
+    m_offset = 0;
+    m_limit = 0;
     m_lastReqNodeId = -1;
     m_lastReqOffset = -1;
     m_lastReqLimit = -1;
@@ -185,6 +191,20 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
         qWarning() << "onRangeChanged: current nodeId is not set";
         return;
     }
+    if (!m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        if (m_currentTableData->second.isEmpty()) {
+            // Структура таблицы ещё не загружена (или уже сброшена при переключении).
+            return;
+        }
+    }
+    const int currentNodeId = *m_currentNodeId;
+    if (currentNodeId < 0) {
+        return;
+    }
 
     QVector<FilterDialog::FilterSpec> effectiveFilters = m_lastFilters;
     if (m_hasOneShotEqFilters) {
@@ -257,7 +277,7 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
 
     // Дедуп: если PageTable эмитит rangeChanged повторно из-за setTotalCount() — не шлём второй запрос.
     if (!shouldForce &&
-        m_lastReqNodeId == *m_currentNodeId &&
+        m_lastReqNodeId == currentNodeId &&
         m_lastReqOffset == m_offset &&
         m_lastReqLimit == m_limit &&
         m_lastReqFiltersKey == filtersKey &&
@@ -265,7 +285,7 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
         m_lastReqSortDir == m_sortDir) {
         return;
     }
-    m_lastReqNodeId = *m_currentNodeId;
+    m_lastReqNodeId = currentNodeId;
     m_lastReqOffset = m_offset;
     m_lastReqLimit = m_limit;
     m_lastReqFiltersKey = filtersKey;
@@ -279,7 +299,7 @@ void TableInteractPaginationFilteringAndDataRequestController::onRangeChanged(
     if (m_hasOneShotEqFilters) {
         m_oneShotRequestSeq = seq;
     }
-    m_tableDataConnector->requestDataAboutData(*m_currentNodeId,
+    m_tableDataConnector->requestDataAboutData(currentNodeId,
                                                effectiveFilters,
                                                m_offset,
                                                m_limit,
@@ -313,6 +333,19 @@ void TableInteractPaginationFilteringAndDataRequestController::handleTableDataRe
         // Устаревший ответ - игнорируем
         return;
     }
+    if (!m_currentNodeId || nodeId != *m_currentNodeId) {
+        // Ответ для другой таблицы.
+        return;
+    }
+    if (!m_currentTableMutex || !m_currentTableData) {
+        return;
+    }
+    {
+        std::shared_lock<std::shared_mutex> lock(*m_currentTableMutex);
+        if (m_currentTableData->second.isEmpty()) {
+            return;
+        }
+    }
 
     emit totalCountChanged(total);
 
@@ -323,6 +356,10 @@ void TableInteractPaginationFilteringAndDataRequestController::handleTableDataRe
         m_hasOneShotEqFilters = false;
         m_oneShotEqFilters.clear();
         m_oneShotRequestSeq = 0;
+    }
+    if (requestSeq != m_dataRequestSeq) {
+        // Пока обрабатывался totalCountChanged, синхронно ушёл новый запрос строк.
+        return;
     }
 
     Q_UNUSED(offset);

@@ -24,6 +24,7 @@
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QMenu>
 #include <QStandardPaths>
 
@@ -490,8 +491,9 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
         QMenu menu(m_tableView);
         QAction *downloadAction = menu.addAction(QStringLiteral("Скачать"));
         QAction *editAction = menu.addAction(QStringLiteral("Изменить"));
+        const QPersistentModelIndex target(index);
         QAction *picked = menu.exec(globalPos);
-        if (!picked) {
+        if (!picked || !target.isValid()) {
             return;
         }
         if (picked == downloadAction) {
@@ -597,8 +599,9 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
             deleteAction = menu.addAction(QStringLiteral("Удалить"));
         }
 
+        const QPersistentModelIndex target(index);
         QAction *picked = menu.exec(globalPos);
-        if (!picked) {
+        if (!picked || !target.isValid()) {
             break;
         }
 
@@ -837,38 +840,7 @@ void TableInteractCellEditingAndContextMenuWorkflowController::handleCellRightCl
 
             m_cellUpdateConnector->updateCell(draft);
         } else if (picked == deleteAction) {
-            QMessageBox mb(QMessageBox::Question,
-                           QStringLiteral("Подтверждение"),
-                           QStringLiteral("Удалить?"),
-                           QMessageBox::Yes | QMessageBox::No,
-                           m_tableView);
-            mb.setButtonText(QMessageBox::Yes, QStringLiteral("Да"));
-            mb.setButtonText(QMessageBox::No, QStringLiteral("Нет"));
-            if (mb.exec() != QMessageBox::Yes) {
-                break;
-            }
-            if (!m_rowDeleteConnector) {
-                break;
-            }
-
-            if (tableName.isEmpty()) {
-                QMessageBox::warning(m_tableView,
-                                     QStringLiteral("Ошибка"),
-                                     QStringLiteral("Не удалось определить таблицу"),
-                                     QMessageBox::Ok);
-                break;
-            }
-
-            quint64 rowId = 0;
-            if (!getRowIdForIndex(index, rowId)) {
-                QMessageBox::warning(m_tableView,
-                                     QStringLiteral("Ошибка"),
-                                     QStringLiteral("Не удалось определить строку"),
-                                     QMessageBox::Ok);
-                break;
-            }
-
-            m_rowDeleteConnector->deleteRow(tableName, rowId);
+            handleRowDeleteRequested(target.row());
         } else if (picked == restoreAction) {
             if (!m_rowDeleteConnector) {
                 break;
@@ -1161,4 +1133,38 @@ void TableInteractCellEditingAndContextMenuWorkflowController::cleanupTechProces
         QDir(stagingDir).removeRecursively();
         it.value().uploadStagingDir.clear();
     }
+}
+
+void TableInteractCellEditingAndContextMenuWorkflowController::handleRowDeleteRequested(int row)
+{
+    if (!m_tableModel || !m_rowDeleteConnector || !m_currentTableMutex || !m_currentTableData) return;
+    const QPersistentModelIndex target(m_tableModel->index(row, 0));
+    quint64 id = 0;
+    if (!target.isValid() || !getRowIdForIndex(target, id)) {
+        emit infoMessageRequested(tr("Не удалось определить запись. Обновите таблицу."), true);
+        return;
+    }
+    QVariant deleted;
+    if (getColumnValueForIndexByDbName(target, "is_deleted", deleted) && deleted.toBool()) {
+        emit infoMessageRequested(tr("Запись уже удалена."), true);
+        return;
+    }
+    QString table;
+    {
+        std::shared_lock lock(*m_currentTableMutex);
+        table = m_currentTableData->first;
+    }
+    if (table.isEmpty()) return;
+    QMessageBox confirm(QMessageBox::Question, tr("Удаление записи"),
+                        tr("Удалить выбранную запись?"), QMessageBox::NoButton, m_tableView);
+    auto *remove = confirm.addButton(tr("Удалить"), QMessageBox::AcceptRole);
+    confirm.setDefaultButton(confirm.addButton(tr("Отмена"), QMessageBox::RejectRole));
+    confirm.exec();
+    if (confirm.clickedButton() != remove) return;
+    quint64 currentId = 0;
+    if (!target.isValid() || !getRowIdForIndex(target, currentId) || currentId != id) {
+        emit infoMessageRequested(tr("Таблица обновилась. Выберите запись заново."), true);
+        return;
+    }
+    m_rowDeleteConnector->deleteRow(table, id);
 }

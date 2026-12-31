@@ -14,6 +14,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSettings>
+#include <QStringList>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -60,6 +61,12 @@ void TableDataConnector::setExpectedColumns(int nodeId, const QVector<ColumnDesc
             m_expectedTableName = QString::fromStdString(it->second);
         }
     }
+    ++m_structureGeneration;
+}
+
+void TableDataConnector::invalidatePendingRequests()
+{
+    ++m_requestGeneration;
 }
 
 void TableDataConnector::requestDataAboutData(int nodeId,
@@ -73,6 +80,7 @@ void TableDataConnector::requestDataAboutData(int nodeId,
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
     }
+    const quint64 requestGeneration = ++m_requestGeneration;
     if (m_token.isEmpty()) {
         emit tableDataError(QStringLiteral("auth: token is empty"));
         return;
@@ -103,6 +111,15 @@ void TableDataConnector::requestDataAboutData(int nodeId,
     QNetworkReply *reply = m_networkManager->get(request);
     reply->setProperty("requestSeq", QVariant::fromValue(requestSeq));
     reply->setProperty("nodeId", nodeId);
+    reply->setProperty("requestGeneration", QVariant::fromValue(requestGeneration));
+    reply->setProperty("structureGeneration", QVariant::fromValue(m_structureGeneration));
+    reply->setProperty("expectedNodeId", m_expectedNodeId);
+    reply->setProperty("expectedTableName", m_expectedTableName);
+    QStringList expectedDbNames;
+    for (const QString &dbName : m_dbNameOrder) {
+        expectedDbNames.push_back(dbName);
+    }
+    reply->setProperty("expectedDbNameOrder", expectedDbNames);
 
     connect(reply, &QNetworkReply::finished, this, &TableDataConnector::onReplyAboutData);
 }
@@ -116,8 +133,22 @@ void TableDataConnector::onReplyAboutData()
     }
     reply->deleteLater();
 
+    const quint64 requestGeneration = reply->property("requestGeneration").toULongLong();
+    if (requestGeneration != m_requestGeneration) {
+        // Устаревший ответ/ошибка по заменённому запросу.
+        return;
+    }
+    const quint64 structureGeneration = reply->property("structureGeneration").toULongLong();
+    if (structureGeneration != m_structureGeneration) {
+        // За время запроса сменилась структура/колонки таблицы.
+        return;
+    }
+
     const int nodeId = reply->property("nodeId").toInt();
     const quint64 requestSeq = reply->property("requestSeq").toULongLong();
+    const int expectedNodeId = reply->property("expectedNodeId").toInt();
+    const QString expectedTableName = reply->property("expectedTableName").toString();
+    const QStringList expectedDbNames = reply->property("expectedDbNameOrder").toStringList();
 
     auto fail = [&](const QString &debugText, const QString &releaseText = QString()) {
         const QString msg = releaseText.isEmpty() ? debugText : releaseText;
@@ -203,11 +234,11 @@ void TableDataConnector::onReplyAboutData()
              QStringLiteral("Ошибка сервера"));
         return;
     }
-    if (!m_expectedTableName.isEmpty()
+    if (!expectedTableName.isEmpty()
         && !dataTable.isEmpty()
-        && !doesNodeAcceptTableName(m_expectedNodeId, dataTable)) {
+        && !doesNodeAcceptTableName(expectedNodeId, dataTable)) {
         fail(QStringLiteral("Несовпадение table (клиентский контекст): ожидалось=%1, пришло=%2")
-                 .arg(m_expectedTableName, dataTable),
+                 .arg(expectedTableName, dataTable),
              QStringLiteral("Ошибка сервера"));
         return;
     }
@@ -216,7 +247,7 @@ void TableDataConnector::onReplyAboutData()
     const int offset = dataObj.value(QStringLiteral("offset")).toInt(0);
     const int limit = dataObj.value(QStringLiteral("limit")).toInt(0);
 
-    if (m_dbNameOrder.isEmpty()) {
+    if (expectedDbNames.isEmpty()) {
         fail(QStringLiteral("TableDataConnector: порядок колонок не задан (setExpectedColumns)"),
              QStringLiteral("Ошибка клиента: не заданы колонки"));
         return;
@@ -240,8 +271,8 @@ void TableDataConnector::onReplyAboutData()
         const QJsonObject rowObj = rv.toObject();
 
         QVector<QVariant> row;
-        row.reserve(m_dbNameOrder.size());
-        for (const QString &dbName : m_dbNameOrder) {
+        row.reserve(expectedDbNames.size());
+        for (const QString &dbName : expectedDbNames) {
             const QJsonValue v = rowObj.value(dbName);
             row.push_back(v.isUndefined() ? QVariant() : v.toVariant());
         }

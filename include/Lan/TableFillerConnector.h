@@ -30,6 +30,7 @@ private:
     QString serverBaseUrl;
     QString token;
     QNetworkAccessManager *networkManager = nullptr;
+    quint64 m_requestGeneration = 0;
 
 private slots:
     void ReplyAboutTable();

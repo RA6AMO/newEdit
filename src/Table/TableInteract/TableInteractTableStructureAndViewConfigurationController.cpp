@@ -171,10 +171,9 @@ void TableInteractTableStructureAndViewConfigurationController::handleTableColum
             };
         }
         for (int i = 0; i < columns.size(); ++i) {
-            if (columnsToHide.contains(columns[i].dbName)
-                || shouldHideTypeFieldForNode(nodeId, columns[i].dbName)) {
-                m_tableView->setColumnHidden(i, true);
-            }
+            const bool shouldHide = columnsToHide.contains(columns[i].dbName)
+                || shouldHideTypeFieldForNode(nodeId, columns[i].dbName);
+            m_tableView->setColumnHidden(i, shouldHide);
         }
     }
 
@@ -245,16 +244,6 @@ void TableInteractTableStructureAndViewConfigurationController::handleHeaderRena
     }
 }
 
-void TableInteractTableStructureAndViewConfigurationController::handleRowDeleteRequested(int logicalIndex)
-{
-    if (!m_tableModel) {
-        return;
-    }
-    if (!m_tableModel->onRowDeleteRequested(logicalIndex)) {
-        qWarning() << "Не удалось удалить строку" << logicalIndex;
-    }
-}
-
 void TableInteractTableStructureAndViewConfigurationController::tableDataInitializer()
 {
     if (!m_tableView || !m_tableModel || !m_currentTableMutex || !m_currentTableData) {
@@ -268,11 +257,23 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
     lock.unlock();
 
     // Важно: делегаты живут на уровне view/колонок и не сбрасываются reset-ом модели.
-    // Перед назначением новых делегатов очищаем привязки для всех текущих колонок.
-    const int assignedColumns = m_tableModel->columnCount();
-    for (int col = 0; col < assignedColumns; ++col) {
+    // Перед назначением новых делегатов очищаем привязки для всех прежних колонок,
+    // включая скрытые и отсутствующие в новой таблице, и удаляем старые делегаты.
+    const int currentColumns = m_tableModel->columnCount();
+    const int columnsToReset = qMax(m_delegateColumnCount, currentColumns);
+    for (int col = 0; col < columnsToReset; ++col) {
         m_tableView->setItemDelegateForColumn(col, nullptr);
     }
+    for (QAbstractItemDelegate *delegate : m_columnDelegates) {
+        delete delegate;
+    }
+    m_columnDelegates.clear();
+    m_delegateColumnCount = currentColumns;
+
+    const auto setColumnDelegate = [this](int col, QAbstractItemDelegate *delegate) {
+        m_tableView->setItemDelegateForColumn(col, delegate);
+        m_columnDelegates.push_back(delegate);
+    };
 
     // Проходим по всем колонкам и назначаем делегаты для ButtonDelegate
     for (int col = 0; col < columns.size() && col < m_tableModel->columnCount(); ++col) {
@@ -288,7 +289,7 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
             });
 
             // Назначаем делегат для колонки
-            m_tableView->setItemDelegateForColumn(col, delegate);
+            setColumnDelegate(col, delegate);
         } else if (descriptor.type == TableColumnType::Blueprint) {
             BlueprintCellDelegate *delegate = new BlueprintCellDelegate(m_tableView);
             connect(delegate, &BlueprintCellDelegate::iconClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
@@ -297,7 +298,7 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
             connect(delegate, &BlueprintCellDelegate::textClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
                 handleBlueprintTextClick(tableName, descriptor.dbName, index);
             });
-            m_tableView->setItemDelegateForColumn(col, delegate);
+            setColumnDelegate(col, delegate);
         } else if (descriptor.type == TableColumnType::TechProcess) {
             TechProcessCellDelegate *delegate = new TechProcessCellDelegate(m_tableView);
             connect(delegate, &TechProcessCellDelegate::iconClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
@@ -306,7 +307,7 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
             connect(delegate, &TechProcessCellDelegate::textClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
                 handleTechProcessClick(tableName, descriptor.dbName, index);
             });
-            m_tableView->setItemDelegateForColumn(col, delegate);
+            setColumnDelegate(col, delegate);
         } else if (descriptor.type == TableColumnType::Version) {
             VersionCellDelegate *delegate = new VersionCellDelegate(m_tableView);
             connect(delegate, &VersionCellDelegate::iconClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
@@ -315,7 +316,7 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
             connect(delegate, &VersionCellDelegate::textClicked, this, [this, tableName, descriptor](const QModelIndex &index) {
                 handleVersionClick(tableName, descriptor.dbName, index);
             });
-            m_tableView->setItemDelegateForColumn(col, delegate);
+            setColumnDelegate(col, delegate);
         } else if (descriptor.type == TableColumnType::CustomDelegate
                    && isCompatibilityCountColumn(descriptor.dbName)) {
             const auto mode = (descriptor.dbName == QStringLiteral("compatible_insert_total_count"))
@@ -325,11 +326,11 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
             connect(delegate, &CompatibilityCountCellDelegate::clicked, this, [this, tableName, descriptor](const QModelIndex &index) {
                 handleCompatibilityCountClick(tableName, descriptor.dbName, index);
             });
-            m_tableView->setItemDelegateForColumn(col, delegate);
+            setColumnDelegate(col, delegate);
         } else if (descriptor.type == TableColumnType::Image) {
             // Делегат для изображения: рисует превью.
             ImageCellDelegate *delegate = new ImageCellDelegate(m_tableView);
-            m_tableView->setItemDelegateForColumn(col, delegate);
+            setColumnDelegate(col, delegate);
         } else if (descriptor.type == TableColumnType::File) {
             TechProcessFileCellDelegate *delegate = new TechProcessFileCellDelegate(m_tableView);
             if (m_cellEditingController) {
@@ -338,7 +339,7 @@ void TableInteractTableStructureAndViewConfigurationController::tableDataInitial
                 connect(delegate, &TechProcessFileCellDelegate::textClicked,
                         m_cellEditingController, &TableInteractCellEditingAndContextMenuWorkflowController::handleTechProcessFileTextClicked);
             }
-            m_tableView->setItemDelegateForColumn(col, delegate);
+            setColumnDelegate(col, delegate);
         }
     }
 

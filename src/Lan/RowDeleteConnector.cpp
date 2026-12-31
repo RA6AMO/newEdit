@@ -162,7 +162,8 @@ void RowDeleteConnector::onDeleteFinished()
                               QMessageBox::Ok);
     };
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError
+        && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400) {
         showError(QStringLiteral("Ошибка сети: %1").arg(reply->errorString()));
         return;
     }
@@ -253,7 +254,8 @@ void RowDeleteConnector::onRestoreFinished()
                               QMessageBox::Ok);
     };
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError
+        && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400) {
         showError(QStringLiteral("Ошибка сети: %1").arg(reply->errorString()));
         return;
     }

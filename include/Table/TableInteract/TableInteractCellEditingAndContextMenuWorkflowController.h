@@ -59,6 +59,7 @@ public slots:
     void handleTechProcessFileTextClicked(const QModelIndex &index);
     void handleCellUpdateOk(quint64 rowId, const QString &dbName);
     void handleCellUpdateError(const QString &message);
+    void handleRowDeleteRequested(int row);
     void handleRowDeleteOk(quint64 rowId);
     void handleRowDeleteError(const QString &message);
     void handleRowRestoreOk(quint64 rowId);

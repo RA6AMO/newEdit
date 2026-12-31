@@ -40,13 +40,11 @@ FindByIdConnector::FindByIdConnector(QString serverBaseUrl, QObject *parent)
 
 FindByIdConnector::~FindByIdConnector() = default;
 
-void FindByIdConnector::requestFindById(qint64 id)
+void FindByIdConnector::requestFindById(qint64 id, quint64 findSeq)
 {
     if (!m_networkManager) {
         m_networkManager = new QNetworkAccessManager(this);
     }
-
-    const quint64 findSeq = m_nextFindSeq++;
 
     QUrl url(m_serverBaseUrl + QStringLiteral("/row/findById"));
     QUrlQuery query;

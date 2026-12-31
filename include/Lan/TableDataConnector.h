@@ -22,6 +22,7 @@ public:
     ~TableDataConnector() override;
 
     void setExpectedColumns(int nodeId, const QVector<ColumnDescriptor> &columns);
+    void invalidatePendingRequests();
 
 public slots:
     void requestDataAboutData(int nodeId,
@@ -52,4 +53,6 @@ private:
     int m_expectedNodeId = -1;
     QString m_expectedTableName;
     QVector<QString> m_dbNameOrder;
+    quint64 m_requestGeneration = 0;
+    quint64 m_structureGeneration = 0;
 };

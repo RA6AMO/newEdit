@@ -34,7 +34,11 @@ void CompatibilityCountCellDelegate::paint(QPainter *painter,
 
     QStyleOptionViewItem opt = option;
     initStyleOption(&opt, index);
-    const QString countText = index.data(Qt::DisplayRole).toString();
+    QVariant countValue = index.data(Qt::DisplayRole);
+    if (!countValue.isValid() || countValue.isNull() || countValue.toString().isEmpty()) {
+        countValue = index.data(Qt::EditRole);
+    }
+    const QString countText = countValue.toString();
     opt.text.clear();
     opt.icon = QIcon();
 

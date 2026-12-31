@@ -60,10 +60,8 @@ signals:
 
 private slots:
     void onAdd();
-    void onDelete();
 
 private:
-    int m_contextMenuIndex;  // индекс строки, по которой вызвали меню
     QMenu *m_contextMenu;
     QAction *m_addAction;
     QAction *m_deleteAction;

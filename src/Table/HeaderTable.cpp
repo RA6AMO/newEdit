@@ -200,7 +200,7 @@ void CustomHeaderView::onRename()
 
 // RowHeaderView (вертикальный заголовок строк)
 RowHeaderView::RowHeaderView(Qt::Orientation orientation, QWidget *parent)
-    : QHeaderView(orientation, parent), m_contextMenuIndex(-1)
+    : QHeaderView(orientation, parent)
 {
     setSectionsClickable(true);
     setSectionsMovable(false);
@@ -211,7 +211,6 @@ RowHeaderView::RowHeaderView(Qt::Orientation orientation, QWidget *parent)
     m_deleteAction = m_contextMenu->addAction("Удалить");
 
     connect(m_addAction, &QAction::triggered, this, &RowHeaderView::onAdd);
-    connect(m_deleteAction, &QAction::triggered, this, &RowHeaderView::onDelete);
 }
 
 RowHeaderView::~RowHeaderView()
@@ -241,9 +240,9 @@ void RowHeaderView::contextMenuEvent(QContextMenuEvent *event)
 {
     int logicalIndex = logicalIndexAt(event->pos());
     if (logicalIndex >= 0) {
-        m_contextMenuIndex = logicalIndex;
-
-        m_contextMenu->exec(event->globalPos());
+        const QPersistentModelIndex target(model()->index(logicalIndex, 0));
+        if (m_contextMenu->exec(event->globalPos()) == m_deleteAction && target.isValid())
+            emit rowDeleteRequested(target.row());
     }
 }
 
@@ -252,25 +251,4 @@ void RowHeaderView::onAdd()
 
     emit rowAddRequested();
 
-}
-
-void RowHeaderView::onDelete()
-{
-    if (m_contextMenuIndex >= 0) {
-        QMessageBox msgBox(
-            QMessageBox::Question,
-            QStringLiteral("Подтверждение"),
-            QStringLiteral("Вы уверены что хотите удалить элемент?"),
-            QMessageBox::NoButton,
-            this
-        );
-        QPushButton *yesBtn = msgBox.addButton(QStringLiteral("Да"), QMessageBox::AcceptRole);
-        QPushButton *cancelBtn = msgBox.addButton(QStringLiteral("Отмена"), QMessageBox::RejectRole);
-        msgBox.setDefaultButton(cancelBtn);
-
-        msgBox.exec();
-        if (msgBox.clickedButton() == yesBtn) {
-            emit rowDeleteRequested(m_contextMenuIndex);
-        }
-    }
 }

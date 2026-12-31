@@ -13,6 +13,7 @@
 class MainTable;
 class TableDataModel;
 class TableDataConnector;
+class QAbstractItemDelegate;
 class QModelIndex;
 class TableInteractCellEditingAndContextMenuWorkflowController;
 
@@ -47,7 +48,6 @@ public slots:
     void handleHeaderAddRequested(int logicalIndex, bool addToRight, TableColumnType columnType, const QString &columnName);
     void handleHeaderDeleteRequested(int logicalIndex);
     void handleHeaderRenameRequested(int logicalIndex, const QString &newName);
-    void handleRowDeleteRequested(int logicalIndex);
 
 private:
     void tableDataInitializer();
@@ -67,4 +67,6 @@ private:
     int *m_currentNodeId = nullptr;
     quint64 *m_requestSeq = nullptr;
     TableInteractCellEditingAndContextMenuWorkflowController *m_cellEditingController = nullptr;
+    QVector<QAbstractItemDelegate *> m_columnDelegates;
+    int m_delegateColumnCount = 0;
 };

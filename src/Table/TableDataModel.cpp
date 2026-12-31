@@ -300,6 +300,13 @@ QVariant TableDataModel::data(const QModelIndex &index, int role) const
         return v.toString();
     }
 
+    case TableColumnType::CustomDelegate: {
+        bool ok = false;
+        const qint64 n = v.toLongLong(&ok);
+        if (ok) return n;
+        return v.toString();
+    }
+
     case TableColumnType::Double: {
         bool ok = false;
         const double d = v.toDouble(&ok);
@@ -501,19 +508,4 @@ bool TableDataModel::onHeaderRenameRequested(int logicalIndex, const QString &ne
 bool TableDataModel::onRowAddRequested()
 {
     return insertRows(m_rowCount, 1, QModelIndex());
-}
-
-bool TableDataModel::onRowDeleteRequested(int logicalIndex)
-{
-    if (logicalIndex < 0 || logicalIndex >= m_rowCount) {
-        return false;
-    }
-
-    bool removed = removeRows(logicalIndex, 1, QModelIndex());
-
-    if (removed && m_rowCount == 0) {
-        insertRows(0, 1, QModelIndex());
-    }
-
-    return removed;
 }

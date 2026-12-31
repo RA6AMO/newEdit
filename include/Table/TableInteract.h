@@ -121,28 +121,32 @@ private:
     qint64 m_pendingFindId = 0;
     int m_pendingFindNodeId = 0;
     quint64 m_pendingFindSeq = 0;
+    quint64 m_pendingFindTableRequestSeq = 0;
     bool m_pendingDrillDownActive = false;
     DrillDownRequest m_pendingDrillDownRequest;
+    quint64 m_pendingDrillDownTableRequestSeq = 0;
 
     // Если true — следующий rangeChanged обязан отправить запрос, даже если дедуп совпал.
     bool m_forceNextDataRequest = false;
+    bool m_tableStructureLoading = false;
+    bool m_tableStructureReady = false;
+    bool m_skipFindSeqBumpOnTableInit = false;
 
 private:
     void clearPendingFindContext();
+    void clearPendingDrillDownContext();
+    bool isCurrentTableStructureReady();
 
 private slots:
     void onBlueprintUpdateFinished(qint64 globalId, bool success, const QString &errorText);
     void onBlueprintDetailsAddFinished(qint64 detailGlobalId, bool success, const QString &errorText);
     void onFindResolved(qint64 globalId, bool exists, int nodeId, quint64 findSeq);
     void onFindError(QString message, quint64 findSeq);
-    void onTableColumnsReceivedForFind(int nodeId,
-                                       const QString &table,
-                                       const QVector<ColumnDescriptor> &columns,
-                                       quint64 requestSeq);
+    void onTableColumnsReceivedState(int nodeId,
+                                     const QString &table,
+                                     const QVector<ColumnDescriptor> &columns,
+                                     quint64 requestSeq);
+    void onTableColumnsErrorState(const QString &message);
     void onTableColumnsErrorForFind(const QString &message);
-    void onTableColumnsReceivedForDrillDown(int nodeId,
-                                            const QString &table,
-                                            const QVector<ColumnDescriptor> &columns,
-                                            quint64 requestSeq);
     void onTableColumnsErrorForDrillDown(const QString &message);
 };

@@ -46,7 +46,6 @@ public slots:
     bool onHeaderDeleteRequested(int logicalIndex);
     bool onHeaderRenameRequested(int logicalIndex, const QString &newName);
     bool onRowAddRequested();
-    bool onRowDeleteRequested(int logicalIndex);
 
     bool removeRows(int row, int count, const QModelIndex &parent = QModelIndex());
     bool insertRows(int row, int count, const QModelIndex &parent = QModelIndex());
